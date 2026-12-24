@@ -20,11 +20,11 @@ import (
 // See https://primat.nu/api and https://primat.nu/villkor.
 const primatURL = "https://primat.nu/api/v3"
 
-// The free plan allows 2,000 rows a day, and 200 at a time. A store has up to
-// 1,500 offers.
+// The free plan allows 2,000 rows a day and 200 at a time, or 100 until the
+// key is confirmed. A store has up to 1,500 offers.
 const (
-	primatPage  = 200
-	primatPages = 10
+	primatPage  = 100
+	primatPages = 20
 )
 
 // Primat reads the offers of one chain from Primat.
@@ -216,7 +216,7 @@ func (p Primat) Products(ctx context.Context, c *Client, name string) ([]Product
 					Price float64 `json:"price"`
 					Unit  string  `json:"unit"`
 				} `json:"comparison"`
-				Offer struct {
+				Offer *struct {
 					Normal float64 `json:"normal_price"`
 				} `json:"offer"`
 			} `json:"prices"`
@@ -225,17 +225,25 @@ func (p Primat) Products(ctx context.Context, c *Client, name string) ([]Product
 	if err := p.get(ctx, c, "/products", url.Values{"q": {name}, "limit": {strconv.Itoa(productRows)}}, &got); err != nil {
 		return nil, err
 	}
-	out := []Product{}
+	out, unsure := []Product{}, 0
 	for _, r := range got.Data {
 		price, per := r.Prices.Comparison.Price, r.Prices.Comparison.Unit
 		if r.Name == "" || price <= 0 || (per != "kg" && per != "l" && per != "st") {
 			continue
 		}
-		// During a campaign, the comparison can be of the campaign's price.
-		if normal, now := r.Prices.Offer.Normal, r.Prices.Regular; now > 0 && normal > now {
-			price *= normal / now
+		// During a campaign, "regular" and the comparison can be the campaign's
+		// price. That mustn't be kept as the ordinary one.
+		if offer, now := r.Prices.Offer, r.Prices.Regular; offer != nil {
+			if offer.Normal <= 0 || now <= 0 {
+				unsure++
+				continue
+			}
+			price *= max(offer.Normal/now, 1)
 		}
 		out = append(out, Product{Name: r.Name, Compare: math.Round(price*100) / 100, ComparePer: per})
+	}
+	if len(out) == 0 && unsure > 0 {
+		return nil, errors.New("primat: only campaign prices right now")
 	}
 	return out, nil
 }

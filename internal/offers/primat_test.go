@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,11 +19,27 @@ import (
 // primatSite answers in the shape that Primat's OpenAPI contract describes.
 // The products and prices are made up.
 type primatSite struct {
+	mu     sync.Mutex
 	log    []string
 	status int
 }
 
+// refuse makes the site answer with a status from now on, with a fresh log.
+func (s *primatSite) refuse(status int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.status, s.log = status, nil
+}
+
+func (s *primatSite) asked() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.log)
+}
+
 func (s *primatSite) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	status, body := 200, "{}"
 	switch r.URL.Path {
 	case "/robots.txt":
@@ -42,9 +60,14 @@ func (s *primatSite) RoundTrip(r *http.Request) (*http.Response, error) {
 				{"product_id": "d", "name": "Gurka", "amount": null, "unit": null, "offer_price": 12.5, "offer_label": null}]}`
 		}
 	case "/api/v3/products":
+		if r.URL.Query().Get("q") == "kampanj" {
+			body = `{"data": [{"name": "Kampanj", "prices": {"regular": 45, "comparison": {"price": 90, "unit": "kg"}, "offer": {"normal_price": null}}}]}`
+			break
+		}
 		body = `{"data": [
 			{"name": "Smör 500g", "prices": {"regular": 45, "comparison": {"price": 90, "unit": "kg"}, "offer": {"normal_price": 60}}},
 			{"name": "Bregott", "prices": {"regular": 50, "comparison": {"price": 100, "unit": "kg"}, "offer": null}},
+			{"name": "Smör extrapris", "prices": {"regular": 30, "comparison": {"price": 60, "unit": "kg"}, "offer": {"normal_price": null}}},
 			{"name": "Snöre", "prices": {"regular": 10, "comparison": {"price": 1, "unit": "m"}, "offer": null}},
 			{"name": "Okänt", "prices": {"regular": 10, "comparison": null, "offer": null}}]}`
 	}
@@ -138,16 +161,32 @@ func TestPricesAreKeptForMonths(t *testing.T) {
 		sleep(pricesLife - time.Hour)
 		ask()
 		sleep(time.Minute)
-		if len(s.log) != 1 {
-			t.Error("asked again too soon:", s.log)
+		if len(s.asked()) != 1 {
+			t.Error("asked again too soon:", s.asked())
 		}
 		sleep(time.Hour)
 		if len(ask()) != 1 {
 			t.Error("old prices should stay until there are new ones")
 		}
 		sleep(time.Minute)
-		if len(s.log) != 2 {
-			t.Error("old prices weren't read again:", s.log)
+		if len(s.asked()) != 2 {
+			t.Error("old prices weren't read again:", s.asked())
+		}
+	})
+}
+
+func TestCampaignPricesArentKeptAsOrdinary(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &primatSite{}
+		service := startPrices(t, s)
+		for range 2 {
+			if got, err := service.Prices(t.Context(), []string{"kampanj"}); err != nil || len(got) != 0 {
+				t.Error(got, err)
+			}
+			sleep(retryRefused + time.Hour)
+		}
+		if len(s.asked()) != 2 {
+			t.Error("should try again the next day:", s.asked())
 		}
 	})
 }
@@ -162,20 +201,20 @@ func TestPricesStayWithinTheDaysShare(t *testing.T) {
 		}
 		service.Prices(t.Context(), names)
 		sleep(23 * time.Hour)
-		if len(s.log) != pricesPerDay {
-			t.Error("the first day:", len(s.log))
+		if len(s.asked()) != pricesPerDay {
+			t.Error("the first day:", len(s.asked()))
 		}
 		sleep(2 * time.Hour)
-		if len(s.log) != pricesPerDay+5 {
-			t.Error("the next day:", len(s.log))
+		if len(s.asked()) != pricesPerDay+5 {
+			t.Error("the next day:", len(s.asked()))
 		}
-		s.status, s.log = 429, nil
+		s.refuse(429)
 		service.Prices(t.Context(), []string{"en till"})
 		sleep(retryFailed - time.Hour)
 		service.Prices(t.Context(), []string{"två till"})
 		sleep(time.Minute)
-		if len(s.log) != 1 {
-			t.Error("asked again after being refused:", s.log)
+		if len(s.asked()) != 1 {
+			t.Error("asked again after being refused:", s.asked())
 		}
 	})
 }
