@@ -14,12 +14,12 @@ const roleNames: Record<Role, string> = { viewer: "Can view", editor: "Can edit"
 /** Settings and access of any root entity. */
 export function Sharing(props: { id: string }) {
   const store = useStore();
-  const root = store.get("list", props.id) ?? store.get("book", props.id) ?? store.get("household", props.id);
+  const root = store.get("list", props.id) ?? store.get("book", props.id) ?? store.get("plan", props.id) ?? store.get("household", props.id);
   if (!root) return <Missing what="page" back="/" />;
   return <SharingOf key={root.id} root={root} />;
 }
 
-function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"household"> }) {
+function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"plan"> | Row<"household"> }) {
   const store = useStore();
   const { user, toast, status } = useApp();
   const [info, setInfo] = useState<SharingInfo>();
@@ -34,6 +34,7 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"household"
     household: { noun: "household", back: "/households", home: "/households" },
     list: { noun: "list", back: `/lists/${root.id}`, home: "/" },
     book: { noun: "recipe book", back: `/books/${root.id}`, home: "/recipes" },
+    plan: { noun: "meal plan", back: "/plan", home: "/plan" },
   }[root.type];
   const isOwner = store.can("owner", root.id);
   const scope = store.scope(root.id)!;
@@ -230,7 +231,9 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"household"
               ? "Its members lose access to everything shared with the household. This can’t be undone."
               : root.type === "book"
                 ? "The book and all its recipes disappear for everyone who uses it. This can’t be undone."
-                : "It disappears for everyone who uses it. This can’t be undone."
+                : root.type === "plan"
+                  ? "The calendar, the queue and the record of what you cooked disappear for everyone who uses it. This can’t be undone."
+                  : "It disappears for everyone who uses it. This can’t be undone."
           }
           action="Delete"
           onClose={() => setConfirming(undefined)}

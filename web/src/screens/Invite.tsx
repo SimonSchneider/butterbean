@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, errorMessage, loginUrl, type InvitePreview } from "../api.ts";
+import { openPlan } from "../plan.ts";
 import { HttpError } from "../sync/syncer.ts";
 import { navigate } from "../ui/router.tsx";
 import { Screen } from "../ui/widgets.tsx";
@@ -19,7 +20,7 @@ export function Invite(props: { token: string; onAccepted: () => void }) {
       {invite && !error && (
         <div class="empty">
           <p>
-            {invite.invitedBy} invited you to the {invite.type === "book" ? "recipe book" : invite.type} <strong>{invite.name}</strong>.
+            {invite.invitedBy} invited you to the {{ book: "recipe book", plan: "meal plan" }[invite.type] ?? invite.type} <strong>{invite.name}</strong>.
           </p>
           <button
             type="button"
@@ -27,7 +28,8 @@ export function Invite(props: { token: string; onAccepted: () => void }) {
             onClick={() =>
               void api.acceptInvite(props.token).then(() => {
                 props.onAccepted();
-                navigate({ list: `/lists/${invite.scope}`, book: `/books/${invite.scope}` }[invite.type] ?? "/households", { replace: true });
+                if (invite.type === "plan") openPlan(invite.scope);
+                navigate({ list: `/lists/${invite.scope}`, book: `/books/${invite.scope}`, plan: "/plan" }[invite.type] ?? "/households", { replace: true });
               }, failed)
             }
           >

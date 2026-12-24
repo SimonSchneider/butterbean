@@ -82,11 +82,28 @@ export interface Types {
     user: string;
     stars: number | null;
   };
+  plan: {
+    name: string;
+  };
+  meal: {
+    date: string;
+    slot: string;
+    recipe: string | null;
+    title: string;
+    servings: number | null;
+    note: string;
+    createdAt: number | null;
+  };
+  queued: {
+    recipe: string | null;
+    title: string;
+    addedAt: number | null;
+  };
 }
 
 export type TypeName = keyof Types;
 
-export type RootTypeName = | "household" | "list" | "book";
+export type RootTypeName = | "household" | "list" | "book" | "plan";
 
 /** Values of fields that were never written, or were set to null. */
 export const defaults: { [T in TypeName]: Types[T] } = {
@@ -104,6 +121,9 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   step: { recipe: null, position: null, text: "", heading: false },
   recipeTag: { recipe: null, name: "" },
   rating: { recipe: null, user: "", stars: null },
+  plan: { name: "" },
+  meal: { date: "", slot: "", recipe: null, title: "", servings: null, note: "", createdAt: null },
+  queued: { recipe: null, title: "", addedAt: null },
 };
 
 /** Longest value the server accepts, for use as an input's maxLength. */
@@ -122,4 +142,7 @@ export const maxLength = {
   step: { text: 5000 },
   recipeTag: { name: 50 },
   rating: { user: 64 },
+  plan: { name: 100 },
+  meal: { date: 10, slot: 20, title: 200, note: 500 },
+  queued: { title: 200 },
 } as const;

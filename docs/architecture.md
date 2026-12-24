@@ -10,6 +10,7 @@ internal/auth       OIDC sign-in and session cookies
 internal/server     HTTP API, live updates, static files
 web/src/sync        on-device database, merging, talking to the server
 web/src/lists.ts    what shopping lists can do, for every screen that uses them
+web/src/plan.ts     what meal plans can do
 web/src/screens     one file per screen
 e2e                 browser tests
 testdata            merge cases that the Go and TypeScript code must agree on
@@ -81,6 +82,15 @@ A recipe's `photo` field holds the id of its photo, and syncs like any field. Th
 - **Importing** queues the addresses on the device that imports. The server fetches each one with the same guard as recipes, and passes it back to be made smaller and added like any other. A photo that someone chose is never replaced.
 
 On the server, photos are in the database, so a backup is one file. Anyone signed in can get a photo by its id, but ids are random and only found in recipes. The server deletes a photo when no recipe has had it for 30 days.
+
+## Meal plans
+
+A `plan` is a root, so it's shared like a list. In its scope are `meal`s, each on a day, and the queue: `queued` recipes that someone wants to cook some time. [plan.ts](../web/src/plan.ts) reads and writes both.
+
+- **Days** are text such as "2026-12-24", never times. Weeks start on Monday.
+- **The queue** has a recipe once, as the id of a `queued` follows from the plan and the recipe. Use `enqueue` to put a recipe there. Planning a recipe takes it out.
+- **The past is the record of what was cooked.** A meal counts as cooked once its day has come, so nobody has to tick anything. People remove or move what they didn't cook. `lastCooked` answers when each recipe was last cooked, over all plans the user sees.
+- **Recipes stay in their books**, which some people in the plan may not see. Meals and the queue therefore keep the recipe's title too. Moving a recipe to another book updates the plans that the person who moves it can edit.
 
 ## Signing in
 

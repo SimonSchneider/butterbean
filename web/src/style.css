@@ -448,6 +448,7 @@ button.row-link {
 }
 
 .chip[aria-pressed="true"],
+.chip[aria-current],
 .chip:has(input:checked) {
   border-color: transparent;
   color: var(--on-butter);
@@ -737,6 +738,85 @@ input:not(:checked) ~ .wanted {
 .photo-buttons .button:focus-within {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The meal plan */
+
+.week {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -0.75rem;
+}
+
+.week button:not(.icon-button) {
+  display: grid;
+  gap: 0;
+  border: 0;
+  opacity: 1;
+  background: none;
+}
+
+.day {
+  border-bottom: 1px solid var(--line);
+}
+
+.day h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.day.past h2 {
+  font-weight: 400;
+}
+
+.day.today h2 {
+  color: var(--accent);
+}
+
+.day .rows {
+  margin: 0 0 0.5rem;
+}
+
+.day .rows li {
+  min-height: 2.75rem;
+  border: 0;
+}
+
+.meal {
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+button.meal {
+  padding: 0.5rem 0.875rem;
+  background: var(--card);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+}
+
+.picker {
+  height: 50dvh;
+  overflow-y: auto;
+}
+
+.picker h3 {
+  color: var(--muted);
+}
+
+.other-day {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.other-day .field {
+  flex: 1;
+  margin: 0;
 }
 
 /* Overlays */
