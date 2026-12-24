@@ -2,10 +2,11 @@
 // instead. Recipes stay as they're written. Whatever shows or counts what's
 // really used goes through applyRules.
 import { hash, sameName } from "../lists.ts";
+import { covers, readName } from "../names.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { times } from "./cost.ts";
-import { containers, decilitres, findFood, grams, nothing, type Food } from "./energy.ts";
+import { containers, decilitres, findFood, grams } from "./energy.ts";
 import { parseIngredient, renameIngredient, scaleIngredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
 
@@ -36,27 +37,18 @@ export function rules(store: Store): Rule[] {
 const nameOf = (rule: Rule) => parseIngredient(rule.ingredient).name;
 const ruleId = (scope: string, ingredient: string) => `${scope}-i-${hash(sameName(parseIngredient(ingredient).name))}`;
 
-/**
- * Whether a rule about one name covers another. This is the only place that
- * decides it, so better matching of names belongs here.
- */
-function covers(rule: string, name: string, food: Food | undefined): boolean {
-  if (sameName(rule) === sameName(name)) return true;
-  return food !== undefined && food !== nothing && findFood(rule) === food;
-}
-
 /** The ingredients as they're used, in the same order. */
 export function applyRules<T extends Pick<Line, "text" | "heading">>(store: Store, ingredients: T[]): Ruled<T>[] {
-  const all = rules(store).map((rule) => ({ rule, name: nameOf(rule) }));
+  // What's about "röd chili" goes before what's about any chili.
+  const kinds = (name: string) => readName(name).variety.length;
+  const all = rules(store)
+    .map((rule) => ({ rule, name: nameOf(rule), own: isPersonal(store, rule) }))
+    .sort((a, b) => Number(b.own) - Number(a.own) || kinds(b.name) - kinds(a.name));
   if (all.length === 0) return ingredients;
   const found = new Map<string, Rule | undefined>();
   const find = (name: string) => {
-    const key = sameName(name);
-    if (!found.has(key)) {
-      const food = findFood(name);
-      found.set(key, all.find((r) => covers(r.name, name, food))?.rule);
-    }
-    return found.get(key);
+    if (!found.has(name)) found.set(name, all.find((r) => covers(r.name, name))?.rule);
+    return found.get(name);
   };
   return ingredients.map((i) => {
     const { name } = parseIngredient(i.text);

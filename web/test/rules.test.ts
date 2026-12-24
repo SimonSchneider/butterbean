@@ -44,7 +44,15 @@ test("rules change what's used, not what the recipe says", async () => {
   assert.deepEqual([chili!.skip, chili!.text, chili!.was], [undefined, "2 tsk sambal oelek", "2 röda chili"]);
   assert.deepEqual(rice, { text: "3 dl ris", heading: false });
   // Spices and sauces of the same name are something else.
-  assert.deepEqual(used(store, "1 tsk chiliflakes", "1 dl sweet chilisås", "1 tsk korianderfrön"), ["1 tsk chiliflakes", "1 dl sweet chilisås", "1 tsk korianderfrön"]);
+  assert.deepEqual(used(store, "1 tsk chiliflakes", "1 dl sweet chilisås", "1 tsk korianderfrön", "1 tsk malen koriander"), ["1 tsk chiliflakes", "1 dl sweet chilisås", "1 tsk korianderfrön", "1 tsk malen koriander"]);
+  assert.deepEqual(used(store, "1 fresh chili pepper", "1 grön chilifrukt", "1 bunch cilantro"), ["1 tsk sambal oelek", "1 tsk sambal oelek", "-"]);
+});
+
+test("a rule about one kind goes before one about any kind", async () => {
+  const store = await newStore();
+  saveRule(store, "", { ingredient: "chili", replacement: "" });
+  saveRule(store, "", { ingredient: "röd chili", replacement: "paprika" });
+  assert.deepEqual(used(store, "chili", "röd chili", "grön chili"), ["-", "paprika", "-"]);
 });
 
 test("a replacement isn't replaced again", async () => {
