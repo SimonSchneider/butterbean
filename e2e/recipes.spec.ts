@@ -69,14 +69,16 @@ test("a first recipe needs no recipe book beforehand", async ({ browser }) => {
 test("going back from a recipe returns to where it was opened", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await newBook(page, "Weekdays");
+  await synced(page);
   await newBook(page, "Sundays");
+  await synced(page);
   for (let i = 10; i < 26; i++) {
     await page.goto("/recipes/new");
     await page.getByLabel("Name").fill(`Stew ${i}`);
     await page.getByRole("button", { name: "Save recipe" }).click();
     await expect(page.getByRole("heading", { name: `Stew ${i}` })).toBeVisible();
+    await synced(page);
   }
-  await synced(page);
   const back = page.getByRole("link", { name: "Back" });
 
   // The search and the place in the list are kept, also after an edit.

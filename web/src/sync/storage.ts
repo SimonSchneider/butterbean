@@ -21,8 +21,8 @@ export interface Update {
 }
 
 const VERSION = 2;
-/** Where the number of changes is kept. */
-const CHANGES = "changes";
+/** Where the random name of the last change is kept. */
+const LAST_CHANGE = "lastChange";
 
 // Browsers read thousands of small records slowly, which would keep people
 // waiting whenever the app opens. So entities are kept as JSON in bundles, 16
@@ -39,8 +39,8 @@ export function databaseName(userId: string): string {
 /** The on-device database, one per user. */
 export class Storage {
   private readonly db: IDBDatabase;
-  /** The number of changes to the database that our user knows about. */
-  private seen: number | undefined;
+  /** The last change to the database that our user knows about. */
+  private seen: string | undefined;
 
   private constructor(db: IDBDatabase) {
     this.db = db;
@@ -80,22 +80,24 @@ export class Storage {
   /** Everything, or undefined if only we changed it since the last time. */
   async load(): Promise<Snapshot | undefined> {
     const tx = this.db.transaction([BUNDLES, "scopes", "outbox", "meta"]);
-    const changes = (await result<number | undefined>(tx.objectStore("meta").get(CHANGES))) ?? 0;
-    if (changes === this.seen) return undefined;
+    const last = (await result<string | undefined>(tx.objectStore("meta").get(LAST_CHANGE))) ?? "";
+    if (last === this.seen) return undefined;
     const [bundles, scopes, outbox, clockOffset] = await Promise.all([
       result<string[]>(tx.objectStore(BUNDLES).getAll()),
       result<Scope[]>(tx.objectStore("scopes").getAll()),
       result<Op[]>(tx.objectStore("outbox").getAll()),
       result<number | undefined>(tx.objectStore("meta").get("clockOffset")),
     ]);
-    this.seen = changes;
+    this.seen = last;
     return { entities: bundles.flatMap((b) => JSON.parse(b) as Entity[]), scopes, outbox, clockOffset: clockOffset ?? 0 };
   }
 
   async addOps(ops: Op[]): Promise<void> {
     const tx = this.db.transaction(["outbox", "meta"], "readwrite", { durability: "strict" });
     for (const op of ops) tx.objectStore("outbox").put(op);
-    await this.changed(tx);
+    const saved = this.changed(tx);
+    tx.commit(); // it's saved sooner than when the browser finds out that nothing follows
+    await saved;
   }
 
   /** The last offers seen, by chain and branch. They aren't synced. */
@@ -124,18 +126,15 @@ export class Storage {
     await this.changed(tx);
   }
 
-  /** Counts the change, and waits until it's saved. */
+  /** Notes that there was a change, and waits until it's saved. */
   private async changed(tx: IDBTransaction): Promise<void> {
     const meta = tx.objectStore("meta");
-    let before = 0;
-    const count = meta.get(CHANGES);
-    count.onsuccess = () => {
-      before = count.result ?? 0;
-      meta.put(before + 1, CHANGES);
-    };
+    const name = crypto.randomUUID();
+    const before = meta.get(LAST_CHANGE);
+    meta.put(name, LAST_CHANGE);
     await finished(tx);
     // Otherwise another tab made changes that we still have to load.
-    if (this.seen === before) this.seen = before + 1;
+    if (this.seen === (before.result ?? "")) this.seen = name;
   }
 }
 

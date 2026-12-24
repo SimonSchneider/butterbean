@@ -42,8 +42,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: make e2e
-      - name: Repeat one test (temporary)
-        run: npx playwright test -c e2e -g "going back from a recipe" --repeat-each 40 --timeout 20000
       - name: Show the pages of failed tests
         if: failure()
         run: find test-results -name error-context.md -exec cat {} +
