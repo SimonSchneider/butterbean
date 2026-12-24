@@ -2,9 +2,17 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { loginUrl } from "../api.ts";
 import { useApp, useStore, type Toast } from "./context.tsx";
-import { Link } from "./router.tsx";
+import { goBack, Link, navigate } from "./router.tsx";
 
-export function Screen(props: { title: string; back?: string; action?: ComponentChildren; children: ComponentChildren; footer?: ComponentChildren }) {
+export function Screen(props: {
+  title: string;
+  back?: string;
+  /** Back leads to where the user came from instead, if that's in the app. For screens that many others link to. */
+  returns?: boolean;
+  action?: ComponentChildren;
+  children: ComponentChildren;
+  footer?: ComponentChildren;
+}) {
   useEffect(() => {
     document.title = `${props.title} · Butterbean`;
   }, [props.title]);
@@ -12,7 +20,7 @@ export function Screen(props: { title: string; back?: string; action?: Component
     <>
       <header class="top">
         {props.back && (
-          <Link href={props.back} class="icon-button" aria-label="Back">
+          <Link href={props.back} class="icon-button" aria-label="Back" onFollow={props.returns ? (href) => goBack(href) : navigate}>
             <Icon name="back" />
           </Link>
         )}
