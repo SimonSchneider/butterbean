@@ -35,7 +35,7 @@ export function Offers(props: { list: string; shop: string }) {
   const canEdit = store.can("editor", props.list);
   const all = offers.current(shop);
   const open = lists.items(store, props.list).filter((i) => !i.checked);
-  const listed = new Set(open.flatMap((i) => offers.index(shop).find(i.name)));
+  const listed = new Set(open.flatMap((i) => offers.index(shop).find(lists.meaning(store, i.name, props.list))));
   const names = new Set(open.map((i) => lists.sameName(i.name)));
   const query = search.trim();
   const byName = new Set(query ? new OfferIndex(all).find(query) : []);

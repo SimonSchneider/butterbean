@@ -27,7 +27,7 @@ test("prices are converted to what the recipe uses", () => {
     const got = estimateCost(lines(text), "book", { prices: [p] }).lines[0]!.kronor;
     assert.equal(got === undefined ? got : Number(got.toFixed(2)), kronor, text);
   }
-  assert.equal(comparable({ text: "2 dl gojibär", name: "gojibär" }, 200, "g"), false);
+  assert.equal(comparable({ text: "2 dl gojibär", meant: "gojibär" }, 200, "g"), false);
 });
 
 test("the cost says which prices are missing", () => {

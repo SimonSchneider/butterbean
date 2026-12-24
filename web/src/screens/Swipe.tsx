@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { meaning } from "../lists.ts";
 import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
 import { formatMinutes, readRecipe } from "../recipes/recipes.ts";
@@ -84,7 +85,7 @@ function Deck(props: { plan: string; from: string }) {
     book: props.from.startsWith("book:") ? props.from.slice(5) : undefined,
     tag: props.from.startsWith("tag:") ? props.from.slice(4) : undefined,
     againSince,
-    isOnOffer: shops.length > 0 ? (name) => offersOn(offers, name, shops).length > 0 : undefined,
+    isOnOffer: shops.length > 0 ? (name) => offersOn(offers, meaning(store, name), shops).length > 0 : undefined,
   });
   const kept = onScreen.current.flatMap((id) => recipes.find((s) => s.recipe.id === id) ?? []);
   const cards = [...kept, ...recipes.filter((s) => !kept.includes(s))].slice(0, 2);
@@ -275,7 +276,7 @@ function Look(props: { recipe: string; onClose: () => void }) {
               {i.text}
               {!i.heading &&
                 !isPantry(i.name) &&
-                offersOn(offers, i.name, shops).map(({ offer, shop }) => (
+                offersOn(offers, meaning(store, i.name), shops).map(({ offer, shop }) => (
                   <small key={shop.id}>{[shop.name, offer.name, offer.deal, offer.member && "members"].filter(Boolean).join(" · ")}</small>
                 ))}
             </li>

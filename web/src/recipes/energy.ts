@@ -134,20 +134,20 @@ export function weight(line: string, parsed: Ingredient, food: Food): number | u
 }
 
 /** Undefined for a line that can't be counted. */
-export function energyOf(line: string): number | undefined {
+export function energyOf(line: string, meaning = (name: string) => name): number | undefined {
   const parsed = parseIngredient(line);
-  const food = findFood(parsed.name);
+  const food = findFood(meaning(parsed.name));
   if (food?.kcal === 0) return 0;
   const g = food && weight(line, parsed, food);
   return g === undefined ? undefined : (g * food!.kcal) / 100;
 }
 
-export function estimateEnergy(lines: Pick<Line, "text" | "heading">[]): Energy {
+export function estimateEnergy(lines: Pick<Line, "text" | "heading">[], meaning?: (name: string) => string): Energy {
   const out: Energy = { kcal: 0, counted: [], skipped: [], unsure: false };
   let missing = 0;
   for (const { text, heading } of lines) {
     if (heading || !text.trim()) continue;
-    const kcal = energyOf(text);
+    const kcal = energyOf(text, meaning);
     if (kcal === undefined) {
       out.skipped.push(text);
       if (parseIngredient(text).quantity !== null) missing++; // not "oil for frying"

@@ -60,9 +60,9 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 
 ## Shopping lists
 
-[lists.ts](../web/src/lists.ts) is the way to read and change lists. Use its `addItem` wherever something is put on a list: it combines quantities and doesn't add things twice.
+[lists.ts](../web/src/lists.ts) is the way to read and change lists. Use its `addItem` wherever something is put on a list: it combines quantities and doesn't add things twice, also when the names differ. Someone's plain "potatis" joins the line "fast potatis", but fast and mjölig are two lines.
 
-- An **item** (`listItem`) is a line on the list. What's true of every "Oat milk" is kept in a **product** instead, whose id follows from the list and the item's name: its category, the stores that have it, and when it was last bought. So an item needs only a name, and is sorted correctly the next time too.
+- An **item** (`listItem`) is a line on the list. What's true of every "Oat milk" is kept in a **product** instead, whose id follows from the list and the item's name: its category, the stores that have it, and when it was last bought. So an item needs only a name, and is sorted correctly the next time too. What's chosen for one name goes for all that mean the same.
 - **Categories** come with the app. A list only stores a `category` entity for what was changed about one, or for one that people added. If nobody chose a category for a product, [guess.ts](../web/src/guess.ts) works it out from the name, in Swedish or English.
 - **Stores** are `shop` entities, as "store" already means the on-device database. `chain` says which chain a shop belongs to. Its `branch` says which of the chain's real stores it is. Every list has shops of its own, and chain and branch are what connects them to the same offers.
 - An `aisle` moves a category for one shop, to match its layout.
@@ -75,6 +75,7 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 - A word it doesn't know makes the name a food of its own. A wrong match puts the wrong thing in the basket, so it never goes by similar spelling.
 - Without a variety, any will do. Two different ones never match.
 - `covers` answers whether a name is a kind of another. Store the name and not what was read from it, as that changes when the lists do.
+- **Same as.** For a name it gets wrong, people choose in the item's sheet what it's the same as. That's `sameAs` of the list's `product`. `meaning` in lists.ts follows it, so pass names through that before matching. Recipes go by the choices on all of the user's lists.
 - Estimates may be less strict: `findFood` in [energy.ts](../web/src/recipes/energy.ts) is content with a similar food.
 
 ## Recipes

@@ -37,7 +37,7 @@ export function List(props: { id: string }) {
   const sections = lists.categories(store, list.id, shop?.id).map((c) => ({ id: c.id, name: c.name, items: [] as typeof here }));
   const other = { id: "", name: "Other", items: [] as typeof here };
   for (const i of here) {
-    const category = lists.chosenCategory(store, list.id, i.item.name) ?? lists.guessedCategory(list.id, i.item.name);
+    const category = lists.chosenCategory(store, list.id, i.item.name) ?? lists.guessedCategory(list.id, lists.meaning(store, i.item.name, list.id));
     (sections.find((s) => s.id === category) ?? other).items.push(i);
   }
   const filled = [...sections, other].filter((s) => s.items.length > 0);
@@ -48,19 +48,19 @@ export function List(props: { id: string }) {
       item={item}
       canEdit={canEdit}
       details={[item.note, !shop && !item.checked && at.map((s) => s.name).join(", ")].filter(Boolean).join(" · ")}
-      offers={item.checked ? [] : offersOn(offers, item.name, shop ? [shop] : at.length > 0 ? at : shops)}
+      offers={item.checked ? [] : offersOn(offers, lists.meaning(store, item.name, list.id), shop ? [shop] : at.length > 0 ? at : shops)}
       showShop={!shop}
       onEdit={() => setEditing(item.id)}
     />
   );
   const add = (text: string) => {
     const item = lists.parseItem(text);
-    const { result } = lists.addItem(store, list.id, item);
-    const at = lists.shopsOf(store, list.id, item.name, shops);
-    if (result === "unchanged") toast({ text: `${item.name} is already on the list` });
+    const { result, name } = lists.addItem(store, list.id, item);
+    const at = lists.shopsOf(store, list.id, name, shops);
+    if (result === "unchanged") toast({ text: `${name} is already on the list` });
     else if (shop && at.length > 0 && !at.some((s) => s.id === shop.id)) {
-      toast({ text: `Added ${item.name} for ${at.map((s) => s.name).join(", ")}`, action: { label: "Show", run: () => choose(undefined) } });
-    }
+      toast({ text: `Added ${name} for ${at.map((s) => s.name).join(", ")}`, action: { label: "Show", run: () => choose(undefined) } });
+    } else if (result === "combined" && lists.sameName(name) !== lists.sameName(item.name)) toast({ text: `Added to ${name}` });
   };
   const clearBasket = () => {
     const rows = done.map((i) => i.item);
@@ -219,13 +219,16 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
   // Undefined until touched.
   const [category, setCategory] = useState<string>();
   const [at, setAt] = useState<string[]>();
+  const [same, setSame] = useState<string>();
 
   // What's known about the new name wins, and otherwise it's a corrected
   // spelling that keeps what was known about the old one.
   const known = name.trim() && lists.isKnown(store, list, name) ? name : item.name;
   const shownCategory = category ?? lists.chosenCategory(store, list, known) ?? "";
   const shownAt = at ?? lists.shopsOf(store, list, known, shops).map((s) => s.id);
-  const guess = categories.find((c) => c.id === lists.guessedCategory(list, name));
+  const shownSame = same ?? lists.chosenSameAs(store, list, name);
+  const guess = categories.find((c) => c.id === lists.guessedCategory(list, shownSame || name));
+  const others = [...new Set(lists.items(store, list).map((i) => i.name))].filter((n) => lists.sameName(n) !== lists.sameName(name));
 
   const save = () => {
     const wanted = { name: name.trim(), quantity: quantity.trim(), note: note.trim() };
@@ -234,6 +237,10 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
     if (Object.keys(changed).length > 0) store.update(item, changed);
     lists.chooseCategory(store, list, wanted.name, shownCategory || undefined);
     lists.chooseShops(store, list, wanted.name, shownAt);
+    lists.chooseSameAs(store, list, wanted.name, shownSame);
+    const now = store.get("listItem", item.id);
+    const combined = shownSame && now && lists.combine(store, now);
+    if (combined) toast({ text: `Combined with ${combined.name}`, action: { label: "Undo", run: combined.undo } });
     onClose();
   };
   return (
@@ -272,6 +279,25 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
               </option>
             ))}
           </select>
+        </label>
+        <label class="field">
+          <span>Same as</span>
+          <input
+            value={shownSame}
+            maxLength={maxLength.product.sameAs}
+            list="same-as"
+            autocomplete="off"
+            aria-describedby="same-as-hint"
+            onInput={(e) => setSame(e.currentTarget.value)}
+          />
+          <datalist id="same-as">
+            {others.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          <small id="same-as-hint" class="hint">
+            Another name for it, such as mjölig potatis for King Edward. It then gets the same offers and prices, here and in recipes.
+          </small>
         </label>
         {shops.length > 0 && (
           <fieldset>
