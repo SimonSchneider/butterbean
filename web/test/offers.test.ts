@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { departmentCategory } from "../src/guess.ts";
 import { OfferIndex } from "../src/offers/match.ts";
+import { typicalPrice } from "../src/offers/regular.ts";
+import { priceName } from "../src/recipes/cost.ts";
+import { lookupName, parseIngredient } from "../src/recipes/ingredient.ts";
 import { Offers, type BranchOffers } from "../src/offers/offers.ts";
 
 // Written for these tests in the style of Swedish offers, not taken from a store.
@@ -73,4 +76,23 @@ test("offers are kept for offline use and end on their last day", async () => {
   assert.deepEqual([on("2026-12-20"), on("2026-12-27"), on("2026-12-28")], [[], ["Smör"], ["Ägg"]]);
   assert.equal(offline.index(shop, new Date("2026-12-27T12:00")).find("smör").length, 1);
   assert.equal(offline.index(shop, new Date("2026-12-28T12:00")).find("smör").length, 0);
+});
+
+test("shops write names in another order, in parts, and with other accents", () => {
+  // For each ingredient a product as Primat names them, and maybe one that isn't it.
+  const expected: [string, string, string?][] = [
+    ["1 rödlök", "Lök Röd Klass 1", "Lök Gul"], ["0.5 st, röd/röda Lök", "Lök Röd Klass 1", "Lök Gul"], ["1 krossade tomater", "Tomater Krossade"], ["1 passerade tomater", "Tomater Krossade"],
+    ["1/2 dl hackade pistagenötter", "Pistaschnötter Rostade Saltade"], ["1/2 dl pistagenötter", "Pistaschkärnor Naturella"], ["200 g bladspenat", "Blad Spenat"], ["2 dl crème fraîche", "Crème Fraiche 34%"],
+    ["1 isbergssallad", "Sallad Isberg Klass 1"], ["2 schalottenlökar", "Lök Schalotten"], ["1 msk äppelcidervinäger", "Äppelcider Vinäger"], ["100 g gruyère", "Gruyére"], ["200 g haloumi", "Halloumi"],
+    ["200 g halloumiost", "Halloumi"], ["2 dl havremjölk", "Havredryck"], ["1 msk maizena", "Majsstärkelse"], ["2 äggulor", "Ägg 12-pack"], ["200 g keso", "Cottage Cheese Naturell"],
+    ["2 portabello", "Portobellosvamp"], ["2 stjälkselleri", "Bladselleri"], ["5 dl vaniljglass", "Glass Vanilj"], ["100 g shiitakesvamp", "Shiitake"], ["2 dl pärlcouscous eller matvete", "Pärlcouscous"],
+    ["2 dl hackad färsk persilja", "Persilja Blad", "Vitlök Persilj Crostini"], ["0.5 st Gurka", "Gurka Import", "Gammeldags Krispig Gurka"],
+    ["2 medelstor(t)/medelstora Purjolök, fler än receptet", "Purjolök St Klass 1", "Potatissallad Purjolök Gårdsmärkt"], ["2 msk färskpressad citronjuice", "Citronjuice", "Citron Lime Blandsaft Pet"],
+    ["1 paket färska lasagneplattor (à 200 g)", "Lasagneplattor Färska", "Makaroner Pasta"], ["1 dl pumpafrön", "", "Müsli Pumpafrön"],
+  ];
+  const found = expected.map(([line, right, wrong]) => {
+    const products = [wrong, right].filter(Boolean).map((name, i) => ({ name: name!, compare: 10 + i, comparePer: "kg" }));
+    return [line, typicalPrice(priceName(lookupName(parseIngredient(line))), products)?.name ?? ""];
+  });
+  assert.deepEqual(found, expected.map(([line, right]) => [line, right]));
 });

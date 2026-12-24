@@ -1,6 +1,6 @@
 // Estimates the energy in a recipe from its ingredients. It runs on the
 // device, so that it works offline and follows every edit.
-import { stem } from "../names.ts";
+import { fold, stem } from "../names.ts";
 import { withoutExtras } from "../offers/match.ts";
 import { foods, negligible } from "./foods.ts";
 import { lookupName, parseIngredient, type Ingredient } from "./ingredient.ts";
@@ -36,7 +36,7 @@ const byName = new Map<string, Food>();
 let longest = 1;
 
 function words(text: string): string[] {
-  return (text.normalize("NFC").toLowerCase().match(/[\p{L}'’-]+/gu) ?? []).map((w) => stem(forms[w] ?? w));
+  return (fold(text).match(/[\p{L}'’-]+/gu) ?? []).map((w) => stem(forms[w] ?? w));
 }
 
 const forms: Record<string, string> = { light: "lätt", lätta: "lätt", torkat: "torkad", dried: "torkad", rostat: "rostad", inlagt: "inlagd" };
@@ -163,10 +163,19 @@ function tinned(line: string, parsed: Ingredient, food: Food): number | undefine
   return amount * (size > usual * 1.3 && !/avrunnen vikt|drained weight/i.test(line) ? size * eaten : size);
 }
 
+const tinnedWhole = new Set(["krossade tomater", "hela tomater", "kokosmjölk", "lätt kokosmjölk"]);
+
+/** "1 krossade tomater" is a tin of them. */
+export function withTin(parsed: Ingredient, food: Food | undefined): Ingredient {
+  const tin = food?.piece === null && (tinnedWhole.has(food.name) || tins[food.name]);
+  return tin && (parsed.unit === "" || parsed.unit === "pcs") ? { ...parsed, unit: "can" } : parsed;
+}
+
 /** Undefined for a line that can't be counted. */
 export function energyOf(line: string, meaning = (name: string) => name): number | undefined {
-  const parsed = parseIngredient(line);
-  let food = findFood(lookupName(parsed, meaning));
+  const read = parseIngredient(line);
+  let food = findFood(lookupName(read, meaning));
+  const parsed = withTin(read, food);
   if (food?.kcal === 0) return 0;
   if (parsed.unit === "can" && food?.name === "röda linser") food = findFood("kokta linser")!; // nobody sells dry ones in tins
   const g = food && tinned(line, parsed, food);

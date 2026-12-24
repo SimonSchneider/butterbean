@@ -5,7 +5,7 @@ import { covers, readName } from "../names.ts";
 import type { Found } from "../offers/offers.ts";
 import type { Product } from "../offers/regular.ts";
 import type { Row, Store } from "../sync/store.ts";
-import { containers, decilitres, findFood, firstChoice, grams, middle, nothing, packSize, weigh, weight, type Food } from "./energy.ts";
+import { containers, decilitres, findFood, firstChoice, grams, middle, nothing, packSize, weigh, weight, withTin, type Food } from "./energy.ts";
 import { lookupName, parseIngredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
 import { applyRules } from "./rules.ts";
@@ -55,7 +55,7 @@ export function times(line: string, quantity: number, unit: string, food: Food |
     if (scale[parsed.unit] && scale[unit]) return (amount * scale[parsed.unit]!) / (quantity * scale[unit]!);
   }
   const known = food ?? nothing;
-  const wanted = weight(line, parsed, known);
+  const wanted = weight(line, withTin(parsed, known), known);
   const sold = weigh(quantity, unit, known);
   return wanted === undefined || !sold ? undefined : wanted / sold;
 }
@@ -117,7 +117,7 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
     };
     let ordinary: Product | undefined;
     let usual: number | undefined;
-    if (line.kronor === undefined && containers.has(parsed.unit)) {
+    if (line.kronor === undefined && containers.has(withTin(parsed, food).unit)) {
       // Whoever needs three tins buys three tins, whatever they weigh.
       ordinary = pack?.(priceName(meant), packSize(text));
       usual = ordinary && middle(parsed)! * ordinary.pack!;
