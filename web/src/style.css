@@ -1111,6 +1111,7 @@ main:has(.swipe) {
 }
 
 .offers-link {
+  width: 100%;
   min-height: 2.75rem;
 }
 

@@ -8,6 +8,7 @@ import { useApp, useOffers, useStore } from "../ui/context.tsx";
 import { Link } from "../ui/router.tsx";
 import { AddBar, count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
+import { ShopOffers } from "./Shops.tsx";
 
 type Item = Row<"listItem">;
 
@@ -126,14 +127,14 @@ export function List(props: { id: string }) {
               <Icon name="plus" /> Add your stores
             </Link>
           )}
+          {canEdit && shops.length > 0 && (
+            <Link href={`/lists/${list.id}/stores`} class="chip" aria-label="Edit stores">
+              <Icon name="edit" />
+            </Link>
+          )}
         </div>
       )}
-      {shop?.branch && (
-        <Link href={`/lists/${list.id}/stores/${shop.id}/offers`} class="row-link offers-link">
-          Offers at {shop.name}
-          <Icon name="next" />
-        </Link>
-      )}
+      {shop && <ShopOffers key={shop.id} shop={shop} canEdit={canEdit} />}
       {items.length === 0 && <p class="empty">{canEdit ? "The list is empty. Add something below." : "The list is empty."}</p>}
       {items.length > 0 && here.length === 0 && <p class="empty">{shop && elsewhere > 0 ? `Nothing to get at ${shop.name}.` : "You’ve got everything."}</p>}
       {filled.map((s) => (
