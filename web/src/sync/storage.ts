@@ -115,13 +115,13 @@ export class Storage {
 
   /** Ordinary prices by name, not synced either. */
   async loadPrices(): Promise<Record<string, KnownPrices>> {
-    const saved = await result(this.db.transaction("meta").objectStore("meta").get("prices"));
+    const saved = await result(this.db.transaction("meta").objectStore("meta").get("prices2"));
     return (saved as Record<string, KnownPrices> | undefined) ?? {};
   }
 
   async savePrices(prices: Record<string, KnownPrices>): Promise<void> {
     const tx = this.db.transaction("meta", "readwrite");
-    tx.objectStore("meta").put(prices, "prices");
+    tx.objectStore("meta").put(prices, "prices2");
     await finished(tx);
   }
 

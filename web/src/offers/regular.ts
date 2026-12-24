@@ -72,7 +72,9 @@ export class RegularPrices {
       } catch {
         return 0; // offline, or a server without prices: later is fine
       }
-      waiting += some.filter((n) => !got[n]).length;
+      const unknown = some.filter((n) => !got[n]);
+      waiting += unknown.length;
+      for (const n of unknown) this.askedAt.delete(n); // the server is looking them up
       if (Object.keys(got).length === 0) continue;
       for (const [name, prices] of Object.entries(got)) {
         this.known.set(name, prices);

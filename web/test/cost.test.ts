@@ -91,8 +91,8 @@ test("ordinary prices are asked for once, and kept", async () => {
   const cache = { loadPrices: async () => saved, savePrices: async (p: Record<string, KnownPrices>) => void (saved = p) };
   const prices = await RegularPrices.open(source, cache);
   assert.equal(await prices.refresh(["smör", "lax", "smör"], undefined, now), 1);
-  assert.equal(await prices.refresh(["smör", "lax"], undefined, now), 0);
-  assert.deepEqual(asked, [["smör", "lax"]]);
+  assert.equal(await prices.refresh(["smör", "lax"], undefined, now), 1);
+  assert.deepEqual(asked, [["smör", "lax"], ["lax"]], "what the server didn't know yet is asked for again");
   assert.equal(prices.of("smör")?.compare, 100);
   assert.equal((await RegularPrices.open(source, cache)).of("smör")?.compare, 100);
 });

@@ -29,7 +29,8 @@ type Prices struct {
 
 const (
 	// pricesFeed is where prices are kept among the feeds, by name. It's no chain.
-	pricesFeed = "prices"
+	// The number goes up when the prices kept so far should be read again.
+	pricesFeed = "prices2"
 	// Ordinary prices change slowly, and the free plan is small.
 	pricesLife = 120 * 24 * time.Hour
 	// Together these leave three quarters of the free plan's 2,000 rows a day

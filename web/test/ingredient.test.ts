@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseIngredient, parseServings, scaleIngredient, toItem } from "../src/recipes/ingredient.ts";
+import { countsServings, parseIngredient, parseServings, scaleIngredient, toItem } from "../src/recipes/ingredient.ts";
 
 // line, quantity, most, unit, name, note
 const lines: [string, number | null, number | null, string, string, string][] = [
@@ -85,6 +85,8 @@ test("reads servings", () => {
   assert.deepEqual(parseServings("4-6 servings"), { servings: 4, servingsUnit: "" });
   assert.deepEqual(parseServings("Serves 4"), { servings: 4, servingsUnit: "" });
   assert.deepEqual(parseServings("ca 20 bullar"), { servings: 20, servingsUnit: "bullar" });
+  for (const unit of ["portioner som förrätt", "port (som huvudrätt)", "stora portioner", "personer"]) assert.ok(countsServings(unit), unit);
+  for (const unit of ["bullar", "portionsbitar", "bullar till 4 personer", "l"]) assert.ok(!countsServings(unit), unit);
   assert.deepEqual(parseServings("en stor sats"), { servings: null, servingsUnit: "en stor sats" });
   assert.deepEqual(parseServings(""), { servings: null, servingsUnit: "" });
 });
