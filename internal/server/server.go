@@ -61,6 +61,7 @@ func New(done context.Context, st *store.Store, a *auth.Auth, of *offers.Service
 	mux.HandleFunc("POST /api/import", s.signedIn(s.importRecipe))
 	mux.HandleFunc("GET /api/chains/{chain}/branches", s.signedIn(s.branches))
 	mux.HandleFunc("GET /api/chains/{chain}/branches/{branch}/offers", s.signedIn(s.branchOffers))
+	mux.HandleFunc("GET /api/prices", s.signedIn(s.prices))
 	mux.HandleFunc("POST /api/import/photo", s.signedIn(s.importPhoto))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeError(w, store.ErrNotFound) })
 	mux.Handle("/", staticFiles(webApp))
@@ -350,6 +351,20 @@ func (s *Server) branches(w http.ResponseWriter, r *http.Request, _ auth.Session
 
 func (s *Server) branchOffers(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
 	out, err := s.offers.Offers(r.Context(), r.PathValue("chain"), r.PathValue("branch"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// prices answers for up to 100 names, given as ?name=…&name=…
+func (s *Server) prices(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	names := r.URL.Query()["name"]
+	if len(names) > 100 {
+		return fmt.Errorf("%w: too many names", store.ErrInvalid)
+	}
+	out, err := s.offers.Prices(r.Context(), names)
 	if err != nil {
 		return err
 	}

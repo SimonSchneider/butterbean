@@ -2,6 +2,7 @@ import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 import type { User } from "../api.ts";
 import { myBranches, type Offers } from "../offers/offers.ts";
+import type { RegularPrices } from "../offers/regular.ts";
 import type { Photos } from "../photos/photos.ts";
 import type { Store } from "../sync/store.ts";
 import type { SyncStatus } from "../sync/syncer.ts";
@@ -15,6 +16,7 @@ export interface App {
   user: User;
   store: Store;
   offers: Offers;
+  regularPrices: RegularPrices;
   photos: Photos;
   status: SyncStatus;
   toast: (toast: Toast) => void;
@@ -47,4 +49,25 @@ export function useOffers(): Offers {
     return stop;
   }, [offers, store]);
   return offers;
+}
+
+/** Ordinary prices, rendering again once those of the names are here. */
+export function useRegularPrices(names: string[]): RegularPrices {
+  const { regularPrices } = useApp();
+  const [, render] = useState(0);
+  useEffect(() => regularPrices.subscribe(() => render((n) => n + 1)), [regularPrices]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let left = 6;
+    const ask = async (maxAge?: number) => {
+      // The server reads a few a minute.
+      if ((await regularPrices.refresh(names, maxAge)) > 0 && left-- > 0) timer = setTimeout(() => void ask(0), 20_000);
+    };
+    void ask();
+    return () => {
+      left = 0;
+      clearTimeout(timer);
+    };
+  }, [regularPrices, names.join("\n")]);
+  return regularPrices;
 }

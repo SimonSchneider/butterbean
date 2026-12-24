@@ -4,6 +4,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -58,6 +59,10 @@ func TestCoop(t *testing.T) {
 	address, key, err := parseCoopStore([]byte(`"ledgerAccountNumber":242000,"dkeUrl":"https://external.api.coop.se/dke/offers/","dkeKey":"abc"`))
 	if want := "https://external.api.coop.se/dke/offers/sorting-groups/242000?api-version=v3&clustered=true&grouped=true"; err != nil || address != want || key != "abc" {
 		t.Error(address, key, err)
+	}
+	address, _, err = parseCoopStore([]byte(`"ledgerAccountNumber":16252,"dkeUrl":"https://external.api.coop.se/dke/offers/","dkeKey":"abc"`))
+	if err != nil || !strings.Contains(address, "/sorting-groups/016252?") {
+		t.Error("a store number has six digits:", address, err)
 	}
 	if _, _, err := parseCoopStore([]byte(`"ledgerAccountNumber":242000,"dkeUrl":"https://elsewhere.example/","dkeKey":"abc"`)); err == nil {
 		t.Error("the key belongs at Coop only")

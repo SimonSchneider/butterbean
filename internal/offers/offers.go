@@ -1,5 +1,5 @@
-// Package offers reads the current discounts of store chains from their
-// websites. Each chain is a Source; everything else is shared.
+// Package offers reads the current discounts of store chains, from their
+// websites or from Primat. Each chain is a Source; everything else is shared.
 package offers
 
 import (
@@ -26,6 +26,15 @@ type Source interface {
 	// Offers lists what is on offer in one of the branches.
 	Offers(ctx context.Context, c *Client, branch string) ([]Offer, error)
 }
+
+// scheduler is a Source that isn't read daily.
+type scheduler interface {
+	// Due says when to read a branch again.
+	Due(read time.Time) time.Time
+}
+
+// credited is a Source that wants to be named where its offers show.
+type credited interface{ Credit() string }
 
 // Branch is a store in the real world.
 type Branch struct {
@@ -56,12 +65,15 @@ type Offer struct {
 	Member  bool    `json:"member,omitempty"`  // only for the chain's members
 	Limit   string  `json:"limit,omitempty"`   // such as "Max 2 köp per hushåll"
 
+	// The department, in the chain's words. Only if it's known.
+	Category string `json:"category,omitempty"`
+
 	// First and last day, such as "2026-12-24".
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
 }
 
-// Chains returns every chain whose website we can read.
+// Chains returns every chain whose own website we can read.
 func Chains() []Source { return []Source{Coop{}, Lidl{}} }
 
 const (
@@ -82,17 +94,28 @@ type Service struct {
 	wake   chan struct{}
 	mu     sync.Mutex
 	wanted map[[2]string]bool // asked for, in case the list hasn't synced yet
+
+	// For ordinary prices, see prices.go.
+	primat     *Primat
+	wakePrices chan struct{}
+	names      []string // asked for, with mu held
 }
 
 // New returns a service that reads nothing until Run.
 func New(st *store.Store, client *Client, sources ...Source) *Service {
-	return &Service{store: st, client: client, sources: sources, wake: make(chan struct{}, 1), wanted: map[[2]string]bool{}}
+	return &Service{store: st, client: client, sources: sources, wake: make(chan struct{}, 1), wakePrices: make(chan struct{}, 1), wanted: map[[2]string]bool{}}
 }
+
+// ReadPrices makes ordinary prices available too. Call it before Run.
+func (s *Service) ReadPrices(key string) { s.primat = &Primat{Key: key} }
 
 // Run keeps everything up to date until the context ends.
 func (s *Service) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	if s.primat != nil {
+		wg.Go(func() { s.readPrices(ctx) })
+	}
 	wakes := make([]chan struct{}, len(s.sources))
 	for i, src := range s.sources {
 		// Chains don't wait for each other's delays.
@@ -172,8 +195,9 @@ func (s *Service) branches(ctx context.Context, chain string) ([]Branch, error) 
 // Current is what is known about a branch's offers.
 type Current struct {
 	Offers    []Offer `json:"offers"`
-	FetchedAt *int64  `json:"fetchedAt"` // null until they have been read
-	Failing   bool    `json:"failing"`   // the last attempt failed, so they may be outdated
+	FetchedAt *int64  `json:"fetchedAt"`        // null until they have been read
+	Failing   bool    `json:"failing"`          // the last attempt failed, so they may be outdated
+	Credit    string  `json:"credit,omitempty"` // "primat" if that's where they are from
 }
 
 // Offers returns what was last read, and has it read soon if that's needed.
@@ -182,6 +206,11 @@ func (s *Service) Offers(ctx context.Context, chain, branch string) (Current, er
 	known, err := s.Branches(ctx, chain)
 	if err != nil {
 		return out, err
+	}
+	if src, err := s.source(chain); err == nil {
+		if c, ok := src.(credited); ok {
+			out.Credit = c.Credit()
+		}
 	}
 	if !slices.ContainsFunc(known, func(b Branch) bool { return b.ID == branch }) {
 		return out, store.ErrNotFound
@@ -222,7 +251,12 @@ func (s *Service) refresh(ctx context.Context, src Source) error {
 	if !used {
 		return nil
 	}
-	err = s.read(ctx, chain, "", branchesLife, func() (any, int, error) {
+	monthly := func(read time.Time) time.Time { return read.Add(branchesLife) }
+	due := func(read time.Time) time.Time { return read.Add(offersLife) }
+	if own, ok := src.(scheduler); ok {
+		due = own.Due
+	}
+	err = s.read(ctx, chain, "", monthly, func() (any, int, error) {
 		b, err := src.Branches(ctx, s.client)
 		return b, len(b), err
 	})
@@ -237,7 +271,7 @@ func (s *Service) refresh(ctx context.Context, src Source) error {
 		if !slices.ContainsFunc(known, func(b Branch) bool { return b.ID == id }) {
 			continue // an id from a user mustn't end up in a request
 		}
-		err := s.read(ctx, chain, id, offersLife, func() (any, int, error) {
+		err := s.read(ctx, chain, id, due, func() (any, int, error) {
 			o, err := src.Offers(ctx, s.client, id)
 			return o, len(o), err
 		})
@@ -253,10 +287,10 @@ func (s *Service) refresh(ctx context.Context, src Source) error {
 
 // read fetches one feed if it's due. Problems with the website are logged and
 // tried again later; the error is for problems of our own.
-func (s *Service) read(ctx context.Context, chain, branch string, life time.Duration, fetch func() (any, int, error)) error {
+func (s *Service) read(ctx context.Context, chain, branch string, due func(read time.Time) time.Time, fetch func() (any, int, error)) error {
 	feed, err := s.store.Feed(ctx, chain, branch)
 	now := time.Now()
-	if err != nil || now.Before(feed.RetryAt) || now.Before(feed.FetchedAt.Add(life)) {
+	if err != nil || now.Before(feed.RetryAt) || now.Before(due(feed.FetchedAt)) {
 		return err
 	}
 	found, n, err := fetch()

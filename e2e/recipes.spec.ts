@@ -364,3 +364,23 @@ test("a recipe's cost follows from prices people add, also offline", async ({ br
   await page.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText("Cost: 1 of 2 prices known")).toBeVisible();
 });
+
+test("ordinary prices fill in a recipe's cost, also offline", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  // Made up, in the shape that our server answers with.
+  const prices = { smör: { products: [{ name: "Smör 500g", compare: 120, comparePer: "kg" }], fetchedAt: Date.now() } };
+  await page.context().route("**/api/prices?**", (r) => r.fulfill({ json: prices }));
+  await newBook(page, "Weekdays");
+  await page.goto("/recipes/new");
+  await page.getByLabel("Name").fill("Smör");
+  await page.getByLabel(/^Ingredients/).fill("500 g smör");
+  await page.getByLabel("Makes").fill("2 portioner");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await page.getByText("About 30 kr per serving").click();
+  await expect(page.getByText("Smör 500g")).toBeVisible();
+  await expect(page.getByRole("link", { name: "primat.nu" })).toBeVisible();
+  await synced(page);
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.getByText("About 30 kr per serving")).toBeVisible();
+});

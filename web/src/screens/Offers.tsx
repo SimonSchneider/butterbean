@@ -1,11 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
-import { builtIn, guessCategory, type BuiltIn } from "../guess.ts";
+import { builtIn, departmentCategory, guessCategory, type BuiltIn } from "../guess.ts";
 import * as lists from "../lists.ts";
 import { OfferIndex } from "../offers/match.ts";
 import type { Offer } from "../offers/offers.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
-import { Icon, Screen } from "../ui/widgets.tsx";
+import { Credit, Icon, Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 
 /** Whether the server has yet to read this store's offers. Asks again for a minute, as it may be doing that right now. */
@@ -43,7 +43,7 @@ export function Offers(props: { list: string; shop: string }) {
 
   const groups = new Map<string, Offer[]>([["On your list", []], ...Object.values(builtIn).map((name): [string, Offer[]] => [name, []]), ["Other", []]]);
   for (const o of found) {
-    const guess: BuiltIn | undefined = guessCategory(o.name);
+    const guess: BuiltIn | undefined = (o.category && departmentCategory(o.category)) || guessCategory(o.name);
     groups.get(listed.has(o) ? "On your list" : guess ? builtIn[guess] : "Other")!.push(o);
   }
   const add = (o: Offer) => {
@@ -97,6 +97,7 @@ export function Offers(props: { list: string; shop: string }) {
             </section>
           ),
       )}
+      {all.length > 0 && status?.credit && <Credit />}
     </Screen>
   );
 }

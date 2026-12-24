@@ -108,3 +108,26 @@ export function guessCategory(name: string): BuiltIn | undefined {
   }
   return undefined;
 }
+
+// Words in the names that Swedish chains give their departments, in order:
+// "Mejeri, ost & ägg", "Kött, chark & fågel", "Frukt & grönt".
+const departments: [RegExp, BuiltIn][] = [
+  [/fryst|glass/, "frozen"],
+  [/frukt|grönt|grönsak/, "produce"],
+  [/mejeri|\bost/, "dairy"],
+  [/kött|chark|fågel|fisk|skaldjur/, "meat"],
+  [/bröd/, "bakery"],
+  [/godis|snacks/, "snacks"],
+  [/dryck/, "drinks"],
+  [/barn/, "baby"],
+  [/djur/, "pets"],
+  [/städ|tvätt|disk|papper/, "cleaning"],
+  [/hygien|skönhet|hälsa|apotek/, "care"],
+  [/skafferi/, "pantry"],
+];
+
+/** The category that a chain's department stands for, if it's clear. */
+export function departmentCategory(name: string): BuiltIn | undefined {
+  const lower = name.normalize("NFC").toLowerCase();
+  return departments.find(([words]) => words.test(lower))?.[1];
+}

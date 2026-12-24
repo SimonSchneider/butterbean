@@ -1,7 +1,8 @@
-// Estimates what a recipe costs. No source has every price, so it uses the ones
-// that people entered and the offers in the stores on their lists.
+// Estimates what a recipe costs, from the prices that people entered, ordinary
+// prices, and the offers in the stores on their lists.
 import { hash, sameName } from "../lists.ts";
 import type { Found } from "../offers/offers.ts";
+import type { Product } from "../offers/regular.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { decilitres, findFood, grams, middle, nothing, weigh, weight, type Food } from "./energy.ts";
 import { parseIngredient } from "./ingredient.ts";
@@ -15,6 +16,8 @@ export interface CostLine {
   kronor?: number;
   /** The offer, if that's what the cost is based on. */
   offer?: Found;
+  /** The ordinary price, if that's what the cost is based on. */
+  regular?: Product;
   /** What someone entered. */
   price?: Row<"price">;
 }
@@ -58,7 +61,19 @@ function findPrice(prices: Row<"price">[], book: string, name: string, food: Foo
   return here(known.filter((p) => sameName(p.name) === sameName(name))) ?? (food && food !== nothing ? here(known.filter((p) => findFood(p.name) === food)) : undefined);
 }
 
-export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], prices: Row<"price">[], book: string, offersOn: (name: string) => Found[]): Cost {
+/** What to look up the ordinary price of an ingredient under: one name for all that is much the same. */
+export function priceName(name: string): string {
+  return findFood(name)?.name || sameName(name);
+}
+
+export interface PriceSources {
+  /** What people entered. */
+  prices: Row<"price">[];
+  regular?: (name: string) => Product | undefined;
+  offersOn?: (name: string) => Found[];
+}
+
+export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book: string, { prices, regular, offersOn }: PriceSources): Cost {
   const out: Cost = { kronor: 0, known: 0, lines: [], skipped: [], unsure: false };
   for (const { text, heading } of ingredients) {
     if (heading || !text.trim()) continue;
@@ -76,12 +91,22 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], pric
       const n = times(text, price.quantity!, price.unit, food);
       if (n !== undefined) line.kronor = n * price.kronor!;
     }
-    for (const found of offersOn(name)) {
-      const { compare, comparePer } = found.offer;
+    const costs = ({ compare, comparePer }: { compare?: number; comparePer?: string }) => {
       const n = compare ? times(text, 1, comparePer === "st" ? "" : (comparePer ?? ""), food) : undefined;
-      if (n === undefined || (line.kronor !== undefined && line.kronor <= n * compare!)) continue;
-      line.kronor = n * compare!;
+      return n === undefined ? undefined : n * compare!;
+    };
+    const ordinary = line.kronor === undefined ? regular?.(priceName(name)) : undefined;
+    const usual = ordinary && costs(ordinary);
+    if (usual !== undefined) {
+      line.kronor = usual;
+      line.regular = ordinary!;
+    }
+    for (const found of offersOn?.(name) ?? []) {
+      const kronor = costs(found.offer);
+      if (kronor === undefined || (line.kronor !== undefined && line.kronor <= kronor)) continue;
+      line.kronor = kronor;
       line.offer = found;
+      delete line.regular;
     }
     out.lines.push(line);
     if (line.kronor === undefined) continue;

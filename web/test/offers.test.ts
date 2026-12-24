@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { departmentCategory } from "../src/guess.ts";
 import { OfferIndex } from "../src/offers/match.ts";
 import { Offers, type BranchOffers } from "../src/offers/offers.ts";
 
@@ -21,6 +22,17 @@ test("offers are found by what they are", () => {
   };
   for (const [name, want] of Object.entries(expected)) assert.deepEqual(index.find(name).map((o) => o.name), want, name);
   for (const name of names) assert.equal(index.find(name)[0]?.name, name, `${name} finds itself`);
+});
+
+test("plurals are found, and blends aren't what they contain", () => {
+  const index = new OfferIndex([{ name: "Äpple Aroma Klass 1" }, { name: "Havssalt Smör & Raps 82%" }, { name: "Smör Normalsaltat 82%" }]);
+  assert.deepEqual(index.find("Äpplen").map((o) => o.name), ["Äpple Aroma Klass 1"]);
+  assert.deepEqual(index.find("Smör").map((o) => o.name), ["Smör Normalsaltat 82%"]);
+});
+
+test("a chain's departments are the app's categories", () => {
+  const expected = { "Mejeri, ost & ägg": "dairy", "Kött, chark & fågel": "meat", "Bröd & kakor": "bakery", Skafferi: "pantry", "Frukt & grönt": "produce", Färdigmat: undefined };
+  for (const [name, category] of Object.entries(expected)) assert.equal(departmentCategory(name), category, name);
 });
 
 test("pickles aren't cucumbers", () => {

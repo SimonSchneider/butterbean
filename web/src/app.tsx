@@ -19,6 +19,7 @@ import { Book, Recipes } from "./screens/Recipes.tsx";
 import { Sharing } from "./screens/Sharing.tsx";
 import { Shop, Shops } from "./screens/Shops.tsx";
 import { Offers } from "./offers/offers.ts";
+import { RegularPrices } from "./offers/regular.ts";
 import { Offers as OffersScreen } from "./screens/Offers.tsx";
 import { forgetUser, saveUser } from "./session.ts";
 import { LiveSync } from "./sync/live.ts";
@@ -35,6 +36,7 @@ export interface Session {
   storage: Storage;
   store: Store;
   offers: Offers;
+  regularPrices: RegularPrices;
   photoStorage: PhotoStorage;
   photos: Photos;
   live: LiveSync;
@@ -50,6 +52,7 @@ export async function openSession(user: User): Promise<Session> {
   const channel = new BroadcastChannel(databaseName(user.id));
   const store = await Store.open(user.id, storage, channel);
   const offers = await Offers.open(api, storage);
+  const regularPrices = await RegularPrices.open(api, storage);
   const photoStorage = await PhotoStorage.open(user.id);
   const photos = new Photos(store, photoStorage, api);
   const live = new LiveSync(
@@ -67,7 +70,7 @@ export async function openSession(user: User): Promise<Session> {
     },
     channel,
   );
-  const session: Session = { user, storage, store, offers, photoStorage, photos, live, channel, onStatus: () => {}, onToast: () => {} };
+  const session: Session = { user, storage, store, offers, regularPrices, photoStorage, photos, live, channel, onStatus: () => {}, onToast: () => {} };
   store.onSaveError = () => session.onToast({ text: "This device is out of storage, so your last change won’t be kept." });
   channel.addEventListener("message", (e) => e.data === "signed out" && location.reload());
   return session;
@@ -104,7 +107,7 @@ export function App({ session }: { session: Session }) {
     session.live.start();
   }, [session]);
   const value = useMemo<AppValue>(
-    () => ({ user: session.user, store: session.store, offers: session.offers, photos: session.photos, status, toast: showToast, signOut: () => signOut(session) }),
+    () => ({ user: session.user, store: session.store, offers: session.offers, regularPrices: session.regularPrices, photos: session.photos, status, toast: showToast, signOut: () => signOut(session) }),
     [session, status],
   );
   return (

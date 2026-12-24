@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Offer } from "../src/offers/offers.ts";
-import { comparable, estimateCost, roundCost } from "../src/recipes/cost.ts";
+import { RegularPrices, typicalPrice, type KnownPrices } from "../src/offers/regular.ts";
+import { comparable, estimateCost, priceName, roundCost } from "../src/recipes/cost.ts";
 import type { Row } from "../src/sync/store.ts";
 
 const price = (name: string, kronor: number, quantity: number, unit: string, scope = "book") => ({ id: name + scope, scope, name, kronor, quantity, unit }) as Row<"price">;
 const lines = (...texts: string[]) => texts.map((text) => ({ text, heading: false }));
-const none = () => [];
 
 test("prices are converted to what the recipe uses", () => {
   const cases: [string, Row<"price">, number | undefined][] = [
@@ -24,7 +24,7 @@ test("prices are converted to what the recipe uses", () => {
     ["2-4 ägg", price("ägg", 3, 1, ""), 9],
   ];
   for (const [text, p, kronor] of cases) {
-    const got = estimateCost(lines(text), [p], "book", none).lines[0]!.kronor;
+    const got = estimateCost(lines(text), "book", { prices: [p] }).lines[0]!.kronor;
     assert.equal(got === undefined ? got : Number(got.toFixed(2)), kronor, text);
   }
   assert.equal(comparable({ text: "2 dl gojibär", name: "gojibär" }, 200, "g"), false);
@@ -32,16 +32,49 @@ test("prices are converted to what the recipe uses", () => {
 
 test("the cost says which prices are missing", () => {
   const smet = [...lines("3 dl vetemjöl", "3 ägg", "1/2 tsk salt", "2 krm kanel", "smör till stekning"), { text: "Till servering", heading: true }];
-  const some = estimateCost(smet, [price("ägg", 3, 1, "")], "book", none);
+  const some = estimateCost(smet, "book", { prices: [price("ägg", 3, 1, "")] });
   assert.deepEqual([some.known, some.lines.length, some.unsure, some.skipped], [1, 2, true, ["smör till stekning"]]);
-  const all = estimateCost(smet, [price("ägg", 3, 1, ""), price("vetemjöl", 20, 2, "kg")], "book", none);
+  const all = estimateCost(smet, "book", { prices: [price("ägg", 3, 1, ""), price("vetemjöl", 20, 2, "kg")] });
   assert.deepEqual([roundCost(all.kronor), all.unsure], [11, false]);
 });
 
 test("an offer counts when it's cheaper, and the book's own price comes first", () => {
   const offer = (compare: number) => () => [{ offer: { id: "1", name: "Smör", deal: "", compare, comparePer: "kg" } as Offer, shop: { name: "Coop" } as Row<"shop"> }];
   const prices = [price("smör", 200, 1, "kg", "other"), price("smör", 100, 1, "kg")];
-  const cost = (compare: number) => estimateCost(lines("100 g smör"), prices, "book", offer(compare)).lines[0]!;
+  const cost = (compare: number) => estimateCost(lines("100 g smör"), "book", { prices, offersOn: offer(compare) }).lines[0]!;
   assert.deepEqual([cost(90).kronor, cost(90).offer?.shop.name], [9, "Coop"]);
   assert.deepEqual([cost(110).kronor, cost(110).offer], [10, undefined]);
+});
+
+test("ordinary prices fill in for what nobody entered", () => {
+  const regular = (name: string) => (name === "smör" ? { name: "Smör 500g", compare: 120, comparePer: "kg" } : undefined);
+  const one = (prices: Row<"price">[]) => estimateCost(lines("100 g osaltat smör"), "book", { prices, regular }).lines[0]!;
+  assert.deepEqual([one([]).kronor, one([]).regular?.name], [12, "Smör 500g"]);
+  assert.deepEqual([one([price("smör", 200, 1, "kg")]).kronor, one([price("smör", 200, 1, "kg")]).regular], [20, undefined]);
+  assert.deepEqual([priceName("Butter"), priceName("2 st Gojibär ")], ["smör", "2 st gojibär"]);
+});
+
+test("a typical price is the middle one of the right products", () => {
+  const products = [["Smör", 100], ["Smör ekologiskt", 180], ["Svenskt smör", 120], ["Jordnötssmör", 60], ["Smörkaka", 5]].map(([name, compare]) => ({ name, compare, comparePer: "kg" }) as never);
+  assert.equal(typicalPrice("smör", products)?.compare, 120);
+  assert.equal(typicalPrice("lax", products), undefined);
+});
+
+test("ordinary prices are asked for once, and kept", async () => {
+  const asked: string[][] = [];
+  let saved: Record<string, KnownPrices> = {};
+  const now = Date.now();
+  const source = {
+    prices: async (names: string[]) => {
+      asked.push(names);
+      return { smör: { products: [{ name: "Smör", compare: 100, comparePer: "kg" }], fetchedAt: now } };
+    },
+  };
+  const cache = { loadPrices: async () => saved, savePrices: async (p: Record<string, KnownPrices>) => void (saved = p) };
+  const prices = await RegularPrices.open(source, cache);
+  assert.equal(await prices.refresh(["smör", "lax", "smör"], undefined, now), 1);
+  assert.equal(await prices.refresh(["smör", "lax"], undefined, now), 0);
+  assert.deepEqual(asked, [["smör", "lax"]]);
+  assert.equal(prices.of("smör")?.compare, 100);
+  assert.equal((await RegularPrices.open(source, cache)).of("smör")?.compare, 100);
 });
