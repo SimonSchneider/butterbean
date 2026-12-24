@@ -158,6 +158,14 @@ var Types = []Type{
 		{Name: "user", Kind: String, Max: 64},
 		{Name: "stars", Kind: Number}, // 1 to 5, null when taken back
 	}},
+	// What an ingredient usually costs, for estimating what recipes cost. Its
+	// id is made of the name, so that a book has one price for each.
+	{Name: "price", Fields: []Field{
+		{Name: "name", Kind: String, Max: 200},
+		{Name: "kronor", Kind: Number},
+		{Name: "quantity", Kind: Number}, // how much one gets for it, such as 500 g
+		{Name: "unit", Kind: String, Max: 20},
+	}},
 
 	// A meal plan: a calendar and a queue. web/src/plan.ts reads and writes
 	// what's in it. Recipes are in other scopes, which not everyone who sees

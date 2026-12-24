@@ -333,3 +333,34 @@ test("recipes come over from an AnyList export", async ({ browser }) => {
   await page.goto("/plan?day=2026-12-24");
   await expect(page.getByRole("region", { name: "Thursday 24 December" }).getByRole("listitem")).toContainText("Pannkakor");
 });
+
+test("a recipe's cost follows from prices people add, also offline", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newBook(page, "Weekdays");
+  await page.goto("/recipes/new");
+  await page.getByLabel("Name").fill("Omelett");
+  await page.getByLabel(/^Ingredients/).fill("6 ägg\n50 g smör\nsalt");
+  await page.getByLabel("Makes").fill("2 portioner");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await synced(page);
+  await page.context().setOffline(true);
+
+  await page.getByText("Cost: 0 of 2 prices known").click();
+  await page.getByRole("button", { name: "Add price of ägg" }).click();
+  await page.getByLabel("Price, kr").fill("45");
+  await page.getByLabel("For how much").fill("15 st");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Add price of smör" }).click();
+  await page.getByLabel("Price, kr").fill("60,00");
+  await page.getByLabel("For how much").fill("1 påse");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert")).toContainText("can’t be compared");
+  await page.getByLabel("For how much").fill("500 g");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("About 12 kr per serving")).toBeVisible();
+
+  await page.getByRole("button", { name: "Change price of smör" }).click();
+  await expect(page.getByLabel("For how much")).toHaveValue("500 g");
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("Cost: 1 of 2 prices known")).toBeVisible();
+});
