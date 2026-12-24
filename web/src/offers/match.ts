@@ -36,6 +36,7 @@ export function stem(word: string): string {
   const irregular: Record<string, string> = { morötter: "morot", ägg: "ägg", potatisar: "potatis", nötter: "nöt" };
   if (irregular[word]) return irregular[word];
   return word
+    .replace(/äpplen$/, "äpple")
     .replace(/(?:orna|arna|erna)$/, "")
     .replace(/(?<=\p{L}{3})(?:or|ar|er|es)$/u, "")
     .replace(/(?<=\p{L}{2}[^saiuyåäö])s$/u, "") // onions, but not basmatiris
@@ -100,8 +101,12 @@ export class OfferIndex<T extends Named> {
   }
 }
 
+// A blend that names what it's made of: "Smör & Raps" is a spread.
+const blended = new Set([stem("raps")]);
+
 /** Undefined unless the offer covers every word. Lower is closer. */
 function closeness(wanted: string[], offered: string[]): number | undefined {
+  if (offered.some((o) => blended.has(o) && !wanted.includes(o))) return undefined;
   let rank = offered.length - wanted.length;
   for (const w of wanted) {
     if (offered.includes(w)) continue;

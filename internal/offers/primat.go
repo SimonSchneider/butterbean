@@ -95,6 +95,8 @@ type primatRow struct {
 	Brand            string     `json:"brand"`
 	Amount           float64    `json:"amount"`
 	Unit             string     `json:"unit"`
+	ByWeight         bool       `json:"sold_by_weight"` // then prices are for about Amount
+	Category         string     `json:"category"`       // "Mejeri, ost & ägg > Smör"
 	MemberPrice      float64    `json:"member_price"`
 	MultiPrice       float64    `json:"multi_price"` // for each of them
 	MultiCount       int        `json:"multi_count"`
@@ -147,24 +149,32 @@ var (
 
 func (r primatRow) offer() (Offer, bool) {
 	o := Offer{ID: r.ID, Name: r.Name, Brand: r.Brand, Size: formatSize(r.Amount, r.Unit), Count: 1, Unit: "st", Limit: maxPerHome.FindString(r.Label)}
+	// OfferPrice is the campaign's price for each. The others say what it takes.
 	each := r.OfferPrice
+	is := func(price float64) bool { return math.Abs(price-each) < 0.01 }
 	switch {
-	case r.MemberMultiCount > 1 && r.MemberMultiPrice > 0:
-		each, o.Count, o.Member = r.MemberMultiPrice, r.MemberMultiCount, true
-	case r.MultiCount > 1 && r.MultiPrice > 0:
-		each, o.Count = r.MultiPrice, r.MultiCount
-	case r.MemberPrice > 0:
-		each, o.Member = r.MemberPrice, true
+	case r.MemberPrice > 0 && is(r.MemberPrice):
+		o.Member = true
+	case r.MultiCount > 1 && is(r.MultiPrice):
+		o.Count = r.MultiCount
+	case r.MemberMultiCount > 1 && is(r.MemberMultiPrice):
+		o.Count, o.Member = r.MemberMultiCount, true
 	}
 	if r.ID == "" || r.Name == "" || each <= 0 {
 		return o, false
 	}
+	o.Category, _, _ = strings.Cut(r.Category, " > ")
+	o.Compare, o.ComparePer = perUnit(each, r.Amount, r.Unit)
+	normal := r.NormalPrice
+	if r.ByWeight && o.Count == 1 && o.ComparePer == "kg" {
+		normal, _ = perUnit(normal, r.Amount, r.Unit)
+		each, o.Unit, o.Size = o.Compare, "kg", ""
+	}
 	o.Price = math.Round(each*float64(o.Count)*100) / 100
 	o.Deal = formatDeal(o.Price, o.Count, o.Unit)
-	if r.NormalPrice > each {
-		o.Regular = r.NormalPrice
+	if normal > each {
+		o.Regular = normal
 	}
-	o.Compare, o.ComparePer = perUnit(each, r.Amount, r.Unit)
 	if r.Until != nil {
 		o.To = r.Until.In(stockholm).Format(time.DateOnly)
 	}
@@ -205,8 +215,10 @@ func perUnit(price, amount float64, unit string) (float64, string) {
 	return math.Round(price/amount*scale*100) / 100, per
 }
 
-// Products finds what the chains sell under a name, with ordinary prices.
-func (p Primat) Products(ctx context.Context, c *Client, name string) ([]Product, error) {
+// Products finds what is sold under a name, with ordinary prices. Without
+// stores, such as "hemkop:4256", each chain answers for its cheapest store in
+// the country.
+func (p Primat) Products(ctx context.Context, c *Client, name string, stores []string) ([]Product, error) {
 	var got struct {
 		Data []struct {
 			Name   string `json:"name"`
@@ -222,7 +234,11 @@ func (p Primat) Products(ctx context.Context, c *Client, name string) ([]Product
 			} `json:"prices"`
 		} `json:"data"`
 	}
-	if err := p.get(ctx, c, "/products", url.Values{"q": {name}, "limit": {strconv.Itoa(productRows)}}, &got); err != nil {
+	query := url.Values{"q": {name}, "limit": {strconv.Itoa(productRows)}}
+	if len(stores) > 0 {
+		query.Set("stores", strings.Join(stores, ","))
+	}
+	if err := p.get(ctx, c, "/products", query, &got); err != nil {
 		return nil, err
 	}
 	out, unsure := []Product{}, 0

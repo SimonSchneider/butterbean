@@ -7,7 +7,7 @@ import { parseIngredient } from "../recipes/ingredient.ts";
 import type { Line } from "../recipes/lines.ts";
 import type { Row } from "../sync/store.ts";
 import { useOffers, useRegularPrices, useStore } from "../ui/context.tsx";
-import { Credit, Sheet } from "../ui/widgets.tsx";
+import { count, Credit, Sheet } from "../ui/widgets.tsx";
 
 function per({ servings, servingsUnit }: Row<"recipe">): string {
   return !servings ? "in all" : servingsUnit ? "each" : "per serving";
@@ -65,10 +65,11 @@ export function Cost(props: { recipe: Row<"recipe">; ingredients: Line[]; canEdi
   const cost = estimateCost(props.ingredients, recipe.scope, { ...sources, regular: (name) => regular.of(name) });
   if (cost.lines.length === 0 || (cost.unsure && !canEdit)) return null;
   const share = recipe.servings || 1;
+  const missing = cost.lines.length - cost.known;
   const show = (kr: number) => `${roundCost(kr / share).toLocaleString("sv")} kr`;
   return (
     <details class="estimate">
-      <summary>{cost.unsure ? `Cost: ${cost.known} of ${cost.lines.length} prices known` : `About ${show(cost.kronor)} ${per(recipe)}`}</summary>
+      <summary>{cost.unsure ? `Cost: ${cost.known} of ${cost.lines.length} prices known` : `About ${show(cost.kronor)} ${per(recipe)}${missing > 0 ? `, ${count(missing, "price")} missing` : ""}`}</summary>
       <ul>
         {cost.lines.map((l, n) => (
           <li key={n}>

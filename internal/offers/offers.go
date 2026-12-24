@@ -65,6 +65,9 @@ type Offer struct {
 	Member  bool    `json:"member,omitempty"`  // only for the chain's members
 	Limit   string  `json:"limit,omitempty"`   // such as "Max 2 köp per hushåll"
 
+	// The department, in the chain's words. Only if it's known.
+	Category string `json:"category,omitempty"`
+
 	// First and last day, such as "2026-12-24".
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`

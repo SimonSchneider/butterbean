@@ -19,6 +19,7 @@ export interface Offer {
   regular?: number;
   member?: boolean;
   limit?: string;
+  category?: string;
   from?: string;
   to?: string;
 }

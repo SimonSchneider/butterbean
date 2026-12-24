@@ -2,6 +2,7 @@ package offers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -106,6 +107,26 @@ func TestPrimatOffers(t *testing.T) {
 	})
 }
 
+// The rows have the shape and the numbers of real ones, with other products.
+func TestPrimatDeals(t *testing.T) {
+	for row, want := range map[string]Offer{
+		`{"amount": 100, "unit": "g", "member_price": 15, "multi_price": 19.5, "multi_count": 2, "offer_price": 15, "offer_normal_price": 25, "offer_label": "Klubbpris, 15,00, Max 3 köp"}`: {Deal: "15 kr/st", Price: 15, Count: 1, Unit: "st", Member: true, Limit: "Max 3 köp", Size: "100 g", Compare: 150, ComparePer: "kg", Regular: 25},
+		`{"amount": 500, "unit": "g", "price": 16.04, "member_multi_price": 12.5, "member_multi_count": 2, "offer_price": 12.5, "offer_normal_price": 16.04}`:                                {Deal: "2 för 25 kr", Price: 25, Count: 2, Unit: "st", Member: true, Size: "500 g", Compare: 25, ComparePer: "kg", Regular: 16.04},
+		`{"amount": 275, "unit": "g", "price": 22.28, "multi_price": 16, "multi_count": 2, "offer_price": 16, "offer_normal_price": 20.63, "category": "Skafferi > Majonnäs"}`:               {Deal: "2 för 32 kr", Price: 32, Count: 2, Unit: "st", Size: "275 g", Compare: 58.18, ComparePer: "kg", Regular: 20.63, Category: "Skafferi"},
+		`{"amount": 160, "unit": "g", "sold_by_weight": true, "offer_price": 4, "offer_normal_price": 6.4, "offer_label": "25 kr/kg"}`:                                                       {Deal: "25 kr/kg", Price: 25, Count: 1, Unit: "kg", Compare: 25, ComparePer: "kg", Regular: 40},
+	} {
+		var r primatRow
+		if err := json.Unmarshal([]byte(row), &r); err != nil {
+			t.Fatal(err)
+		}
+		r.ID, r.Name = "x", "X"
+		want.ID, want.Name = "x", "X"
+		if got, ok := r.offer(); !ok || got != want {
+			t.Errorf("%s\ngot  %+v\nwant %+v", row, got, want)
+		}
+	}
+}
+
 func TestPrimatIsReadOnMondaysAndThursdays(t *testing.T) {
 	for read, want := range map[string]string{
 		"2026-12-21T09:00:00Z": "2026-12-21T10:00:00Z", // Monday, before eleven in Sweden
@@ -125,13 +146,13 @@ func sleep(d time.Duration) {
 	synctest.Wait()
 }
 
-func startPrices(t *testing.T, s *primatSite) *Service {
+func startPrices(t *testing.T, s *primatSite, sources ...Source) *Service {
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
-	service := New(st, NewClient(s))
+	service := New(st, NewClient(s), sources...)
 	service.ReadPrices("key")
 	done := make(chan struct{})
 	go func() { service.Run(ctx); close(done) }()
@@ -171,6 +192,41 @@ func TestPricesAreKeptForMonths(t *testing.T) {
 		sleep(time.Minute)
 		if len(s.asked()) != 2 {
 			t.Error("old prices weren't read again:", s.asked())
+		}
+	})
+}
+
+func TestPricesAreFromChosenStores(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &primatSite{}
+		service := startPrices(t, s, PrimatChains("key")...)
+		user, err := service.store.UpsertUser(t.Context(), "https://id.example.com", "anna", "Anna", "anna@example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		op := func(n int, typ, id, chain, branch string) store.Op {
+			fields := map[string]json.RawMessage{"name": json.RawMessage(`"x"`)}
+			if chain != "" {
+				fields["chain"], fields["branch"] = json.RawMessage(`"`+chain+`"`), json.RawMessage(`"`+branch+`"`)
+			}
+			return store.Op{Type: typ, ID: id, Scope: "list-aaa", Fields: fields, Stamp: fmt.Sprintf("%012x0000-testtest", n), Create: typ == "list"}
+		}
+		res, _, err := service.store.Sync(t.Context(), user.ID, store.SyncRequest{Ops: []store.Op{
+			op(1, "list", "list-aaa", "", ""),
+			op(2, "shop", "shop-aaa", "hemkop", "1"),
+			op(3, "shop", "shop-bbb", "ica", "made up"),
+		}})
+		if err != nil || fmt.Sprintf("%q", res.Results) != `["" "" ""]` {
+			t.Fatal(res.Results, err)
+		}
+		sleep(checkEvery + time.Minute) // reads the branches
+		if _, err := service.Prices(t.Context(), []string{"smör"}); err != nil {
+			t.Fatal(err)
+		}
+		sleep(time.Minute)
+		log := s.asked()
+		if last := log[len(log)-1]; last != "/api/v3/products?limit=10&q=sm%C3%B6r&stores=hemkop%3A1" {
+			t.Error(last)
 		}
 	})
 }

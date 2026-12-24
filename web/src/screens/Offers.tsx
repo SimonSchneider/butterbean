@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { builtIn, guessCategory, type BuiltIn } from "../guess.ts";
+import { builtIn, departmentCategory, guessCategory, type BuiltIn } from "../guess.ts";
 import * as lists from "../lists.ts";
 import { OfferIndex } from "../offers/match.ts";
 import type { Offer } from "../offers/offers.ts";
@@ -36,7 +36,7 @@ export function Offers(props: { list: string; shop: string }) {
 
   const groups = new Map<string, Offer[]>([["On your list", []], ...Object.values(builtIn).map((name): [string, Offer[]] => [name, []]), ["Other", []]]);
   for (const o of found) {
-    const guess: BuiltIn | undefined = guessCategory(o.name);
+    const guess: BuiltIn | undefined = (o.category && departmentCategory(o.category)) || guessCategory(o.name);
     groups.get(listed.has(o) ? "On your list" : guess ? builtIn[guess] : "Other")!.push(o);
   }
   const add = (o: Offer) => {

@@ -38,7 +38,7 @@ type Client struct {
 }
 
 type host struct {
-	mu       sync.Mutex // held during a request
+	busy     chan struct{} // full during a request
 	last     time.Time
 	rules    robots
 	rulesAge time.Time
@@ -69,12 +69,16 @@ func (c *Client) Get(ctx context.Context, address string, headers ...string) ([]
 	c.mu.Lock()
 	h := c.hosts[u.Host]
 	if h == nil {
-		h = &host{}
+		h = &host{busy: make(chan struct{}, 1)}
 		c.hosts[u.Host] = h
 	}
 	c.mu.Unlock()
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	select {
+	case h.busy <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-h.busy }()
 
 	if h.rulesAge.IsZero() || time.Since(h.rulesAge) > robotsLife {
 		if err := c.readRobots(ctx, h, u); err != nil {

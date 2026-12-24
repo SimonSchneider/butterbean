@@ -122,7 +122,14 @@ func (s *Service) readPrice(ctx context.Context) (bool, error) {
 	if err != nil || done >= pricesPerDay {
 		return false, err
 	}
-	found, err := s.primat.Products(ctx, s.client, name)
+	stores, err := s.priceStores(ctx)
+	if err != nil {
+		return false, err
+	}
+	found, err := s.primat.Products(ctx, s.client, name, stores)
+	if err == nil && len(found) == 0 && len(stores) > 0 {
+		found, err = s.primat.Products(ctx, s.client, name, nil)
+	}
 	if errors.Is(err, ErrRefused) || ctx.Err() != nil {
 		return false, err
 	}
@@ -139,4 +146,31 @@ func (s *Service) readPrice(ctx context.Context) (bool, error) {
 	}
 	// Finding nothing is an answer too.
 	return true, s.store.SaveFeed(ctx, pricesFeed, name, data, now)
+}
+
+// priceStores picks a store of each chain whose prices to go by, among those
+// that people have chosen.
+func (s *Service) priceStores(ctx context.Context) ([]string, error) {
+	var out []string
+	for _, src := range s.sources {
+		if _, ok := src.(Primat); !ok {
+			continue
+		}
+		known, err := s.branches(ctx, src.Chain())
+		if err != nil {
+			return nil, err
+		}
+		chosen, err := s.store.ChosenBranches(ctx, src.Chain())
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range chosen {
+			// An id from a user mustn't end up in a request.
+			if slices.ContainsFunc(known, func(b Branch) bool { return b.ID == id }) {
+				out = append(out, src.Chain()+":"+id)
+				break
+			}
+		}
+	}
+	return out, nil
 }
