@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
 import { formatMinutes, readRecipe } from "../recipes/recipes.ts";
+import { isPantry } from "../recipes/shopping.ts";
 import { answer, suggest, type Suggestion } from "../suggest.ts";
 import type { Row } from "../sync/store.ts";
-import { useStore } from "../ui/context.tsx";
+import { useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
@@ -69,6 +71,8 @@ function Source(props: { value: string; onChange: (from: string) => void }) {
 
 function Deck(props: { plan: string; from: string }) {
   const store = useStore();
+  const offers = useOffers();
+  const shops = myBranches(store);
   const [againSince, setAgainSince] = useState<number>();
   const [undos, setUndos] = useState<{ recipe: string; undo: () => void }[]>([]);
   const [looking, setLooking] = useState<string>();
@@ -80,6 +84,7 @@ function Deck(props: { plan: string; from: string }) {
     book: props.from.startsWith("book:") ? props.from.slice(5) : undefined,
     tag: props.from.startsWith("tag:") ? props.from.slice(4) : undefined,
     againSince,
+    isOnOffer: shops.length > 0 ? (name) => offersOn(offers, name, shops).length > 0 : undefined,
   });
   const kept = onScreen.current.flatMap((id) => recipes.find((s) => s.recipe.id === id) ?? []);
   const cards = [...kept, ...recipes.filter((s) => !kept.includes(s))].slice(0, 2);
@@ -255,6 +260,8 @@ function Contents(props: { recipe: Row<"recipe"> }) {
 
 function Look(props: { recipe: string; onClose: () => void }) {
   const store = useStore();
+  const offers = useOffers();
+  const shops = myBranches(store);
   const full = readRecipe(store, props.recipe);
   if (!full) return null;
   const { recipe, ingredients } = full;
@@ -266,6 +273,11 @@ function Look(props: { recipe: string; onClose: () => void }) {
           {ingredients.map((i) => (
             <li key={i.id} class={i.heading ? "heading" : undefined}>
               {i.text}
+              {!i.heading &&
+                !isPantry(i.name) &&
+                offersOn(offers, i.name, shops).map(({ offer, shop }) => (
+                  <small key={shop.id}>{[shop.name, offer.name, offer.deal, offer.member && "members"].filter(Boolean).join(" · ")}</small>
+                ))}
             </li>
           ))}
         </ul>
