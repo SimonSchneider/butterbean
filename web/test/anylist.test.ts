@@ -1,0 +1,151 @@
+import "fake-indexeddb/auto";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { items, shopsOf } from "../src/lists.ts";
+import { importList, importRecipes, newLists, newRecipes, readAnyList } from "../src/recipes/anylist.ts";
+import { ratings, readRecipe } from "../src/recipes/recipes.ts";
+import { Storage } from "../src/sync/storage.ts";
+import { Store } from "../src/sync/store.ts";
+
+// Made-up data, encoded the way AnyList does.
+
+type Value = string | number | { double: number } | Uint8Array;
+
+function varint(n: number): number[] {
+  const out = [];
+  for (; n >= 128; n = Math.floor(n / 128)) out.push((n % 128) + 128);
+  return [...out, n];
+}
+
+function message(...fields: [number, Value][]): Uint8Array {
+  const out: number[] = [];
+  for (const [field, value] of fields) {
+    if (typeof value === "number") out.push(...varint(field * 8), ...varint(value));
+    else if (typeof value === "object" && "double" in value) {
+      out.push(...varint(field * 8 + 1), ...new Uint8Array(new Float64Array([value.double]).buffer));
+    } else {
+      const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
+      out.push(...varint(field * 8 + 2), ...varint(bytes.length), ...bytes);
+    }
+  }
+  return new Uint8Array(out);
+}
+
+const stew = message(
+  [1, "r1"],
+  [2, { double: 1_700_000_000.5 }],
+  [3, "Böngryta"],
+  [5, "Mormors."],
+  [6, "Mat"],
+  [7, "https://example.com/gryta"],
+  [8, message([1, "Gryta"], [7, 1])],
+  [8, message([1, "2 dl bönor, blötlagda"], [2, "bönor"], [3, "2 dl"], [4, "blötlagda"])],
+  [8, message([2, "lök"], [3, "1"], [4, "hackad"])],
+  [9, "# Dag 1"],
+  [9, "Blötlägg.\nVänta."],
+  [15, 4],
+  [16, { double: 1_600_000_000 }],
+  [18, 5400],
+  [19, 600],
+  [20, "4 portioner"],
+);
+const soup = message([1, "r2"], [3, "Soppa"], [15, 0]);
+const account = message(
+  [
+    1,
+    message(
+      [
+        1,
+        message(
+          [1, "l1"],
+          [3, "Mat"],
+          [4, message([1, "i1"], [4, "Mjölk"], [5, "laktosfri"], [6, 0], [16, "s1"], [21, message([1, "2"], [2, "l"])])],
+          [4, message([1, "i2"], [4, "Bröd"], [6, 1])],
+          [4, message([1, "i3"], [4, "Ägg"], [18, "12"])],
+        ),
+      ],
+      [1, message([1, "l2"], [3, "Tom"])],
+      [6, message([1, "l1"], [9, message([1, "s1"], [4, "Hemköp"], [5, 1])], [9, message([1, "s2"], [4, "Lidl"], [5, 0])])],
+    ),
+  ],
+  [3, message([3, stew], [3, soup], [5, message([1, "c1"], [3, "Vardag"], [4, "r1"], [4, "r2"])], [5, message([1, "c2"], [3, "Vegetariskt"], [4, "r1"])])],
+  [9, message([1, "something else"])],
+);
+
+test("reads an account", () => {
+  const data = readAnyList(account);
+  assert.equal(data.collections, 2);
+  assert.deepEqual(data.recipes[0], {
+    fields: {
+      title: "Böngryta",
+      notes: "Mormors.",
+      sourceName: "Mat",
+      sourceUrl: "https://example.com/gryta",
+      photoUrl: "",
+      nutrition: "",
+      cookMinutes: 90,
+      prepMinutes: 10,
+      servings: 4,
+      servingsUnit: "",
+      importId: "anylist:r1",
+      createdAt: 1_600_000_000_000,
+    },
+    ingredients: [
+      { text: "Gryta", heading: true },
+      { text: "2 dl bönor, blötlagda", heading: false },
+      { text: "1 lök, hackad", heading: false },
+    ],
+    steps: [
+      { text: "Dag 1", heading: true },
+      { text: "Blötlägg.", heading: false },
+      { text: "Vänta.", heading: false },
+    ],
+    tags: ["Vardag", "Vegetariskt"],
+    stars: 4,
+  });
+  assert.deepEqual(data.lists, [
+    {
+      name: "Mat",
+      shops: ["Lidl", "Hemköp"],
+      items: [
+        { name: "Mjölk", quantity: "2 l", note: "laktosfri", shops: ["Hemköp"] },
+        { name: "Ägg", quantity: "12", note: "", shops: [] },
+      ],
+    },
+    { name: "Tom", shops: [], items: [] },
+  ]);
+});
+
+test("imports once, however often it's asked to", async () => {
+  const store = await Store.open("anna", await Storage.open("anylist"));
+  const data = readAnyList(account);
+  const book = store.createRoot("book", { name: "AnyList" });
+  importRecipes(store, book, "anna", newRecipes(store, data.recipes));
+  for (const list of newLists(store, data.lists)) importList(store, list);
+
+  const recipe = store.all("recipe").find((r) => r.title === "Böngryta")!;
+  assert.equal(readRecipe(store, recipe.id)!.ingredients[1]!.unit, "dl");
+  assert.deepEqual(ratings(store), new Map([[recipe.id, { average: 4, count: 1 }]]));
+  const [list] = store.all("list");
+  assert.deepEqual(items(store, list!.id).map((i) => [i.name, i.quantity, i.note]), [["Mjölk", "2 l", "laktosfri"], ["Ägg", "12", ""]]);
+  assert.deepEqual(shopsOf(store, list!.id, "Mjölk").map((s) => s.name), ["Hemköp"]);
+
+  assert.deepEqual(newRecipes(store, data.recipes), []);
+  assert.deepEqual(newLists(store, data.lists), []);
+});
+
+test("a big account imports quickly", async () => {
+  const store = await Store.open("big", await Storage.open("anylist-big"));
+  const { recipes } = readAnyList(account);
+  const book = store.createRoot("book", { name: "AnyList" });
+  const started = performance.now();
+  importRecipes(store, book, "big", Array.from({ length: 1000 }, () => recipes[0]!));
+  assert.equal(store.all("recipe").length, 1000);
+  assert.ok(performance.now() - started < 5000);
+});
+
+test("refuses other files", () => {
+  assert.throws(() => readAnyList(new TextEncoder().encode("<html>Not found</html>")));
+  assert.throws(() => readAnyList(new Uint8Array()));
+  assert.throws(() => readAnyList(account.subarray(0, account.length - 5)));
+});
