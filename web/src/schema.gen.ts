@@ -53,6 +53,7 @@ export interface Types {
     sourceName: string;
     sourceUrl: string;
     photoUrl: string;
+    photo: string;
     importId: string;
     createdAt: number | null;
   };
@@ -82,11 +83,29 @@ export interface Types {
     user: string;
     stars: number | null;
   };
+  plan: {
+    name: string;
+  };
+  meal: {
+    date: string;
+    slot: string;
+    recipe: string | null;
+    title: string;
+    servings: number | null;
+    note: string;
+    createdAt: number | null;
+    shoppedAt: number | null;
+  };
+  queued: {
+    recipe: string | null;
+    title: string;
+    addedAt: number | null;
+  };
 }
 
 export type TypeName = keyof Types;
 
-export type RootTypeName = | "household" | "list" | "book";
+export type RootTypeName = | "household" | "list" | "book" | "plan";
 
 /** Values of fields that were never written, or were set to null. */
 export const defaults: { [T in TypeName]: Types[T] } = {
@@ -99,11 +118,14 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   product: { name: "", category: null, boughtAt: null },
   productShop: { product: null, shop: null },
   book: { name: "" },
-  recipe: { title: "", servings: null, servingsUnit: "", prepMinutes: null, cookMinutes: null, notes: "", nutrition: "", sourceName: "", sourceUrl: "", photoUrl: "", importId: "", createdAt: null },
+  recipe: { title: "", servings: null, servingsUnit: "", prepMinutes: null, cookMinutes: null, notes: "", nutrition: "", sourceName: "", sourceUrl: "", photoUrl: "", photo: "", importId: "", createdAt: null },
   ingredient: { recipe: null, position: null, text: "", heading: false, quantity: null, quantityMax: null, unit: "", name: "", note: "" },
   step: { recipe: null, position: null, text: "", heading: false },
   recipeTag: { recipe: null, name: "" },
   rating: { recipe: null, user: "", stars: null },
+  plan: { name: "" },
+  meal: { date: "", slot: "", recipe: null, title: "", servings: null, note: "", createdAt: null, shoppedAt: null },
+  queued: { recipe: null, title: "", addedAt: null },
 };
 
 /** Longest value the server accepts, for use as an input's maxLength. */
@@ -117,9 +139,12 @@ export const maxLength = {
   product: { name: 200 },
   productShop: { },
   book: { name: 100 },
-  recipe: { title: 200, servingsUnit: 100, notes: 10000, nutrition: 2000, sourceName: 200, sourceUrl: 2000, photoUrl: 2000, importId: 100 },
+  recipe: { title: 200, servingsUnit: 100, notes: 10000, nutrition: 2000, sourceName: 200, sourceUrl: 2000, photoUrl: 2000, photo: 64, importId: 100 },
   ingredient: { text: 500, unit: 20, name: 200, note: 500 },
   step: { text: 5000 },
   recipeTag: { name: 50 },
   rating: { user: 64 },
+  plan: { name: 100 },
+  meal: { date: 10, slot: 20, title: 200, note: 500 },
+  queued: { title: 200 },
 } as const;

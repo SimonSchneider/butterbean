@@ -25,8 +25,8 @@ export function sameName(name: string): string {
   return name.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-/** 53 bits, which is plenty within one list. Never change this: ids depend on it. (cyrb53, public domain) */
-function hash(text: string): string {
+/** 53 bits, which is plenty within one scope. Never change this: ids depend on it. (cyrb53, public domain) */
+export function hash(text: string): string {
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {

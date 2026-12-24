@@ -1,19 +1,23 @@
 import { useState } from "preact/hooks";
+import { formatDay, lastCooked, today } from "../plan.ts";
 import { scaleIngredient } from "../recipes/ingredient.ts";
-import { addToList, isPantry } from "../recipes/shopping.ts";
 import type { Line } from "../recipes/lines.ts";
 import { formatMinutes, rate, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
+import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
-import { count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
+import { count, Icon, Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
+import { PlanRecipe } from "./PlanRecipe.tsx";
+import { canShop, Shopping } from "./Shopping.tsx";
 
 export function Recipe(props: { id: string }) {
   const store = useStore();
   const { toast } = useApp();
   const full = readRecipe(store, props.id);
-  const [wanted, setWanted] = useState<number>();
+  const [wanted, setWanted] = useState(plannedServings);
+  const [planning, setPlanning] = useState(false);
   const [shopping, setShopping] = useState(false);
   if (!full) return <Missing what="recipe" back="/recipes" />;
   const { recipe, ingredients, steps, tags } = full;
@@ -21,6 +25,7 @@ export function Recipe(props: { id: string }) {
   // Without a known number of servings, it scales by whole batches.
   const usual = recipe.servings ?? 1;
   const servings = wanted ?? usual;
+  const cooked = lastCooked(store).get(recipe.id);
   const source = webAddress(recipe.sourceUrl);
   const times = [
     recipe.prepMinutes && `${formatMinutes(recipe.prepMinutes)} preparation`,
@@ -38,6 +43,7 @@ export function Recipe(props: { id: string }) {
         )
       }
     >
+      {recipe.photo && <Photo id={recipe.photo} class="photo" alt={recipe.title} />}
       {/* The header has room for one line only. */}
       {recipe.title.length > 24 && <p class="full-title">{recipe.title}</p>}
       {(source || recipe.sourceName) && (
@@ -54,7 +60,12 @@ export function Recipe(props: { id: string }) {
       )}
       {times.length > 0 && <p class="hint">{times.join(" · ")}</p>}
       {tags.length > 0 && <p class="hint">{tags.map((t) => t.name).join(" · ")}</p>}
+      {cooked && <p class="hint">{cooked === today() ? "On the menu today" : `Last cooked ${formatDay(cooked, "short")}`}</p>}
       <Rating recipe={recipe} canEdit={canEdit} />
+      <button type="button" class="wide shop" onClick={() => setPlanning(true)}>
+        <Icon name="plan" /> Plan
+      </button>
+      {planning && <PlanRecipe recipe={recipe} servings={wanted ?? null} onClose={() => setPlanning(false)} />}
 
       {ingredients.length > 0 && (
         <section aria-label="Ingredients">
@@ -79,12 +90,12 @@ export function Recipe(props: { id: string }) {
               ),
             )}
           </ul>
-          {ingredients.some((i) => !i.heading) && store.all("list").some((l) => store.can("editor", l.id)) && (
+          {ingredients.some((i) => !i.heading) && canShop(store) && (
             <button type="button" class="primary wide shop" onClick={() => setShopping(true)}>
               <Icon name="list" /> Add to a shopping list
             </button>
           )}
-          {shopping && <Shopping ingredients={ingredients.filter((i) => !i.heading)} factor={servings / usual} onClose={() => setShopping(false)} />}
+          {shopping && <Shopping dishes={[{ id: recipe.id, ingredients: ingredients.filter((i) => !i.heading), factor: servings / usual }]} onClose={() => setShopping(false)} />}
         </section>
       )}
 
@@ -136,76 +147,10 @@ export function Recipe(props: { id: string }) {
   );
 }
 
-const LAST_LIST = "butterbean.lastList";
-
-/** Chooses what to buy and for which list. */
-function Shopping(props: { ingredients: Row<"ingredient">[]; factor: number; onClose: () => void }) {
-  const store = useStore();
-  const { toast } = useApp();
-  const lists = store
-    .all("list")
-    .filter((l) => store.can("editor", l.id))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [skipped, setSkipped] = useState(() => new Set(props.ingredients.filter((i) => isPantry(i.name)).map((i) => i.id)));
-  const [chosen, setChosen] = useState(() => localStorage.getItem(LAST_LIST));
-  const list = lists.find((l) => l.id === chosen) ?? lists[0];
-  const wanted = props.ingredients.filter((i) => !skipped.has(i.id));
-  return (
-    <Sheet title="Add to a shopping list" onClose={props.onClose}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!list || wanted.length === 0) return;
-          addToList(store, list.id, wanted, props.factor);
-          localStorage.setItem(LAST_LIST, list.id);
-          props.onClose();
-          toast({ text: `Added ${count(wanted.length, "ingredient")} to ${list.name}`, action: { label: "Open", run: () => navigate(`/lists/${list.id}`) } });
-        }}
-      >
-        {lists.length > 1 && (
-          <label class="field">
-            <span>List</span>
-            <select value={list?.id} onChange={(e) => setChosen(e.currentTarget.value)}>
-              {lists.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <ul class="items" aria-label="What to buy">
-          {props.ingredients.map((i) => (
-            <li key={i.id}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!skipped.has(i.id)}
-                  onChange={() => {
-                    const next = new Set(skipped);
-                    if (!next.delete(i.id)) next.add(i.id);
-                    setSkipped(next);
-                  }}
-                />
-                <span class="bean">
-                  <Icon name="check" />
-                </span>
-                <span class="wanted">{scaleIngredient(i.text, props.factor)}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-        <div class="buttons sticky">
-          <button type="button" onClick={props.onClose}>
-            Cancel
-          </button>
-          <button type="submit" class="primary" disabled={!list || wanted.length === 0}>
-            Add {count(wanted.length, "ingredient")}
-          </button>
-        </div>
-      </form>
-    </Sheet>
-  );
+/** How many servings were planned, when coming from the calendar. */
+function plannedServings(): number | undefined {
+  const n = Number(new URLSearchParams(location.search).get("servings"));
+  return n > 0 && Number.isFinite(n) ? n : undefined;
 }
 
 function format(n: number): string {

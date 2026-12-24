@@ -123,6 +123,7 @@ var Types = []Type{
 		{Name: "sourceName", Kind: String, Max: 200},
 		{Name: "sourceUrl", Kind: String, Max: 2000},
 		{Name: "photoUrl", Kind: String, Max: 2000}, // where the source has its photo
+		{Name: "photo", Kind: String, Max: 64},      // id of our own copy, see docs/architecture.md
 		{Name: "importId", Kind: String, Max: 100},  // recognizes a recipe that is imported again
 		{Name: "createdAt", Kind: Number},
 	}},
@@ -156,6 +157,32 @@ var Types = []Type{
 		{Name: "recipe", Kind: Ref},
 		{Name: "user", Kind: String, Max: 64},
 		{Name: "stars", Kind: Number}, // 1 to 5, null when taken back
+	}},
+
+	// A meal plan: a calendar and a queue. web/src/plan.ts reads and writes
+	// what's in it. Recipes are in other scopes, which not everyone who sees
+	// the plan may see, so their titles are kept here too.
+	{Name: "plan", Root: true, Fields: []Field{
+		{Name: "name", Kind: String, Max: 100},
+	}},
+	// Something to eat on a day. Those of past days are the record of what
+	// was cooked.
+	{Name: "meal", Fields: []Field{
+		{Name: "date", Kind: String, Max: 10}, // "2026-12-24", the same day in every time zone
+		{Name: "slot", Kind: String, Max: 20}, // "breakfast", "lunch", "dinner", "snack" or ""
+		{Name: "recipe", Kind: Ref},           // null for the likes of "Leftovers"
+		{Name: "title", Kind: String, Max: 200},
+		{Name: "servings", Kind: Number}, // null means as many as the recipe makes
+		{Name: "note", Kind: String},
+		{Name: "createdAt", Kind: Number},
+		{Name: "shoppedAt", Kind: Number}, // when its ingredients went on a shopping list
+	}},
+	// A recipe to cook some time. Its id is made of the recipe's, so that a
+	// recipe is in the queue once, whoever put it there.
+	{Name: "queued", Fields: []Field{
+		{Name: "recipe", Kind: Ref},
+		{Name: "title", Kind: String, Max: 200},
+		{Name: "addedAt", Kind: Number},
 	}},
 }
 

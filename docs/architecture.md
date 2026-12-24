@@ -12,6 +12,7 @@ internal/webimport  reads recipes from websites
 internal/server     HTTP API, live updates, static files
 web/src/sync        on-device database, merging, talking to the server
 web/src/lists.ts    what shopping lists can do, for every screen that uses them
+web/src/plan.ts     what meal plans can do
 web/src/screens     one file per screen
 e2e                 browser tests
 testdata            merge cases that the Go and TypeScript code must agree on
@@ -73,6 +74,26 @@ An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](..
 Adding ingredients to a shopping list goes through `addItem` of the list model, which combines quantities. [shopping.ts](../web/src/recipes/shopping.ts) leaves out what people have at home, such as water and salt, unless they tick it.
 
 Moving a recipe to another book gives it a new id, as entities can't change scope.
+
+## Photos
+
+A recipe's `photo` field holds the id of its photo, and syncs like any field. The photo itself never changes, so it needs no merging and stays out of sync: [photos.ts](../web/src/photos/photos.ts) moves photos separately, after each sync.
+
+- **Adding** makes the photo smaller (at most 1200 pixels, JPEG) and stores it on the device, so it works offline. It's uploaded to `PUT /api/photos/{id}` when there's a connection.
+- **Viewing** is always from the device. Photos of all recipes the user can see are downloaded ahead of time. If a recipe arrives before its photo, the server wakes the devices concerned once it has it.
+- **Importing** queues the addresses on the device that imports. The server fetches each one with the same guard as recipes, and passes it back to be made smaller and added like any other. A photo that someone chose is never replaced.
+
+On the server, photos are in the database, so a backup is one file. Anyone signed in can get a photo by its id, but ids are random and only found in recipes. The server deletes a photo when no recipe has had it for 30 days.
+
+## Meal plans
+
+A `plan` is a root, so it's shared like a list. In its scope are `meal`s, each on a day, and the queue: `queued` recipes that someone wants to cook some time. [plan.ts](../web/src/plan.ts) reads and writes both.
+
+- **Days** are text such as "2026-12-24", never times. Weeks start on Monday.
+- **The queue** has a recipe once, as the id of a `queued` follows from the plan and the recipe. Use `enqueue` to put a recipe there. Planning a recipe takes it out.
+- **The past is the record of what was cooked.** A meal counts as cooked once its day has come, so nobody has to tick anything. People remove or move what they didn't cook. `lastCooked` answers when each recipe was last cooked, over all plans the user sees.
+- **Shopping** for a week adds the ingredients of its remaining meals with the same step as a single recipe, scaled to the planned servings. A meal's `shoppedAt` says that this was done, so its ingredients start unticked the next time.
+- **Recipes stay in their books**, which some people in the plan may not see. Meals and the queue therefore keep the recipe's title too. Moving a recipe to another book updates the plans that the person who moves it can edit.
 
 ## Signing in
 

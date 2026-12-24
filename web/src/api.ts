@@ -55,6 +55,13 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+/** Like call, for photos instead of JSON. */
+async function callPhoto(method: string, path: string, body?: BodyInit, type?: string): Promise<Blob> {
+  const res = await fetch(path, { method, signal: AbortSignal.timeout(60_000), body: body ?? null, ...(type && { headers: { "Content-Type": type } }) });
+  if (!res.ok) throw new HttpError(res.status, `${method} ${path}: ${res.status}`);
+  return res.blob();
+}
+
 const id = encodeURIComponent;
 
 export const api = {
@@ -78,6 +85,9 @@ export const api = {
   /** Refused with 404 for chains whose offers the server can't read. */
   branches: (chain: string) => call<Branch[]>("GET", `/api/chains/${id(chain)}/branches`),
   branchOffers: (chain: string, branch: string) => call<BranchOffers>("GET", `/api/chains/${id(chain)}/branches/${id(branch)}/offers`),
+  getPhoto: (photo: string) => callPhoto("GET", `/api/photos/${id(photo)}`),
+  putPhoto: async (photo: string, data: Blob) => void (await callPhoto("PUT", `/api/photos/${id(photo)}`, data, data.type)),
+  importPhoto: (url: string) => callPhoto("POST", "/api/import/photo", JSON.stringify({ url }), "application/json"),
 
   previewInvite: (token: string) => call<InvitePreview>("GET", `/api/invites/${id(token)}`),
   acceptInvite: (token: string) => call<InvitePreview>("POST", `/api/invites/${id(token)}/accept`),

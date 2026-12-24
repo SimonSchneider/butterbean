@@ -2,8 +2,9 @@ import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { items, shopsOf } from "../src/lists.ts";
-import { importList, importRecipes, newLists, newRecipes, readAnyList } from "../src/recipes/anylist.ts";
+import { importList, importMeals, importRecipes, newLists, newMeals, newRecipes, readAnyList } from "../src/recipes/anylist.ts";
 import { ratings, readRecipe } from "../src/recipes/recipes.ts";
+import { lastCooked } from "../src/plan.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
 
@@ -43,6 +44,9 @@ const stew = message(
   [8, message([2, "lök"], [3, "1"], [4, "hackad"])],
   [9, "# Dag 1"],
   [9, "Blötlägg.\nVänta."],
+  [11, "abc123"],
+  [13, "https://example.com/gryta.jpg"],
+  [13, "javascript:alert(1)"],
   [15, 4],
   [16, { double: 1_600_000_000 }],
   [18, 5400],
@@ -69,6 +73,21 @@ const account = message(
     ),
   ],
   [3, message([3, stew], [3, soup], [5, message([1, "c1"], [3, "Vardag"], [4, "r1"], [4, "r2"])], [5, message([1, "c2"], [3, "Vegetariskt"], [4, "r1"])])],
+  [
+    4,
+    message(
+      [1, "calendar"],
+      [4, message([1, "e1"], [4, "2026-12-24"], [7, "r1"], [8, "la1"], [9, 2], [10, { double: 1.5 }])],
+      [4, message([1, "e2"], [4, "2026-12-24"], [5, "Sill"], [6, "två sorter"], [8, "la2"], [9, 1])],
+      [4, message([1, "e3"], [4, "2026-12-20"], [7, "r2"], [10, { double: 1 }], [15, message([1, "x"], [2, "bröd"])])],
+      [4, message([1, "e4"], [4, "2026-12-26"], [7, "r1"], [17, 1])],
+      [4, message([1, "e5"], [4, "2026-12-27"], [5, "Raderat recept"], [7, "gone"])],
+      [4, message([1, "e6"], [4, "2026-12-27"])],
+      [4, message([1, "e7"], [4, "soon"], [5, "No day"])],
+      [6, message([1, "la1"], [5, "Middag"])],
+      [6, message([1, "la2"], [5, "Julbord"])],
+    ),
+  ],
   [9, message([1, "something else"])],
 );
 
@@ -81,7 +100,7 @@ test("reads an account", () => {
       notes: "Mormors.",
       sourceName: "Mat",
       sourceUrl: "https://example.com/gryta",
-      photoUrl: "",
+      photoUrl: "https://example.com/gryta.jpg",
       nutrition: "",
       cookMinutes: 90,
       prepMinutes: 10,
@@ -101,6 +120,7 @@ test("reads an account", () => {
       { text: "Vänta.", heading: false },
     ],
     tags: ["Vardag", "Vegetariskt"],
+    photos: ["https://photos.anylist.com/abc123.jpg", "https://example.com/gryta.jpg"],
     stars: 4,
   });
   assert.deepEqual(data.lists, [
@@ -127,7 +147,7 @@ test("imports once, however often it's asked to", async () => {
   assert.equal(readRecipe(store, recipe.id)!.ingredients[1]!.unit, "dl");
   assert.deepEqual(ratings(store), new Map([[recipe.id, { average: 4, count: 1 }]]));
   const [list] = store.all("list");
-  assert.deepEqual(items(store, list!.id).map((i) => [i.name, i.quantity, i.note]), [["Mjölk", "2 l", "laktosfri"], ["Ägg", "12", ""]]);
+  assert.deepEqual(items(store, list!.id).map((i) => [i.name, i.quantity, i.note]).sort(), [["Mjölk", "2 l", "laktosfri"], ["Ägg", "12", ""]]);
   assert.deepEqual(shopsOf(store, list!.id, "Mjölk").map((s) => s.name), ["Hemköp"]);
 
   assert.deepEqual(newRecipes(store, data.recipes), []);
@@ -148,4 +168,26 @@ test("refuses other files", () => {
   assert.throws(() => readAnyList(new TextEncoder().encode("<html>Not found</html>")));
   assert.throws(() => readAnyList(new Uint8Array()));
   assert.throws(() => readAnyList(account.subarray(0, account.length - 5)));
+});
+
+test("the meal plan comes over once, with its recipes", async () => {
+  const store = await Store.open("eva", await Storage.open("anylist-meals"));
+  const { recipes, meals } = readAnyList(account);
+  assert.deepEqual(meals.map((m) => [m.id, m.date, m.slot, m.title, m.note, m.recipe, m.factor]), [
+    ["e3", "2026-12-20", "", "Soppa", "bröd", "anylist:r2", 1],
+    ["e2", "2026-12-24", "", "Sill", "Julbord, två sorter", "", 1],
+    ["e1", "2026-12-24", "dinner", "Böngryta", "", "anylist:r1", 1.5],
+    ["e4", "2026-12-26", "", "Böngryta (leftovers)", "", "", 1],
+    ["e5", "2026-12-27", "", "Raderat recept", "", "", 1],
+  ]);
+  importRecipes(store, store.createRoot("book", { name: "AnyList" }), "eva", recipes);
+  const plan = store.createRoot("plan", { name: "Meals" });
+  importMeals(store, plan, newMeals(store, meals));
+
+  const stew = store.all("recipe").find((r) => r.title === "Böngryta")!;
+  const soup = store.all("recipe").find((r) => r.title === "Soppa")!;
+  const meal = store.all("meal").find((m) => m.recipe === stew.id)!;
+  assert.deepEqual([meal.date, meal.slot, meal.servings], ["2026-12-24", "dinner", 6]);
+  assert.deepEqual(lastCooked(store, "2026-12-31"), new Map([[soup.id, "2026-12-20"], [stew.id, "2026-12-24"]]));
+  assert.deepEqual(newMeals(store, meals), []);
 });

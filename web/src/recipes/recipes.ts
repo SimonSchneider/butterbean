@@ -1,4 +1,5 @@
 // Everything the app does with recipes, on top of the store.
+import { followRecipe, queuedAs } from "../plan.ts";
 import { maxLength, type TypeName, type Types } from "../schema.gen.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { parseIngredient } from "./ingredient.ts";
@@ -112,7 +113,7 @@ function parts(store: Store, recipe: Row<"recipe">): Row<TypeName>[] {
 
 /** Deletes a recipe and returns a function that brings it back. */
 export function removeRecipe(store: Store, recipe: Row<"recipe">): () => void {
-  const rows: Row<TypeName>[] = [recipe, ...parts(store, recipe)];
+  const rows: Row<TypeName>[] = [recipe, ...parts(store, recipe), ...queuedAs(store, recipe.id)];
   store.batch(() => rows.forEach((r) => store.remove(r)));
   return () => store.batch(() => rows.forEach((r) => store.restore(r)));
 }
@@ -127,6 +128,7 @@ export function moveRecipe(store: Store, recipe: Row<"recipe">, book: string): s
       if (type === "rating") rate(store, { id: moved, scope: book }, copy.user, copy.stars);
       else store.create(type as "step", book, copy as unknown as Types["step"]);
     }
+    followRecipe(store, recipe.id, moved);
     removeRecipe(store, recipe);
     return moved;
   });

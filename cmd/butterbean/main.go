@@ -26,8 +26,10 @@ func main() {
 	run := serve
 	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
 		run = healthcheck
+	} else if len(os.Args) == 3 && os.Args[1] == "backup" {
+		run = backup
 	} else if len(os.Args) > 1 {
-		fmt.Fprintln(os.Stderr, "usage: butterbean [healthcheck]\n\nSettings are read from the environment, see the README.")
+		fmt.Fprintln(os.Stderr, "usage: butterbean [healthcheck | backup FILE]\n\nSettings are read from the environment, see the README.")
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
@@ -52,7 +54,7 @@ func loadConfig() (config, error) {
 	}
 	c := config{
 		addr: envOr("BUTTERBEAN_ADDR", ":8080"),
-		db:   envOr("BUTTERBEAN_DB", "butterbean.db"),
+		db:   databasePath(),
 		auth: auth.Config{
 			Issuer:       required("BUTTERBEAN_OIDC_ISSUER"),
 			ClientID:     required("BUTTERBEAN_OIDC_CLIENT_ID"),
@@ -81,6 +83,8 @@ func loadConfig() (config, error) {
 	return c, errors.Join(errs...)
 }
 
+func databasePath() string { return envOr("BUTTERBEAN_DB", "butterbean.db") }
+
 func envOr(name, fallback string) string {
 	if v := os.Getenv(name); v != "" {
 		return v
@@ -106,6 +110,7 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	go tidy(ctx, st)
 	srv := &http.Server{
 		Addr:              cfg.addr,
 		Handler:           handler,
@@ -128,6 +133,27 @@ func serve() error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
+}
+
+// tidy deletes what isn't needed any more, now and then once a day.
+func tidy(ctx context.Context, st *store.Store) {
+	day := time.NewTicker(24 * time.Hour)
+	defer day.Stop()
+	for {
+		if err := st.DeleteUnusedPhotos(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("delete unused photos", "err", err)
+		}
+		select {
+		case <-day.C:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// backup copies the database, also while a server is using it.
+func backup() error {
+	return store.Backup(context.Background(), databasePath(), os.Args[2])
 }
 
 // healthcheck asks a running server on this machine how it is doing. The

@@ -448,6 +448,7 @@ button.row-link {
 }
 
 .chip[aria-pressed="true"],
+.chip[aria-current],
 .chip:has(input:checked) {
   border-color: transparent;
   color: var(--on-butter);
@@ -684,6 +685,146 @@ input:not(:checked) ~ .wanted {
   line-height: 1.5;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+/* Photos. The boxes keep their size while a photo loads. */
+
+.photo {
+  aspect-ratio: 3 / 2;
+  margin-bottom: 0.875rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.photo img,
+.thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card.with-photo {
+  position: relative;
+  min-height: 5rem;
+  padding-right: 6rem;
+}
+
+.card .thumbnail {
+  position: absolute;
+  inset: 0.5rem 0.5rem auto auto;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 0.625rem;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.photo-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.photo-buttons input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  width: 1px;
+  min-height: 0;
+  padding: 0;
+}
+
+.photo-buttons .button:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The meal plan */
+
+.week {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -0.75rem;
+}
+
+.week button:not(.icon-button) {
+  display: grid;
+  gap: 0;
+  border: 0;
+  opacity: 1;
+  background: none;
+}
+
+.day {
+  border-bottom: 1px solid var(--line);
+}
+
+.day h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.day.past h2 {
+  font-weight: 400;
+}
+
+.day.today h2 {
+  color: var(--accent);
+}
+
+.day .rows {
+  margin: 0 0 0.5rem;
+}
+
+.day .rows li {
+  min-height: 2.75rem;
+  border: 0;
+}
+
+.meal {
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+button.meal {
+  padding: 0.5rem 0.875rem;
+  background: var(--card);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+}
+
+.picker {
+  height: 50dvh;
+  overflow-y: auto;
+}
+
+.picker h3 {
+  color: var(--muted);
+}
+
+.other-day {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.other-day .field {
+  flex: 1;
+  margin: 0;
+}
+
+.dish {
+  margin-top: 1rem;
+}
+
+.dish h3 {
+  padding: 0;
 }
 
 /* Overlays */

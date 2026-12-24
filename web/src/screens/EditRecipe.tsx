@@ -4,7 +4,8 @@ import { parseServings } from "../recipes/ingredient.ts";
 import { parseIngredientLines, parseStepLines, toText } from "../recipes/lines.ts";
 import { createRecipe, moveRecipe, readRecipe, updateRecipe, type FullRecipe, type RecipeContent } from "../recipes/recipes.ts";
 import { maxLength } from "../schema.gen.ts";
-import { useStore } from "../ui/context.tsx";
+import { useApp, useStore } from "../ui/context.tsx";
+import { Photo } from "../ui/photo.tsx";
 import { navigate } from "../ui/router.tsx";
 import { Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
@@ -52,7 +53,10 @@ export function RecipeForm(props: {
   notice?: ComponentChildren;
 }) {
   const store = useStore();
+  const { photos, toast } = useApp();
   const { before } = props;
+  const [photo, setPhoto] = useState(before?.recipe.photo ?? "");
+  const [reading, setReading] = useState(false);
   const [draft, setDraft] = useState(() =>
     toDraft(before ? { ...before, fields: before.recipe, tags: before.tags.map((t) => t.name) } : props.start),
   );
@@ -79,8 +83,19 @@ export function RecipeForm(props: {
   });
   const minutes = (text: string) => (Number(text) > 0 ? Math.round(Number(text)) : null);
 
+  const choosePhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setReading(true);
+    try {
+      setPhoto(await photos.add(file));
+    } catch {
+      toast({ text: "Couldn’t use that photo. Try another one." });
+    }
+    setReading(false);
+  };
+
   const save = () => {
-    if (!draft.title.trim()) return;
+    if (!draft.title.trim() || reading) return;
     const content: RecipeContent = {
       fields: {
         ...props.start?.fields,
@@ -90,6 +105,7 @@ export function RecipeForm(props: {
         cookMinutes: minutes(draft.cook),
         notes: draft.notes.trim(),
         sourceUrl: draft.sourceUrl.trim(),
+        photo,
       },
       ingredients: parseIngredientLines(draft.ingredients),
       steps: parseStepLines(draft.steps),
@@ -103,6 +119,7 @@ export function RecipeForm(props: {
       if (recipe && book !== recipe.scope) id = moveRecipe(store, recipe, book);
     } else {
       id = createRecipe(store, book, content);
+      if (!photo && content.fields.photoUrl) void photos.import([{ recipe: id, urls: [content.fields.photoUrl] }]);
     }
     navigate(`/recipes/${id}`, { replace: true });
   };
@@ -112,7 +129,7 @@ export function RecipeForm(props: {
       title={props.title}
       back={props.back}
       action={
-        <button type="submit" form="recipe" class="primary">
+        <button type="submit" form="recipe" class="primary" disabled={reading}>
           Save
         </button>
       }
@@ -141,6 +158,29 @@ export function RecipeForm(props: {
             </select>
           </label>
         )}
+        <div class="field">
+          <span>Photo</span>
+          {photo && <Photo id={photo} class="photo" alt="The chosen photo" />}
+          {!photo && props.start?.fields.photoUrl && <span>The one from the website is added when you save.</span>}
+          <div class="photo-buttons">
+            <label class="button">
+              {reading ? "Reading…" : photo ? "Change photo" : "Choose a photo"}
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  void choosePhoto(e.currentTarget.files?.[0]);
+                  e.currentTarget.value = ""; // so that the same one can be chosen again
+                }}
+              />
+            </label>
+            {photo && (
+              <button type="button" onClick={() => setPhoto("")}>
+                Remove photo
+              </button>
+            )}
+          </div>
+        </div>
         <label class="field">
           <span>Ingredients, one per line. Start a heading with #.</span>
           <textarea {...field("ingredients")} rows={8} placeholder={"2 dl red lentils\n1 onion, chopped"} />
@@ -175,7 +215,7 @@ export function RecipeForm(props: {
           <span>Web address</span>
           <input {...field("sourceUrl")} type="url" maxLength={maxLength.recipe.sourceUrl} />
         </label>
-        <button type="submit" class="primary wide">
+        <button type="submit" class="primary wide" disabled={reading}>
           Save recipe
         </button>
       </form>

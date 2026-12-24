@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/simonschneider/butterbean/internal/auth"
@@ -22,6 +23,7 @@ import (
 
 const (
 	maxBody   = 8 << 20
+	maxPhoto  = 3 << 20 // devices make photos much smaller than this
 	heartbeat = 25 * time.Second
 )
 
@@ -54,9 +56,12 @@ func New(done context.Context, st *store.Store, a *auth.Auth, of *offers.Service
 	mux.HandleFunc("DELETE /api/scopes/{scope}/households/{household}", s.signedIn(s.unshareWithHousehold))
 	mux.HandleFunc("GET /api/invites/{token}", s.signedIn(s.previewInvite))
 	mux.HandleFunc("POST /api/invites/{token}/accept", s.signedIn(s.acceptInvite))
+	mux.HandleFunc("GET /api/photos/{id}", s.signedIn(s.photo))
+	mux.HandleFunc("PUT /api/photos/{id}", s.signedIn(s.addPhoto))
 	mux.HandleFunc("POST /api/import", s.signedIn(s.importRecipe))
 	mux.HandleFunc("GET /api/chains/{chain}/branches", s.signedIn(s.branches))
 	mux.HandleFunc("GET /api/chains/{chain}/branches/{branch}/offers", s.signedIn(s.branchOffers))
+	mux.HandleFunc("POST /api/import/photo", s.signedIn(s.importPhoto))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeError(w, store.ErrNotFound) })
 	mux.Handle("/", staticFiles(webApp))
 
@@ -70,7 +75,7 @@ func New(done context.Context, st *store.Store, a *auth.Auth, of *offers.Service
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		next.ServeHTTP(w, r)
@@ -257,27 +262,81 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request, session au
 	return nil
 }
 
+func (s *Server) photo(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	p, err := s.store.Photo(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	writePhoto(w, p)
+	return nil
+}
+
+func (s *Server) addPhoto(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPhoto))
+	if err != nil {
+		return fmt.Errorf("%w: %v", store.ErrInvalid, err)
+	}
+	p := store.Photo{Type: webimport.PhotoType(data), Data: data}
+	if p.Type == "" {
+		return fmt.Errorf("%w: not a photo", store.ErrInvalid)
+	}
+	affected, err := s.store.AddPhoto(r.Context(), r.PathValue("id"), p)
+	if err != nil {
+		return err
+	}
+	s.hub.notify(affected, "")
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func writePhoto(w http.ResponseWriter, p store.Photo) {
+	w.Header().Set("Content-Type", p.Type)
+	w.Header().Set("Content-Length", strconv.Itoa(len(p.Data)))
+	w.Write(p.Data)
+}
+
+type importRequest struct {
+	URL string `json:"url"`
+}
+
 // importRecipe reads a recipe from a website. It saves nothing: the web app
 // does that, like with every other recipe.
 func (s *Server) importRecipe(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
-	var req struct {
-		URL string `json:"url"`
-	}
+	var req importRequest
 	if err := readJSON(w, r, &req); err != nil {
 		return err
 	}
 	recipe, err := s.web.Import(r.Context(), req.URL)
-	for _, expected := range []error{webimport.ErrAddress, webimport.ErrUnreachable, webimport.ErrRefused, webimport.ErrNoRecipe} {
+	if err != nil {
+		return importFailed(w, err)
+	}
+	writeJSON(w, http.StatusOK, recipe)
+	return nil
+}
+
+// importPhoto passes on a photo from a website, which the browser wouldn't let
+// the web app read. The app makes it smaller and then adds it like any other.
+func (s *Server) importPhoto(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	var req importRequest
+	if err := readJSON(w, r, &req); err != nil {
+		return err
+	}
+	data, contentType, err := s.web.Photo(r.Context(), req.URL)
+	if err != nil {
+		return importFailed(w, err)
+	}
+	writePhoto(w, store.Photo{Type: contentType, Data: data})
+	return nil
+}
+
+func importFailed(w http.ResponseWriter, err error) error {
+	for _, expected := range []error{webimport.ErrAddress, webimport.ErrUnreachable, webimport.ErrRefused, webimport.ErrNoRecipe, webimport.ErrNoPhoto} {
 		if errors.Is(err, expected) {
 			writeJSON(w, http.StatusUnprocessableEntity, apiError{err.Error()})
 			return nil
 		}
 	}
-	if err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusOK, recipe)
-	return nil
+	return err
 }
 
 func (s *Server) branches(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
