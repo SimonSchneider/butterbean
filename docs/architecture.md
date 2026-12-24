@@ -135,6 +135,7 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 
 - What's in the queue or planned is left out.
 - After a no, a recipe stays away for a week, after the second for two, and so on up to eight.
+- People can leave out tags and whole books, as `leftOut` entities in the plan, so that goes for everyone in it. Choosing such a tag or book to swipe through still shows all of it.
 - Answers are `swipe` entities in the plan, one per person and recipe. They only affect that person's suggestions.
 - What's on offer comes from the `OfferIndex` of each real store that the user's lists refer to. Without any, offers don't count.
 

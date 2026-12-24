@@ -60,6 +60,33 @@ export function cleanTags(names: string[]): string[] {
   return [...seen.values()];
 }
 
+/** Tags that differ only in upper and lower case are the same. */
+export const tagKey = (name: string) => name.toLowerCase();
+
+/** Every tag on any recipe, the most used first, by tagKey. */
+export function allTags(store: Store): Map<string, string> {
+  const uses = new Map<string, { name: string; count: number }>();
+  for (const { recipe, name } of store.all("recipeTag")) {
+    if (!recipe || !name) continue;
+    const known = uses.get(tagKey(name));
+    if (known) known.count++;
+    else uses.set(tagKey(name), { name, count: 1 });
+  }
+  const sorted = [...uses].sort(([a, x], [b, y]) => y.count - x.count || a.localeCompare(b));
+  return new Map(sorted.map(([key, { name }]) => [key, name]));
+}
+
+/** Puts one tag on a recipe, spelled as on others, or takes it off. */
+export function setTag(store: Store, recipe: Row<"recipe">, tag: string, on: boolean): void {
+  const [name] = cleanTags([tag]);
+  if (!name) return;
+  const own = store.all("recipeTag", recipe.scope).filter((t) => t.recipe === recipe.id && tagKey(t.name) === tagKey(name));
+  store.batch(() => {
+    if (!on) own.forEach((t) => store.remove(t));
+    else if (own.length === 0) store.create("recipeTag", recipe.scope, { recipe: recipe.id, name: allTags(store).get(tagKey(name)) ?? name });
+  });
+}
+
 export function createRecipe(store: Store, book: string, content: RecipeContent): string {
   return store.batch(() => {
     const recipe = store.create("recipe", book, { createdAt: Date.now(), ...fit(content.fields) });
