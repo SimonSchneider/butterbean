@@ -23,7 +23,8 @@ export interface Energy {
   unsure: boolean;
 }
 
-const nothing: Food = { kcal: 0, dl: null, piece: null };
+/** Goes for whatever has no energy worth counting, such as salt and spices. */
+export const nothing: Food = { kcal: 0, dl: null, piece: null };
 
 /** Foods by the words of a name, in alphabetical order. */
 const byName = new Map<string, Food>();
@@ -70,13 +71,13 @@ export function findFood(name: string): Food | undefined {
   return best?.food;
 }
 
-const grams: Record<string, number> = { g: 1, hg: 100, kg: 1000, oz: 28.35, lb: 453.6 };
-const decilitres: Record<string, number> = { ml: 0.01, cl: 0.1, dl: 1, l: 10, krm: 0.01, tsp: 0.05, tbsp: 0.15, cup: 2.4 };
+export const grams: Record<string, number> = { g: 1, hg: 100, kg: 1000, oz: 28.35, lb: 453.6 };
+export const decilitres: Record<string, number> = { ml: 0.01, cl: 0.1, dl: 1, l: 10, krm: 0.01, tsp: 0.05, tbsp: 0.15, cup: 2.4 };
 const small: Record<string, number> = { pinch: 0.5, drop: 0.05, sprig: 2, handful: 30, bunch: 25, pot: 25 };
 const containers = new Set(["can", "jar", "bottle", "package", "bag"]);
 const size = /((?<!\p{L})(?:à|a|each)\s*)?(?:ca\.?\s*)?(\d+(?:[.,]\d+)?)\s*(kg|hg|g|ml|cl|dl|l)(?!\p{L})/iu;
 
-function weigh(amount: number, unit: string, food: Food): number | undefined {
+export function weigh(amount: number, unit: string, food: Food): number | undefined {
   if (grams[unit]) return amount * grams[unit];
   if (decilitres[unit]) return food.dl === null ? undefined : amount * decilitres[unit] * food.dl;
   if (small[unit]) return amount * small[unit];
@@ -86,10 +87,16 @@ function weigh(amount: number, unit: string, food: Food): number | undefined {
   return undefined;
 }
 
+/** The middle of a range such as 2-3. */
+export function middle({ quantity, quantityMax }: Pick<Ingredient, "quantity" | "quantityMax">): number | null {
+  return quantity === null || quantityMax === null ? quantity : (quantity + quantityMax) / 2;
+}
+
 /** How many grams the line stands for, if that can be told. */
-function weight(line: string, { quantity, quantityMax, unit }: Ingredient, food: Food): number | undefined {
-  if (quantity === null) return undefined;
-  const amount = quantityMax === null ? quantity : (quantity + quantityMax) / 2;
+export function weight(line: string, parsed: Ingredient, food: Food): number | undefined {
+  const { unit } = parsed;
+  const amount = middle(parsed);
+  if (amount === null) return undefined;
   if (!grams[unit]) {
     // "2 burkar (à 400 g)" is 800 g, but "4 potatisar (400 g)" is 400 g.
     const stated = size.exec(line.replace(/^\s*[\d.,/½¼¾⅓⅔–-]+\s*(?:kg|hg|g|ml|cl|dl|l)\s/iu, ""));

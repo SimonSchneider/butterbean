@@ -1,0 +1,102 @@
+// Estimates what a recipe costs. No source has every price, so it uses the ones
+// that people entered and the offers in the stores on their lists.
+import { hash, sameName } from "../lists.ts";
+import type { Found } from "../offers/offers.ts";
+import type { Row, Store } from "../sync/store.ts";
+import { decilitres, findFood, grams, middle, nothing, weigh, weight, type Food } from "./energy.ts";
+import { parseIngredient } from "./ingredient.ts";
+import type { Line } from "./lines.ts";
+import { isPantry } from "./shopping.ts";
+
+export interface CostLine {
+  text: string;
+  name: string;
+  /** For the whole line. Undefined when there's no price that fits. */
+  kronor?: number;
+  /** The offer, if that's what the cost is based on. */
+  offer?: Found;
+  /** What someone entered. */
+  price?: Row<"price">;
+}
+
+export interface Cost {
+  kronor: number;
+  known: number;
+  lines: CostLine[];
+  /** Lines that don't say how much, such as "oil for frying". */
+  skipped: string[];
+  /** Too many prices are missing for the sum to mean anything. */
+  unsure: boolean;
+}
+
+/** How many times the quantity goes into the line. Undefined if they can't be compared. */
+function times(line: string, quantity: number, unit: string, food: Food | undefined): number | undefined {
+  const parsed = parseIngredient(line);
+  const amount = middle(parsed);
+  if (amount === null || !(quantity > 0)) return undefined;
+  const single = (u: string) => (u === "pcs" ? "" : u);
+  // Recipes count cloves of garlic, but shops sell heads of about ten.
+  if (single(unit) === "" && (parsed.unit === "clove" || /klyft|clove/i.test(parsed.name))) return amount / (quantity * 10);
+  if (single(parsed.unit) === single(unit)) return amount / quantity;
+  for (const scale of [grams, decilitres]) {
+    if (scale[parsed.unit] && scale[unit]) return (amount * scale[parsed.unit]!) / (quantity * scale[unit]!);
+  }
+  const known = food ?? nothing;
+  const wanted = weight(line, parsed, known);
+  const sold = weigh(quantity, unit, known);
+  return wanted === undefined || !sold ? undefined : wanted / sold;
+}
+
+export function comparable(line: Pick<CostLine, "text" | "name">, quantity: number, unit: string): boolean {
+  return times(line.text, quantity, unit, findFood(line.name)) !== undefined;
+}
+
+/** The price of exactly this if there is one, or else of the same kind of food. */
+function findPrice(prices: Row<"price">[], book: string, name: string, food: Food | undefined): Row<"price"> | undefined {
+  const here = (list: Row<"price">[]) => list.find((p) => p.scope === book) ?? list[0];
+  const known = prices.filter((p) => p.kronor && p.quantity);
+  return here(known.filter((p) => sameName(p.name) === sameName(name))) ?? (food && food !== nothing ? here(known.filter((p) => findFood(p.name) === food)) : undefined);
+}
+
+export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], prices: Row<"price">[], book: string, offersOn: (name: string) => Found[]): Cost {
+  const out: Cost = { kronor: 0, known: 0, lines: [], skipped: [], unsure: false };
+  for (const { text, heading } of ingredients) {
+    if (heading || !text.trim()) continue;
+    const { name, quantity } = parseIngredient(text);
+    const food = findFood(name);
+    const price = findPrice(prices, book, name, food);
+    if (!name || isPantry(name) || (food === nothing && !price)) continue; // costs next to nothing
+    if (quantity === null) {
+      out.skipped.push(text);
+      continue;
+    }
+    const line: CostLine = { text, name };
+    if (price) {
+      line.price = price;
+      const n = times(text, price.quantity!, price.unit, food);
+      if (n !== undefined) line.kronor = n * price.kronor!;
+    }
+    for (const found of offersOn(name)) {
+      const { compare, comparePer } = found.offer;
+      const n = compare ? times(text, 1, comparePer === "st" ? "" : (comparePer ?? ""), food) : undefined;
+      if (n === undefined || (line.kronor !== undefined && line.kronor <= n * compare!)) continue;
+      line.kronor = n * compare!;
+      line.offer = found;
+    }
+    out.lines.push(line);
+    if (line.kronor === undefined) continue;
+    out.kronor += line.kronor;
+    out.known++;
+  }
+  out.unsure = out.known === 0 || (out.lines.length - out.known) * 4 > out.lines.length;
+  return out;
+}
+
+export function savePrice(store: Store, book: string, price: { name: string; kronor: number; quantity: number; unit: string }): void {
+  store.put("price", `${book}-c-${hash(sameName(price.name))}`, book, price);
+}
+
+/** An estimate shouldn't look like a price tag. */
+export function roundCost(kronor: number): number {
+  return kronor < 10 ? Math.round(kronor * 2) / 2 : kronor < 100 ? Math.round(kronor) : Math.round(kronor / 5) * 5;
+}
