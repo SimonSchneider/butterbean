@@ -32,10 +32,11 @@ fast potatis, kokfast potatis, fast kokande potatis, fastkokande potatis, potati
 mjölig potatis, potatis av mjölig sort, floury potatoes
 potatis, potato
 sötpotatis, sweet potato, söt potatis
-färskpotatis, färsk potatis, new potatoes
+färskpotatis, färsk potatis, potatis färsk, new potatoes
 lök, onion
 gul lök, yellow onion
 rödlök, röd lök, lök röd, red onion
+ärtor, gröna ärtor, green peas
 salladslök, knipplök, spring onion, scallion
 purjolök, purjo, leek
 schalottenlök, schalotten lök, lök schalotten, shallot

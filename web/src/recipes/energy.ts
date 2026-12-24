@@ -82,7 +82,7 @@ function search(name: string): Food | undefined {
     if (food) {
       // What a thing is comes last: "almond milk" is more like milk than almonds.
       const found = { food, count: picked.length, last: from, words: picked };
-      const better = !best || found.count - best.count || Number(food !== nothing) - Number(best.food !== nothing) || found.last - best.last;
+      const better = !best || found.count - best.count || Number(food !== nothing) - Number(best.food !== nothing) || Number(herbs.has(best.food.name)) - Number(herbs.has(food.name)) || found.last - best.last;
       if (better === true || Number(better) > 0) best = found;
     }
     if (picked.length < longest) for (let i = from; i < all.length; i++) look(i + 1, [...picked, all[i]!], Math.min(first, i));
@@ -98,6 +98,10 @@ const herbs = new Set(["persilja", "dill", "basilika", "koriander", "mynta", "ti
 
 export const grams: Record<string, number> = { g: 1, hg: 100, kg: 1000, oz: 28.35, lb: 453.6 };
 export const decilitres: Record<string, number> = { ml: 0.01, cl: 0.1, dl: 1, l: 10, krm: 0.01, tsp: 0.05, tbsp: 0.15, cup: 2.4 };
+/** Grams in a bunch, for what isn't a herb. */
+const bunches: Record<string, number> = { sparris: 250, rädisa: 150, salladslök: 100, morot: 500 };
+/** Grams on a plate, uncooked. */
+const portions: Record<string, number> = { ris: 75, basmatiris: 75, jasminris: 75, pasta: 90, fullkornspasta: 90, äggnudlar: 65, risnudlar: 65, bulgur: 75, couscous: 75, matvete: 75, quinoa: 75, potatis: 225 };
 const small: Record<string, number> = { pinch: 0.5, drop: 0.05, sprig: 2, handful: 30, bunch: 25, pot: 25 };
 export const containers = new Set(["can", "jar", "bottle", "package", "bag"]);
 const size = /((?<!\p{L})(?:à|a|each)\s*)?(?:ca\.?\s*)?(\d+(?:[.,]\d+)?)\s*(kg|hg|g|ml|cl|dl|l)(?!\p{L})/iu;
@@ -105,6 +109,8 @@ const size = /((?<!\p{L})(?:à|a|each)\s*)?(?:ca\.?\s*)?(\d+(?:[.,]\d+)?)\s*(kg|
 export function weigh(amount: number, unit: string, food: Food): number | undefined {
   if (grams[unit]) return amount * grams[unit];
   if (decilitres[unit]) return food.dl === null ? undefined : amount * decilitres[unit] * food.dl;
+  if (unit === "bunch" && bunches[food.name]) return amount * bunches[food.name]!;
+  if (unit === "portion") return portions[food.name] && amount * portions[food.name]!;
   if (small[unit]) return amount * small[unit];
   if (unit === "slice") return amount * Math.min(food.piece ?? 15, 30);
   if (["", "pcs", "piece", "clove", "stalk"].includes(unit)) return food.piece === null ? undefined : amount * food.piece;
@@ -119,7 +125,7 @@ export function middle({ quantity, quantityMax }: Pick<Ingredient, "quantity" | 
 
 /** The size that the line states, such as "(à 400 g)". */
 function statedSize(line: string): { each: boolean; amount: number; unit: string } | undefined {
-  const m = size.exec(line.replace(/^\s*[\d.,/½¼¾⅓⅔–-]+\s*(?:kg|hg|g|ml|cl|dl|l)\s/iu, ""));
+  const m = size.exec(line.replace(/^\s*[\d.,/½¼¾⅓⅔–\s-]+(?:kg|hg|g|ml|cl|dl|l)\s/iu, ""));
   return m ? { each: Boolean(m[1]), amount: Number(m[2]!.replace(",", ".")), unit: m[3]!.toLowerCase() } : undefined;
 }
 

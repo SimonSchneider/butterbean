@@ -32,7 +32,7 @@ const MONTH = 30 * 24 * HOUR;
 const AT_ONCE = 50;
 
 // A search for the first gives soft drinks. The other one finds it.
-const foundUnder: Record<string, string> = { citronsaft: "citron", limejuice: "lime" };
+const foundUnder: Record<string, string> = { citronsaft: "citron", limejuice: "lime", "torkade kidneybönor": "kidneybönor" };
 
 export class RegularPrices {
   private readonly source: PriceSource;

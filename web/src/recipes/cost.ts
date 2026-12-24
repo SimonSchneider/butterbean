@@ -1,5 +1,6 @@
 // Estimates what a recipe costs, from the prices that people entered, ordinary
 // prices, and the offers in the stores on their lists.
+import { guessCategory, type BuiltIn } from "../guess.ts";
 import { hash, meaning, sameName } from "../lists.ts";
 import { covers, readName } from "../names.ts";
 import type { Found } from "../offers/offers.ts";
@@ -80,6 +81,21 @@ export function priceName(name: string): string {
   return (same && food?.name) || sameName(name);
 }
 
+// More than this per kilo is no price for a plate of food, but for the wrong
+// product: "pastasås basilika" at the price of basil. Spices, saffron and herbs
+// do cost that much, but nobody uses 100 g.
+const dearest: Partial<Record<BuiltIn, number>> = { meat: 900, dairy: 600, snacks: 600 };
+const total = 700;
+
+function plausible(kronor: number, grams: number | undefined, name: string): boolean {
+  if (kronor > total && !(grams && grams > 1000)) return false;
+  const category = guessCategory(name);
+  return !grams || grams <= 100 || (kronor / grams) * 1000 <= (category ? (dearest[category] ?? 400) : 600);
+}
+
+/** Water, also when it's on the shelf in bottles, and what's used by the pinch. */
+const free = (food: Food | undefined) => food === nothing || food?.name === "vatten";
+
 export interface PriceSources {
   /** What people entered. */
   prices: Row<"price">[];
@@ -100,7 +116,7 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
     const meant = lookupName(parsed, meaning);
     const food = findFood(meant);
     const price = findPrice(prices, book, name, meant, food);
-    if (!name || isPantry(meant) || (food === nothing && !price)) continue; // costs next to nothing
+    if (!name || isPantry(meant) || (free(food) && !price)) continue; // costs next to nothing
     if (quantity === null) {
       out.skipped.push(text);
       continue;
@@ -121,10 +137,12 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
       // Whoever needs three tins buys three tins, whatever they weigh.
       ordinary = pack?.(priceName(meant), packSize(text));
       usual = ordinary && middle(parsed)! * ordinary.pack!;
+      if (usual !== undefined && !plausible(usual, middle(parsed)! * ordinary!.packSize!, meant)) usual = undefined;
     }
     if (line.kronor === undefined && usual === undefined) {
       ordinary = regular?.(priceName(meant), readName(meant).variety);
       usual = ordinary && costs(ordinary);
+      if (usual !== undefined && !plausible(usual, weight(text, withTin(parsed, food), food ?? nothing), meant)) usual = undefined;
     }
     if (usual !== undefined) {
       line.kronor = usual;
@@ -213,7 +231,7 @@ export function namesToPrice(store: Store): string[] {
     if (!recipe || heading || skip) continue;
     const parsed = parseIngredient(text);
     const name = lookupName(parsed, meant);
-    if (!parsed.name || parsed.quantity === null || isPantry(name) || priced.has(sameName(parsed.name)) || findFood(name) === nothing) continue;
+    if (!parsed.name || parsed.quantity === null || isPantry(name) || priced.has(sameName(parsed.name)) || free(findFood(name))) continue;
     const key = priceName(name);
     recipes.set(key, (recipes.get(key) ?? new Set()).add(recipe));
   }

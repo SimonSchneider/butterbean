@@ -32,8 +32,14 @@ const synonyms: Record<string, string[]> = {
   äggvita: ["ägg"],
   keso: ["cottage cheese"],
   portabello: ["portobello", "portabellosvamp", "portobellosvamp"],
-  shiitake: ["shiitakesvamp"],
+  shiitake: ["shiitakesvamp", "shitake", "shitakesvamp"],
   stjälkselleri: ["bladselleri", "blekselleri"],
+  kronärtskockhjärtan: ["kronärtskockshjärtan"],
+  majs: ["majskorn"],
+  pecorinoost: ["pecorino"],
+  färskpotatis: ["delikatesspotatis"],
+  solroskärnor: ["solrosfrön"],
+  kokos: ["kokosflingor"],
   citronsaft: ["citronjuice"],
   limejuice: ["limesaft"],
 };
@@ -52,7 +58,11 @@ interface Words {
 }
 
 function read(text: string): Words {
-  const { words, variety } = readWords(text.replace(/\p{L}+-(?!\p{L})/gu, " ")); // "potatis- & löksoppa" isn't potatoes
+  const joined = text
+    .replace(/(\p{L})-\s*(?=\p{L})(?!-\s+(?:och|eller|and|or)\s)/giu, "$1") // "Pecorino-ost", "Kronärtskocks- Hjärtan"
+    .replace(/\p{L}+-(?!\p{L})/gu, " ") // "potatis- & löksoppa" isn't potatoes
+    .replace(/(?<=chips\s)havssalt/i, "");
+  const { words, variety } = readWords(joined);
   return { stems: words.filter((w) => /\p{L}/u.test(w) && !vague.has(w)), variety };
 }
 
@@ -74,7 +84,7 @@ export class OfferIndex<T extends Named> {
   constructor(offers: T[]) {
     this.all = offers.map((offer) => {
       const name = withoutExtras(offer.name).split(/\sav\s(?!(?:fast|mjölig)\s)/i)[0]!; // "Julskinka av rapsgris" isn't "ris"
-      return { offer, ...read(name), category: guessCategory(name) };
+      return { offer, ...read(name), category: guessCategory(name.replace(/(?<=chips\s)havssalt/i, "")) };
     });
   }
 
@@ -114,11 +124,12 @@ export class OfferIndex<T extends Named> {
     const ranked: { offer: T; rank: number }[] = [];
     for (const { offer, stems, variety: offered, category: other } of this.all) {
       if (!fits(variety, offered)) continue;
-      if (category === "produce" && stems.some((s) => preserved.has(s) && !wanted.includes(s))) continue;
+      if (category === "produce" && !wanted.some((w) => altered.has(w)) && stems.some((s) => preserved.has(s) && !wanted.includes(s))) continue;
       if (stems.some((s) => altered.has(s) && !wanted.includes(s) && !wanted.some((w) => usuallySo.some((u) => w.endsWith(u))))) continue;
       if (stems.some((s) => dishes.has(s) && !wanted.includes(s))) continue;
-      if (this.tastesOf(wanted, stems, category)) continue;
-      if (other !== category && (flavoured.has(other) || flavoured.has(category) || (other && category))) continue;
+      const sure = anyKind.has(wanted[0]!) && stems[0] === wanted[0];
+      if (!sure && this.tastesOf(wanted, stems, category)) continue;
+      if (!sure && other !== category && (flavoured.has(other) || flavoured.has(category) || (other && category))) continue;
       const ranks = ways.map((way) => closeness(way, stems, variety.length === 0)).filter((r) => r !== undefined);
       if (ranks.length > 0) ranked.push({ offer, rank: Math.min(...ranks) + (variety.every((v) => offered.includes(v)) ? 0 : 0.5) });
     }
@@ -135,10 +146,13 @@ const altered = new Set(["inlagd", "inlagt", "picklad", "syrad", "rökt", "kallr
 const usuallySo = ["skinka", "korv", "fläsk", "sill", "makrill", "kassler", "bacon", "chorizo", "salami"].map(stem);
 
 // Made from it, though the name may put what it's made from last.
-const dishes = new Set(["potatissallad", "crostini", "krispig", "gratäng", "paj", "röra", "dressing", "biffar", "nuggets"].map(stem));
+const dishes = new Set(["potatissallad", "crostini", "krispig", "gratäng", "paj", "röra", "dressing", "biffar", "nuggets", "mayo", "majonnäs", "knäckebröd", "müsli", "granola", "kex", "carne", "salsiccia"].map(stem));
+
+// Whatever starts with these is one, whether it's frozen or tastes of basil.
+const anyKind = new Set(["quorn", "tempeh", "pastasås", "pesto"].map(stem));
 
 // Not what a recipe means by a vegetable or a herb, unless it says so.
-const preserved = new Set(["malen", "torkad", "soltorkad"]);
+const preserved = new Set(["malen", "torkad", "soltorkad", "klassisk", "burk", stem("bitar"), "konserverad"]);
 
 /** Undefined unless the offer covers every word. Lower is closer. */
 function closeness(wanted: string[], offered: string[], compounds: boolean): number | undefined {

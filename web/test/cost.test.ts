@@ -191,3 +191,17 @@ test("lemon juice is found among lemons, without another lookup", async () => {
   const prices = await RegularPrices.open({ prices: async () => ({}) }, { loadPrices: async () => known, savePrices: async () => {} });
   assert.equal(prices.of("citronsaft")?.name, "Citronjuice");
 });
+
+test("an ordinary price that can't be right counts as unknown", () => {
+  const cost = (text: string, name: string, compare: number) => estimateCost(lines(text), "book", { prices: [], regular: () => ({ name, compare, comparePer: "kg" }) }).lines[0]?.kronor;
+  assert.equal(cost("780 g pesto", "Basilika", 800), undefined);
+  assert.equal(cost("20 g basilika", "Basilika", 800), 16);
+  assert.equal(cost("600 g oxfilé", "Oxfilé", 600), 360);
+  assert.equal(cost("3 dl Vatten* (steg 2)", "Kolsyrat Vatten", 8), undefined);
+});
+
+test("portions and bunches have a weight", () => {
+  const cost = (text: string) => estimateCost(lines(text), "book", { prices: [], regular: () => ({ name: "x", compare: 40, comparePer: "kg" }) }).lines[0]!.kronor;
+  assert.deepEqual([cost("4 port ris"), cost("0.5 knippe(n) Sparris"), cost("6-8 plommontomater"), cost("9 -10 dl rågflingor")], [12, 5, 16.8, 15.2]);
+  for (const text of ["4 port äggnudlar", "0,25 silverlök", "2 dl grahamsmjöl"]) assert.ok(cost(text)! > 0, text);
+});
