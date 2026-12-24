@@ -246,12 +246,18 @@ test("recipes come over from an AnyList export", async ({ browser }) => {
   const text = (n: number, value: string) => field(n, Buffer.from(value));
   const recipe = field(3, text(1, "r1"), text(3, "Pannkakor"), field(8, text(1, "3 ägg")), Buffer.from([15 * 8, 5]));
   const collection = field(5, text(1, "c1"), text(3, "Barnens"), text(4, "r1"));
-  await choose(field(3, recipe, collection));
+  const calendar = field(4, text(1, "c"), field(4, text(1, "e1"), text(4, "2026-12-24"), text(7, "r1")));
+  await choose(Buffer.concat([field(3, recipe, collection), calendar]));
   await expect(page.getByText("1 recipe to import")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "1 meal" })).toBeChecked();
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByRole("heading", { name: "From AnyList" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Barnens" })).toBeVisible();
   await page.getByRole("link", { name: /Pannkakor/ }).click();
   await expect(page.getByText("3 ägg")).toBeVisible();
   await expect(page.getByRole("button", { name: "5 stars" })).toHaveAttribute("aria-pressed", "true");
+
+  await synced(page);
+  await page.goto("/plan?day=2026-12-24");
+  await expect(page.getByRole("region", { name: "Thursday 24 December" }).getByRole("listitem")).toContainText("Pannkakor");
 });
