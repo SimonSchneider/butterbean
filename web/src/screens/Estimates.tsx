@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { offersOn, myBranches } from "../offers/offers.ts";
 import { comparable, estimateCost, priceName, roundCost, savePrice, type CostLine } from "../recipes/cost.ts";
 import { estimateEnergy, roundEnergy, statesEnergy } from "../recipes/energy.ts";
-import { parseIngredient, scaleIngredient } from "../recipes/ingredient.ts";
+import { countsServings, parseIngredient, scaleIngredient } from "../recipes/ingredient.ts";
 import type { Line } from "../recipes/lines.ts";
 import type { Row } from "../sync/store.ts";
 import { useOffers, useRegularPrices, useStore } from "../ui/context.tsx";
@@ -13,7 +13,7 @@ import { count, Credit, Sheet } from "../ui/widgets.tsx";
 function sums({ servings, servingsUnit }: Row<"recipe">, factor: number, total: number, show: (n: number) => string): string {
   const all = `${show(total * factor)} in all`;
   if (!servings) return `About ${all}`;
-  return `About ${show(total / servings)} ${servingsUnit ? "each" : "per serving"}${servings * factor === 1 ? "" : `, ${all}`}`;
+  return `About ${show(total / servings)} ${!servingsUnit || countsServings(servingsUnit) ? "per serving" : "each"}${servings * factor === 1 ? "" : `, ${all}`}`;
 }
 
 /** Recipes that state their calories don't need an estimate. */

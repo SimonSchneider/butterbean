@@ -58,10 +58,13 @@ export function useRegularPrices(names: string[]): RegularPrices {
   useEffect(() => regularPrices.subscribe(() => render((n) => n + 1)), [regularPrices]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
-    let left = 6;
-    const ask = async (maxAge?: number) => {
-      // The server reads a few a minute.
-      if ((await regularPrices.refresh(names, maxAge)) > 0 && left-- > 0) timer = setTimeout(() => void ask(0), 20_000);
+    let left = 7;
+    let pause = 5_000;
+    const ask = async () => {
+      // The server reads a few a minute, and may have offers to read first.
+      if ((await regularPrices.refresh(names)) === 0 || left-- <= 0) return;
+      timer = setTimeout(() => void ask(), pause);
+      pause *= 2;
     };
     void ask();
     return () => {

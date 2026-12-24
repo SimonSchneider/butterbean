@@ -188,6 +188,29 @@ func formatSize(amount float64, unit string) string {
 	return strings.Replace(strconv.FormatFloat(amount, 'f', -1, 64), ".", ",", 1) + " " + unit
 }
 
+var statedSize = regexp.MustCompile(`(?i)(\d+(?:[.,]\d+)?)\s*(kg|hg|g|l|dl|cl|ml)(?:[^\p{L}]|$)`)
+
+// drained says how much of the size in a product's name is left without the
+// liquid, or 1. "Ansjovis 125g" is priced by its 79 g of fish, but recipes go
+// by what it says on the tin.
+func drained(name string, amount float64, unit string) float64 {
+	m := statedSize.FindStringSubmatch(name)
+	if m == nil {
+		return 1
+	}
+	stated, err := strconv.ParseFloat(strings.Replace(m[1], ",", ".", 1), 64)
+	if err != nil {
+		return 1
+	}
+	// The dearer per kilo, the less there is in it.
+	inTin, per := perUnit(1, amount, unit)
+	onTin, statedPer := perUnit(1, stated, m[2])
+	if per != statedPer || inTin <= onTin || onTin/inTin < 0.4 {
+		return 1
+	}
+	return onTin / inTin
+}
+
 // perUnit works out the price per kg, l or st.
 func perUnit(price, amount float64, unit string) (float64, string) {
 	scale, per := 0.0, ""
@@ -221,7 +244,9 @@ func perUnit(price, amount float64, unit string) (float64, string) {
 func (p Primat) Products(ctx context.Context, c *Client, name string, stores []string) ([]Product, error) {
 	var got struct {
 		Data []struct {
-			Name   string `json:"name"`
+			Name   string  `json:"name"`
+			Amount float64 `json:"amount"`
+			Unit   string  `json:"unit"`
 			Prices struct {
 				Regular    float64 `json:"regular"`
 				Comparison struct {
@@ -256,6 +281,7 @@ func (p Primat) Products(ctx context.Context, c *Client, name string, stores []s
 			}
 			price *= max(offer.Normal/now, 1)
 		}
+		price *= drained(r.Name, r.Amount, r.Unit)
 		out = append(out, Product{Name: r.Name, Compare: math.Round(price*100) / 100, ComparePer: per})
 	}
 	if len(out) == 0 && unsure > 0 {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -273,4 +274,26 @@ func TestPricesStayWithinTheDaysShare(t *testing.T) {
 			t.Error("asked again after being refused:", s.asked())
 		}
 	})
+}
+
+func TestTinsArePricedByTheSizeInTheirName(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		amount float64
+		unit   string
+		want   float64
+	}{
+		{"Ansjovis 125g", 79, "g", 0.632},
+		{"ICA Ansjovis 100g", 65, "g", 0.65},
+		{"Köttbullar 1kg", 1000, "g", 1},
+		{"Tonfisk 3x80g", 240, "g", 1},
+		{"Olivolja 5dl", 460, "g", 1},
+		{"Proteinbar 55g", 1, "st", 1},
+		{"Godis 100g", 10, "g", 1}, // too little to be true
+		{"Ansjovis", 79, "g", 1},
+	} {
+		if got := drained(c.name, c.amount, c.unit); math.Abs(got-c.want) > 0.001 {
+			t.Error(c.name, got)
+		}
+	}
 }
