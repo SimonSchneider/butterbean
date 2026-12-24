@@ -3,7 +3,7 @@ import { api, errorMessage, type Sharing as SharingInfo } from "../api.ts";
 import { categories, shops } from "../lists.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Role } from "../sync/protocol.ts";
-import type { Row } from "../sync/store.ts";
+import type { Row, Store } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { Confirm, count, Icon, NameField, Screen } from "../ui/widgets.tsx";
@@ -25,8 +25,6 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"plan"> | R
   const [info, setInfo] = useState<SharingInfo>();
   const [error, setError] = useState<string>();
   const [link, setLink] = useState<string>();
-  // Switches people flipped, until the server's answer has come through.
-  const [flipped, setFlipped] = useState<Record<string, boolean>>({});
   const [confirming, setConfirming] = useState<"delete" | "leave">();
 
   const isHousehold = root.type === "household";
@@ -54,8 +52,6 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"plan"> | R
     else if (status === "offline" || status === "signedOut") setError(errorMessage(undefined));
   }, [scope.cursor, scope.members, scope.households.join(), scope.role, status]);
 
-  useEffect(() => setFlipped({}), [scope.households.join()]);
-
   const change = (action: Promise<unknown>) => action.then(load, (err) => toast({ text: errorMessage(err) }));
 
   const invite = async () => {
@@ -81,7 +77,9 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"plan"> | R
   };
 
   const direct = info?.members.some((m) => m.id === user.id);
-  const households = store.all("household").sort((a, b) => a.name.localeCompare(b.name));
+  const mine = store.all("household").sort((a, b) => a.name.localeCompare(b.name));
+  // Also those the user isn't in, or has left: they have access all the same.
+  const others = info?.households.filter((h) => !mine.some((m) => m.id === h.id)) ?? [];
   return (
     <Screen title={root.name} back={back}>
       <NameField
@@ -184,27 +182,29 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"plan"> | R
         </label>
       )}
 
-      {!isHousehold && isOwner && households.length > 0 && (
+      {isHousehold && <SharedWith household={root.id} disabled={!info} />}
+
+      {!isHousehold && isOwner && mine.length + others.length > 0 && (
         <>
           <h2>Households</h2>
           <ul class="rows">
-            {households.map((h) => (
+            {mine.map((h) => (
+              <ShareSwitch key={h.id} name={`Everyone in ${h.name}`} scope={root.id} household={h.id} on={scope.households.includes(h.id)} disabled={!info} onChanged={load} />
+            ))}
+            {others.map((h) => (
+              <ShareSwitch key={h.id} name={`Everyone in ${h.name}`} hint="You aren’t in this household" scope={root.id} household={h.id} on={true} disabled={false} onChanged={load} />
+            ))}
+          </ul>
+        </>
+      )}
+      {!isHousehold && !isOwner && info && info.households.length > 0 && (
+        <>
+          <h2>Households</h2>
+          <ul class="rows">
+            {info.households.map((h) => (
               <li key={h.id}>
-                <label class="switch">
-                  <span>Everyone in {h.name}</span>
-                  <input
-                    type="checkbox"
-                    checked={flipped[h.id] ?? scope.households.includes(h.id)}
-                    disabled={!info}
-                    onChange={(e) => {
-                      const on = e.currentTarget.checked;
-                      setFlipped({ ...flipped, [h.id]: on });
-                      const action = on ? api.shareWithHousehold(root.id, h.id, "editor") : api.unshareWithHousehold(root.id, h.id);
-                      action.catch(() => setFlipped({}));
-                      void change(action);
-                    }}
-                  />
-                </label>
+                <span>Everyone in {h.name}</span>
+                <span class="hint">{roleNames[h.role]}</span>
               </li>
             ))}
           </ul>
@@ -246,12 +246,84 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"plan"> | R
       {confirming === "leave" && (
         <Confirm
           title={`Leave ${root.name}?`}
-          text="You need a new invitation to come back."
+          text={`You need a new invitation to come back.${isHousehold && sharedByMe(store, root.id) ? " What you own stays shared with the household until you stop that. You can do so above, or later in the settings of each list, book or plan." : ""}`}
           action="Leave"
           onClose={() => setConfirming(undefined)}
           onConfirm={() => void leave()}
         />
       )}
     </Screen>
+  );
+}
+
+/** Gives a household access to something, or takes it away. */
+function ShareSwitch(props: { name: string; hint?: string; scope: string; household: string; on: boolean; disabled: boolean; onChanged?: () => Promise<unknown> }) {
+  const { toast } = useApp();
+  const { scope, household, on } = props;
+  // What people flipped it to, until the server's answer has come through.
+  const [flipped, setFlipped] = useState<boolean>();
+  useEffect(() => setFlipped(undefined), [on]);
+  const flip = async (to: boolean) => {
+    setFlipped(to);
+    try {
+      await (to ? api.shareWithHousehold(scope, household, "editor") : api.unshareWithHousehold(scope, household));
+      await props.onChanged?.();
+    } catch (err) {
+      setFlipped(undefined);
+      toast({ text: errorMessage(err) });
+    }
+  };
+  return (
+    <li>
+      <label class="switch">
+        <span>
+          {props.name}
+          {props.hint && <small>{props.hint}</small>}
+        </span>
+        <input type="checkbox" checked={flipped ?? on} disabled={props.disabled} onChange={(e) => void flip(e.currentTarget.checked)} />
+      </label>
+    </li>
+  );
+}
+
+const kinds = { list: "Shopping list", book: "Recipe book", plan: "Meal plan" } as const;
+const everything = (store: Store) =>
+  (Object.keys(kinds) as (keyof typeof kinds)[]).flatMap((type) => store.all(type).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)));
+const isShared = (store: Store, scope: string, household: string) => store.scope(scope)?.households.includes(household) ?? false;
+const sharedByMe = (store: Store, household: string) => everything(store).some((e) => store.can("owner", e.id) && isShared(store, e.id, household));
+
+/** What a household can use, and what the user could let it use. */
+function SharedWith(props: { household: string; disabled: boolean }) {
+  const store = useStore();
+  const rows = everything(store).filter((e) => store.can("owner", e.id) || isShared(store, e.id, props.household));
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <h2>What everyone here can use</h2>
+      <ul class="rows">
+        {rows.map((e) =>
+          store.can("owner", e.id) ? (
+            <ShareSwitch
+              key={e.id}
+              name={e.name}
+              hint={kinds[e.type]}
+              scope={e.id}
+              household={props.household}
+              on={isShared(store, e.id, props.household)}
+              // The server has to know about it first.
+              disabled={props.disabled || store.scope(e.id)?.cursor === 0}
+            />
+          ) : (
+            <li key={e.id}>
+              <span>
+                {e.name}
+                <small>{kinds[e.type]}</small>
+              </span>
+              <span class="hint">Shared</span>
+            </li>
+          ),
+        )}
+      </ul>
+    </>
   );
 }
