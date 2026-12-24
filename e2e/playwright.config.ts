@@ -29,6 +29,7 @@ export default defineConfig({
         BUTTERBEAN_ADDR: `localhost:${port}`,
         BUTTERBEAN_URL: `http://localhost:${port}`,
         BUTTERBEAN_DB: join(mkdtempSync(join(tmpdir(), "butterbean-e2e-")), "test.db"),
+        BUTTERBEAN_OFFERS: "off", // tests mustn't bother real stores
         BUTTERBEAN_OIDC_ISSUER: `http://localhost:${loginPort}`,
         BUTTERBEAN_OIDC_CLIENT_ID: "butterbean",
         BUTTERBEAN_OIDC_CLIENT_SECRET: "dev-secret",

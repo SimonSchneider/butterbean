@@ -95,6 +95,11 @@ export function Shop(props: { list: string; id: string }) {
   );
 }
 
+/** Without accents, which some chains leave out of their stores' names. */
+function plain(text: string): string {
+  return lists.sameName(text).normalize("NFD").replace(/\p{M}/gu, "");
+}
+
 /** Which store of its chain it is. Shows nothing for chains without offers. */
 function BranchChoice({ shop, canEdit }: { shop: Row<"shop">; canEdit: boolean }) {
   const store = useStore();
@@ -104,7 +109,19 @@ function BranchChoice({ shop, canEdit }: { shop: Row<"shop">; canEdit: boolean }
   const [search, setSearch] = useState("");
   useEffect(() => {
     setBranches(undefined);
-    api.branches(shop.chain).then(setBranches, () => {}); // offline, or a chain we can't read
+    let tries = 6;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = () =>
+      void api.branches(shop.chain).then(
+        (found) => {
+          setBranches(found);
+          // The server starts reading them when it's first asked.
+          if (found.length === 0 && --tries > 0) timer = setTimeout(load, 5000);
+        },
+        () => {}, // offline, or a chain we can't read
+      );
+    load();
+    return () => ((tries = 0), clearTimeout(timer));
   }, [shop.chain]);
 
   const choose = (branch: string) => {
@@ -115,14 +132,14 @@ function BranchChoice({ shop, canEdit }: { shop: Row<"shop">; canEdit: boolean }
   const chain = (lists.chains as Record<string, string>)[shop.chain] ?? shop.chain;
   const label = (b: Branch) => [b.name, b.place].filter(Boolean).join(", ");
   const chosen = branches?.find((b) => b.id === shop.branch);
-  const words = lists.sameName(search).split(" ");
-  const found = (branches ?? []).filter((b) => words.every((w) => label(b).toLowerCase().includes(w)));
+  const words = plain(search).split(" ");
+  const found = (branches ?? []).filter((b) => words.every((w) => plain(label(b)).includes(w)));
   if (!shop.branch && !branches) return null;
   return (
     <>
       <h2>Offers</h2>
       <div class="branch">
-        {branches?.length === 0 && <p class="hint">{chain}’s stores haven’t been read from its website yet. Check again tomorrow.</p>}
+        {branches?.length === 0 && <p class="hint">Getting {chain}’s stores from its website. That can take a while the first time.</p>}
         {shop.branch && (
           <Link href={`/lists/${shop.scope}/stores/${shop.id}/offers`} class="button wide">
             See this week’s offers

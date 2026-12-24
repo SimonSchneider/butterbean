@@ -95,7 +95,7 @@ export function Offers(props: { list: string; shop: string }) {
 }
 
 function comparison(o: Offer): string | undefined {
-  return o.compare ? `${o.compare.toFixed(2).replace(".", ",")} kr/${o.comparePer}` : undefined;
+  return o.compare && o.unit !== o.comparePer ? `${o.compare.toFixed(2).replace(".", ",")} kr/${o.comparePer}` : undefined;
 }
 
 function lastDay(day: string): string {

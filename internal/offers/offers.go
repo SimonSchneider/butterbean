@@ -61,6 +61,9 @@ type Offer struct {
 	To   string `json:"to,omitempty"`
 }
 
+// Chains returns every chain whose website we can read.
+func Chains() []Source { return []Source{Coop{}, Lidl{}} }
+
 const (
 	branchesLife = 30 * 24 * time.Hour
 	offersLife   = 20 * time.Hour // so that it's read daily, a bit earlier every time if need be
@@ -136,13 +139,25 @@ func (s *Service) source(chain string) (Source, error) {
 	return nil, store.ErrNotFound
 }
 
-// Branches returns a chain's branches, or none if they haven't been read yet.
-// Chains without a source are ErrNotFound.
+// Branches returns a chain's branches. If they haven't been read yet it
+// returns none, and has them read soon. Chains without a source are
+// ErrNotFound.
 func (s *Service) Branches(ctx context.Context, chain string) ([]Branch, error) {
 	if _, err := s.source(chain); err != nil {
 		return nil, err
 	}
-	return s.branches(ctx, chain)
+	out, err := s.branches(ctx, chain)
+	if err == nil && len(out) == 0 {
+		s.want(chain, "")
+	}
+	return out, err
+}
+
+func (s *Service) want(chain, branch string) {
+	s.mu.Lock()
+	s.wanted[[2]string{chain, branch}] = true
+	s.mu.Unlock()
+	poke(s.wake)
 }
 
 func (s *Service) branches(ctx context.Context, chain string) ([]Branch, error) {
@@ -181,34 +196,39 @@ func (s *Service) Offers(ctx context.Context, chain, branch string) (Current, er
 		out.FetchedAt = &at
 		return out, json.Unmarshal(feed.Data, &out.Offers)
 	}
-	s.mu.Lock()
-	s.wanted[[2]string{chain, branch}] = true
-	s.mu.Unlock()
-	poke(s.wake)
+	s.want(chain, branch)
 	return out, nil
 }
 
-// refresh reads what is due from one chain.
+// refresh reads what is due from one chain, if anybody uses it.
 func (s *Service) refresh(ctx context.Context, src Source) error {
 	chain := src.Chain()
-	err := s.read(ctx, chain, "", branchesLife, func() (any, int, error) {
+	branches, err := s.store.ChosenBranches(ctx, chain)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	used := len(branches) > 0
+	for w := range s.wanted {
+		if w[0] != chain {
+			continue
+		}
+		used = true
+		if w[1] != "" && !slices.Contains(branches, w[1]) {
+			branches = append(branches, w[1])
+		}
+	}
+	s.mu.Unlock()
+	if !used {
+		return nil
+	}
+	err = s.read(ctx, chain, "", branchesLife, func() (any, int, error) {
 		b, err := src.Branches(ctx, s.client)
 		return b, len(b), err
 	})
 	if err != nil {
 		return err
 	}
-	branches, err := s.store.ChosenBranches(ctx, chain)
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	for w := range s.wanted {
-		if w[0] == chain && !slices.Contains(branches, w[1]) {
-			branches = append(branches, w[1])
-		}
-	}
-	s.mu.Unlock()
 	known, err := s.branches(ctx, chain)
 	if err != nil {
 		return err

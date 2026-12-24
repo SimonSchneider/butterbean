@@ -99,7 +99,14 @@ func TestReadsPolitelyAndOnlyWhatIsUsed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) { // starts at midnight UTC
 		s := &site{status: 200, robots: "User-agent: *\nCrawl-delay: 10\nVisit-time: 0400-0845"}
 		service, _ := start(t, s)
-		time.Sleep(5 * time.Hour)
+		time.Sleep(time.Hour)
+		if len(s.log) != 0 {
+			t.Error("read what nobody asked for:", s.log)
+		}
+		if got, err := service.Branches(t.Context(), "hemkop"); err != nil || len(got) != 0 {
+			t.Error(got, err)
+		}
+		time.Sleep(4 * time.Hour)
 		if _, err := service.Offers(t.Context(), "hemkop", "../kassa"); !errors.Is(err, store.ErrNotFound) {
 			t.Error("unknown branch:", err)
 		}
@@ -113,7 +120,7 @@ func TestReadsPolitelyAndOnlyWhatIsUsed(t *testing.T) {
 		if got, err := service.Offers(t.Context(), "hemkop", "2"); err != nil || got.FetchedAt == nil || len(got.Offers) != 1 {
 			t.Error(got, err)
 		}
-		want := "[00:00:00 /robots.txt 04:00:10 /branches 05:00:00 /offers/2]"
+		want := "[01:00:00 /robots.txt 04:00:10 /branches 05:00:00 /offers/2]"
 		if got := fmt.Sprint(s.log); got != want {
 			t.Errorf("got  %s\nwant %s", got, want)
 		}
@@ -124,6 +131,7 @@ func TestKeepsOldOffersWhenTheWebsiteChangesOrRefuses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := &site{status: 200}
 		service, src := start(t, s)
+		service.Branches(t.Context(), "hemkop")
 		time.Sleep(time.Minute)
 		if err := service.store.SaveFeed(t.Context(), "hemkop", "1", []byte(`[{"id":"a","name":"Smör","deal":"45 kr"}]`), time.Now().Add(-offersLife)); err != nil {
 			t.Fatal(err)
