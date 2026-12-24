@@ -125,3 +125,61 @@ test("recipes with ingredients on offer say so", async ({ browser }) => {
   await page.getByRole("button", { name: "See what’s in it" }).click();
   await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["3 dl linser", "1 rödlökHemköp · Rödlök · 10 kr/kg"]);
 });
+
+test("recipes are tagged while swiping, and tags left out", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.goto("/recipes");
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "New recipe book" }).click();
+  await page.getByLabel("Name").fill("Weekdays");
+  await page.getByRole("button", { name: "Create book" }).click();
+  await expect(page.getByRole("heading", { name: "Weekdays" })).toBeVisible();
+  await synced(page);
+  for (const title of ["Cake", "Pie", "Stew"]) await newRecipe(page, title);
+  await page.goto("/plan");
+  await page.getByRole("button", { name: "Start a meal plan" }).click();
+  await page.getByRole("button", { name: "Create plan" }).click();
+  await synced(page);
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "Swipe" }).click();
+
+  // A new tag changes nothing about what's suggested.
+  const first = await topCard(page);
+  await page.locator("article:not([inert])").getByRole("button", { name: "Tags" }).click();
+  await page.getByLabel("New tag").fill("Dessert");
+  await page.keyboard.press("Enter");
+  const dessert = page.getByRole("dialog").getByRole("button", { name: "Dessert" });
+  await expect(dessert).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Done" }).click();
+  expect(await topCard(page)).toBe(first);
+
+  await page.getByRole("button", { name: "What to leave out" }).click();
+  await dessert.click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("article", { name: first })).toHaveCount(0);
+  const from = page.getByLabel("Recipes from");
+  await expect(from.locator("option").first()).toHaveText("All except Dessert");
+
+  // From then on, the tag takes a recipe away. Changing one's mind brings it back.
+  const second = await topCard(page);
+  await page.locator("article:not([inert])").getByRole("button", { name: "Tags" }).click();
+  await dessert.click();
+  await expect(page.getByText("this recipe won’t be suggested")).toBeVisible();
+  await dessert.click();
+  await page.getByRole("button", { name: "Done" }).click();
+  expect(await topCard(page)).toBe(second);
+  await page.locator("article:not([inert])").getByRole("button", { name: "Tags" }).click();
+  await dessert.click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(page.getByText("2 recipes left out because of a tag or book")).toBeVisible();
+
+  // They're there when asked for, and the choice is kept.
+  await from.selectOption("Dessert");
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await page.context().setOffline(false);
+  await synced(page);
+  await page.reload();
+  await expect(from.locator("option").first()).toHaveText("All except Dessert");
+});

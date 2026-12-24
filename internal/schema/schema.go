@@ -203,6 +203,12 @@ var Types = []Type{
 		{Name: "passes", Kind: Number}, // how many times no since the last yes
 		{Name: "at", Kind: Number},     // when they answered last
 	}},
+	// A book or a tag whose recipes the plan never suggests. Its id is made of
+	// which one it is.
+	{Name: "leftOut", Fields: []Field{
+		{Name: "book", Kind: Ref},
+		{Name: "tag", Kind: String, Max: 50}, // in lower case, or "" for a book
+	}},
 
 	// Holds the rules below that apply to one person only. Nobody shares it.
 	{Name: "tastes", Root: true, Fields: []Field{
