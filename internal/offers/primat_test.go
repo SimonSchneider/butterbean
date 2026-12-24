@@ -68,8 +68,10 @@ func (s *primatSite) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		body = `{"data": [
 			{"name": "Smör 500g", "prices": {"regular": 45, "comparison": {"price": 90, "unit": "kg"}, "offer": {"normal_price": 60}}},
-			{"name": "Bregott", "prices": {"regular": 50, "comparison": {"price": 100, "unit": "kg"}, "offer": null}},
+			{"name": "Bregott", "amount": 500, "unit": "g", "prices": {"regular": 50, "comparison": {"price": 100, "unit": "kg"}, "offer": null}},
 			{"name": "Smör extrapris", "prices": {"regular": 30, "comparison": {"price": 60, "unit": "kg"}, "offer": {"normal_price": null}}},
+			{"name": "Smör i burk 125g", "amount": 79, "unit": "g", "prices": {"regular": 20, "comparison": {"price": 430.63, "unit": "kg"}, "offer": {"normal_price": 34.02}}},
+			{"name": "Smör i bit", "amount": 500, "unit": "g", "sold_by_weight": true, "prices": {"regular": 50, "comparison": {"price": 100, "unit": "kg"}, "offer": null}},
 			{"name": "Snöre", "prices": {"regular": 10, "comparison": {"price": 1, "unit": "m"}, "offer": null}},
 			{"name": "Okänt", "prices": {"regular": 10, "comparison": null, "offer": null}}]}`
 	}
@@ -177,7 +179,7 @@ func TestPricesAreKeptForMonths(t *testing.T) {
 			t.Error(got)
 		}
 		sleep(time.Minute)
-		if got := fmt.Sprint(ask()["smör"].Products); got != "[{Smör 500g 120 kg} {Bregott 100 kg}]" {
+		if got := fmt.Sprint(ask()["smör"].Products); got != "[{Smör 500g 120 kg 0 0} {Bregott 100 kg 50 500} {Smör i burk 125g 462.94 kg 34.02 125} {Smör i bit 100 kg 0 0}]" {
 			t.Error(got)
 		}
 		sleep(pricesLife - time.Hour)

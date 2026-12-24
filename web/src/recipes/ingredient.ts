@@ -183,9 +183,9 @@ function formatAmount(n: number, metric: boolean, decimalMark: string): string {
   return String(Number(n.toFixed(digits))).replace(".", decimalMark);
 }
 
-/** Whether what's counted is servings, such as "portioner som förrätt", and not what's made, such as "bullar". */
+/** Whether what's counted is servings, such as "portioner som förrätt" or "bufféportioner", and not what's made, such as "bullar". */
 export function countsServings(unit: string): boolean {
-  return /^(?:\p{L}+\s+)?(?:portion(?:er|s)?|port|pers(?:on(?:er|s)?)?|people|servings?)(?!\p{L})/iu.test(unit);
+  return /^(?:\p{L}+\s+)?(?:\p{L}*portion(?:er|s)?|port|pers(?:on(?:er|s)?)?|people|servings?)(?!\p{L})/iu.test(unit);
 }
 
 /** Reads "4 portioner", "4-6 servings" or "ca 20 bullar". */
