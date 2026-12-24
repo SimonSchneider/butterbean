@@ -74,6 +74,8 @@ People edit ingredients and steps as text, one per line. Saving compares the tex
 
 An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](../web/src/recipes/ingredient.ts) works out `quantity`, `unit`, `name` and `note` from it, in Swedish and English, and they are always saved together. Units have one spelling, so "2 msk" and "2 tablespoons" both have the unit `tbsp`. Use these fields for calculations.
 
+[energy.ts](../web/src/recipes/energy.ts) estimates the calories from the ingredients, on the device. The values are from the Swedish Food Agency's food database, copied into [foods.ts](../web/src/recipes/foods.ts) for common ingredients, together with our own rough weights for spoons and pieces. To cover another ingredient, add a line there. The estimate says what it leaves out, and isn't shown when too much is unknown or when the recipe states its calories itself.
+
 Adding ingredients to a shopping list goes through `addItem` of the list model, which combines quantities. [shopping.ts](../web/src/recipes/shopping.ts) leaves out what people have at home, such as water and salt, unless they tick it.
 
 Moving a recipe to another book gives it a new id, as entities can't change scope.

@@ -30,6 +30,8 @@ test("a recipe can be written offline, scaled, rated, found and deleted", async 
   await page.getByRole("button", { name: "More" }).click();
   await expect(ingredients.getByRole("status")).toHaveText("6 servings");
   await expect(ingredients.getByRole("listitem")).toHaveText(["3 dl röda linser", "1 ½ gul lök, hackad", "Topping", "¾ dl yoghurt"]);
+  await ingredients.getByText("About 160 kcal per serving").click();
+  await expect(ingredients.getByText(/Swedish Food Agency/)).toBeVisible();
   await page.getByRole("button", { name: "4 stars" }).click();
   await expect(page.getByRole("button", { name: "4 stars" })).toHaveAttribute("aria-pressed", "true");
 
@@ -88,7 +90,7 @@ test("going back from a recipe returns to where it was opened", async ({ browser
   await page.getByRole("link", { name: "Edit" }).click();
   await page.getByLabel(/^Ingredients/).fill("1 onion");
   await page.getByRole("button", { name: "Save recipe" }).click();
-  await expect(page.getByText("1 onion")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "1 onion" })).toBeVisible();
   await back.click();
   await expect(page.getByLabel("Search recipes")).toHaveValue("stew");
   await expect(page.getByRole("link", { name: /Stew 25/ })).toBeInViewport();
@@ -324,7 +326,7 @@ test("recipes come over from an AnyList export", async ({ browser }) => {
   await expect(page.getByRole("heading", { name: "From AnyList" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Barnens" })).toBeVisible();
   await page.getByRole("link", { name: /Pannkakor/ }).click();
-  await expect(page.getByText("3 ägg")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "3 ägg" })).toBeVisible();
   await expect(page.getByRole("button", { name: "5 stars" })).toHaveAttribute("aria-pressed", "true");
 
   await synced(page);
