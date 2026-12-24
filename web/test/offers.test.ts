@@ -23,6 +23,12 @@ test("offers are found by what they are", () => {
   for (const name of names) assert.equal(index.find(name)[0]?.name, name, `${name} finds itself`);
 });
 
+test("pickles aren't cucumbers", () => {
+  const index = new OfferIndex([{ name: "Saltgurka/Ättiksgurka" }, { name: "Slanggurka" }]);
+  assert.deepEqual(index.find("Gurka").map((o) => o.name), ["Slanggurka"]);
+  assert.deepEqual(index.find("Saltgurka").map((o) => o.name), ["Saltgurka/Ättiksgurka"]);
+});
+
 test("offers are kept for offline use and end on their last day", async () => {
   let saved: Record<string, BranchOffers> = {};
   const cache = { loadOffers: async () => saved, saveOffers: async (all: typeof saved) => void (saved = all) };

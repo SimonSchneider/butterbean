@@ -43,6 +43,9 @@ function stem(word: string): string {
     .replace(/(?<=\p{L}{2}(\p{L}))\1$/u, "");
 }
 
+// Compounds that aren't a kind of their last word.
+const different = new Set(["saltgurka", "ättiksgurka", "smörgurka", "bostongurka", "jordnötssmör", "kakaosmör", "kokosmjölk"].map(stem));
+
 const alsoCalled = new Map(Object.entries(synonyms).map(([word, others]) => [stem(word), others.map(stem)]));
 
 function words(text: string): string[] {
@@ -103,7 +106,7 @@ function closeness(wanted: string[], offered: string[]): number | undefined {
   for (const w of wanted) {
     if (offered.includes(w)) continue;
     // "Lök" is also "rödlök", but "rödlök" isn't just any "lök".
-    if (w.length < 3 || !offered.some((o) => o.length > w.length + 1 && o.endsWith(w))) return undefined;
+    if (w.length < 3 || !offered.some((o) => o.length > w.length + 1 && o.endsWith(w) && !different.has(o))) return undefined;
     rank += 10;
   }
   return rank;
