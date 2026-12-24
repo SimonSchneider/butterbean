@@ -81,6 +81,8 @@ test("a shared recipe book is edited together", async ({ browser }) => {
   const anna = await signIn(browser, annaName);
   await newBook(anna, "Our food");
   await anna.getByRole("link", { name: "Sharing and settings" }).click();
+  await expect(anna.getByRole("heading", { name: "People" })).toBeVisible();
+  await expect(anna.getByRole("link", { name: "Categories" })).toBeHidden(); // those are for lists
   await anna.getByRole("button", { name: "Invite someone" }).click();
   const link = await anna.getByLabel("Invitation link").inputValue();
   const bert = await signIn(browser, bertName, link);

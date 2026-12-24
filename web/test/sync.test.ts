@@ -184,6 +184,21 @@ test("an answer that gets lost does no harm", async (t) => {
   assert.deepEqual(d.names(), ["Milk"]);
 });
 
+test("a request made while another one fails isn't forgotten", async () => {
+  const server = new FakeServer();
+  const d = await device(server);
+  d.store.createRoot("list", { name: "Food" });
+  server.before = async () => {
+    server.before = () => {};
+    await Promise.resolve();
+    void d.syncer.request(); // the connection is back
+    throw new TypeError("offline");
+  };
+  await d.sync();
+  assert.equal(d.syncer.status, "synced");
+  assert.equal(d.store.unsyncedCount, 0);
+});
+
 test("edits made during a sync are kept and sent next", async () => {
   const server = new FakeServer();
   const d = await device(server);

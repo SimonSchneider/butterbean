@@ -1,19 +1,69 @@
 import { useState } from "preact/hooks";
+import * as lists from "../lists.ts";
 import { maxLength } from "../schema.gen.ts";
+import { savedShop, saveShop } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Link } from "../ui/router.tsx";
-import { Icon, Screen } from "../ui/widgets.tsx";
+import { AddBar, count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
+
+type Item = Row<"listItem">;
 
 export function List(props: { id: string }) {
   const store = useStore();
+  const { toast } = useApp();
+  const [chosen, setChosen] = useState(() => savedShop(props.id));
+  const [editing, setEditing] = useState<string>();
   const list = store.get("list", props.id);
   if (!list) return <Missing what="list" back="/" />;
+
   const canEdit = store.can("editor", list.id);
-  const items = store.all("listItem", list.id).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.id.localeCompare(b.id));
-  const open = items.filter((i) => !i.checked);
-  const done = items.filter((i) => i.checked);
+  const shops = lists.shops(store, list.id);
+  const shop = shops.find((s) => s.id === chosen);
+  const choose = (id: string | undefined) => {
+    saveShop(list.id, id);
+    setChosen(id);
+  };
+  const items = lists.items(store, list.id).map((item) => ({ item, at: lists.shopsOf(store, list.id, item.name, shops) }));
+  const open = items.filter((i) => !i.item.checked);
+  const here = shop ? open.filter((i) => i.at.length === 0 || i.at.some((s) => s.id === shop.id)) : open;
+  const done = items.filter((i) => i.item.checked);
+  const elsewhere = open.length - here.length;
+
+  const sections = lists.categories(store, list.id, shop?.id).map((c) => ({ id: c.id, name: c.name, items: [] as typeof here }));
+  const other = { id: "", name: "Other", items: [] as typeof here };
+  for (const i of here) {
+    const category = lists.chosenCategory(store, list.id, i.item.name) ?? lists.guessedCategory(list.id, i.item.name);
+    (sections.find((s) => s.id === category) ?? other).items.push(i);
+  }
+  const filled = [...sections, other].filter((s) => s.items.length > 0);
+
+  const row = ({ item, at }: (typeof items)[number]) => (
+    <ItemRow
+      key={item.id}
+      item={item}
+      canEdit={canEdit}
+      details={[item.note, !shop && !item.checked && at.map((s) => s.name).join(", ")].filter(Boolean).join(" · ")}
+      onEdit={() => setEditing(item.id)}
+    />
+  );
+  const add = (text: string) => {
+    const item = lists.parseItem(text);
+    const { result } = lists.addItem(store, list.id, item);
+    const at = lists.shopsOf(store, list.id, item.name, shops);
+    if (result === "unchanged") toast({ text: `${item.name} is already on the list` });
+    else if (shop && at.length > 0 && !at.some((s) => s.id === shop.id)) {
+      toast({ text: `Added ${item.name} for ${at.map((s) => s.name).join(", ")}`, action: { label: "Show", run: () => choose(undefined) } });
+    }
+  };
+  const clearBasket = () => {
+    const rows = done.map((i) => i.item);
+    lists.removeItems(store, rows);
+    toast({ text: `Cleared ${count(rows.length, "item")}`, action: { label: "Undo", run: () => store.batch(() => rows.forEach((r) => store.restore(r))) } });
+  };
+  const edited = editing && store.get("listItem", editing);
+
   return (
     <Screen
       title={list.name}
@@ -23,83 +73,226 @@ export function List(props: { id: string }) {
           <Icon name="people" />
         </Link>
       }
-      footer={canEdit && <AddItem list={list.id} />}
+      footer={
+        canEdit && (
+          <AddBar label="Add an item" maxLength={maxLength.listItem.name} onAdd={add}>
+            {(text, clear) => {
+              const { name, quantity } = lists.parseItem(text);
+              const found = lists.suggestions(store, list.id, name);
+              return (
+                found.length > 0 && (
+                  <div class="chips" role="group" aria-label="Bought before">
+                    {found.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        class="chip"
+                        // Keeps the keyboard open.
+                        onPointerDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          add(`${quantity} ${s}`);
+                          clear();
+                        }}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )
+              );
+            }}
+          </AddBar>
+        )
+      }
     >
+      {(shops.length > 0 || canEdit) && (
+        <div class="chips" role="group" aria-label="Store">
+          {shops.length > 0 && (
+            <button type="button" class="chip" aria-pressed={!shop} onClick={() => choose(undefined)}>
+              All
+            </button>
+          )}
+          {shops.map((s) => (
+            <button key={s.id} type="button" class="chip" aria-pressed={s.id === shop?.id} onClick={() => choose(s.id)}>
+              {s.name}
+            </button>
+          ))}
+          {canEdit && shops.length === 0 && (
+            <Link href={`/lists/${list.id}/stores`} class="chip">
+              <Icon name="plus" /> Add your stores
+            </Link>
+          )}
+        </div>
+      )}
       {items.length === 0 && <p class="empty">{canEdit ? "The list is empty. Add something below." : "The list is empty."}</p>}
-      <Items items={open} canEdit={canEdit} label="To get" />
+      {items.length > 0 && here.length === 0 && <p class="empty">{shop && elsewhere > 0 ? `Nothing to get at ${shop.name}.` : "You’ve got everything."}</p>}
+      {filled.map((s) => (
+        <section key={s.id}>
+          {(filled.length > 1 || s !== other) && <h2 class="group">{s.name}</h2>}
+          <ul class="items" aria-label={s.name}>
+            {s.items.map(row)}
+          </ul>
+        </section>
+      ))}
+      {elsewhere > 0 && (
+        <p class="empty">
+          <button type="button" onClick={() => choose(undefined)}>
+            Show {count(elsewhere, "item")} for other stores
+          </button>
+        </p>
+      )}
       {done.length > 0 && (
         <>
-          <h2>In the basket</h2>
-          <Items items={done} canEdit={canEdit} label="In the basket" />
+          <div class="with-action">
+            <h2>In the basket</h2>
+            {canEdit && (
+              <button type="button" onClick={clearBasket}>
+                Clear
+              </button>
+            )}
+          </div>
+          <ul class="items" aria-label="In the basket">
+            {done.map(row)}
+          </ul>
         </>
       )}
+      {edited && <EditItem key={edited.id} item={edited} onClose={() => setEditing(undefined)} />}
     </Screen>
   );
 }
 
-function Items(props: { items: Row<"listItem">[]; canEdit: boolean; label: string }) {
+function ItemRow({ item, ...props }: { item: Item; canEdit: boolean; details: string; onEdit: () => void }) {
   const store = useStore();
-  const { toast } = useApp();
   return (
-    <ul class="items" aria-label={props.label}>
-      {props.items.map((item) => (
-        <li key={item.id}>
-          <label>
-            <input
-              type="checkbox"
-              checked={item.checked}
-              disabled={!props.canEdit}
-              onChange={(e) => store.update(item, { checked: e.currentTarget.checked })}
-            />
-            <span class="bean">
-              <Icon name="check" />
-            </span>
-            <span class="name">{item.name}</span>
-          </label>
-          {props.canEdit && (
-            <button
-              type="button"
-              class="icon-button quiet"
-              aria-label={`Remove ${item.name}`}
-              onClick={() => {
-                store.remove(item);
-                toast({ text: `Removed ${item.name}`, action: { label: "Undo", run: () => store.restore(item) } });
-              }}
-            >
-              <Icon name="close" />
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
+    <li>
+      <label>
+        <input
+          type="checkbox"
+          checked={item.checked}
+          disabled={!props.canEdit}
+          onChange={(e) => store.update(item, { checked: e.currentTarget.checked })}
+        />
+        <span class="bean">
+          <Icon name="check" />
+        </span>
+        <span class="name">
+          <span>{item.name}</span>
+          {item.quantity && <span class="quantity"> {item.quantity}</span>}
+          {props.details && <small>{props.details}</small>}
+        </span>
+      </label>
+      {props.canEdit && (
+        <button type="button" class="icon-button quiet" aria-label={`Edit ${item.name}`} onClick={props.onEdit}>
+          <Icon name="more" />
+        </button>
+      )}
+    </li>
   );
 }
 
-function AddItem(props: { list: string }) {
+function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
   const store = useStore();
-  const [name, setName] = useState("");
+  const { toast } = useApp();
+  const list = item.scope;
+  const categories = lists.categories(store, list);
+  const shops = lists.shops(store, list);
+  const [name, setName] = useState(item.name);
+  const [quantity, setQuantity] = useState(item.quantity);
+  const [note, setNote] = useState(item.note);
+  // Undefined until touched.
+  const [category, setCategory] = useState<string>();
+  const [at, setAt] = useState<string[]>();
+
+  // What's known about the new name wins, and otherwise it's a corrected
+  // spelling that keeps what was known about the old one.
+  const known = name.trim() && lists.isKnown(store, list, name) ? name : item.name;
+  const shownCategory = category ?? lists.chosenCategory(store, list, known) ?? "";
+  const shownAt = at ?? lists.shopsOf(store, list, known, shops).map((s) => s.id);
+  const guess = categories.find((c) => c.id === lists.guessedCategory(list, name));
+
+  const save = () => {
+    const wanted = { name: name.trim(), quantity: quantity.trim(), note: note.trim() };
+    if (!wanted.name) return;
+    const changed = Object.fromEntries(Object.entries(wanted).filter(([key, value]) => value !== item[key as keyof typeof wanted]));
+    if (Object.keys(changed).length > 0) store.update(item, changed);
+    lists.chooseCategory(store, list, wanted.name, shownCategory || undefined);
+    lists.chooseShops(store, list, wanted.name, shownAt);
+    onClose();
+  };
   return (
-    <form
-      class="add"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!name.trim()) return;
-        store.create("listItem", props.list, { name: name.trim(), createdAt: Date.now() });
-        setName("");
-      }}
-    >
-      <input
-        value={name}
-        maxLength={maxLength.listItem.name}
-        placeholder="Add an item"
-        aria-label="Add an item"
-        enterKeyHint="done"
-        autocomplete="off"
-        onInput={(e) => setName(e.currentTarget.value)}
-      />
-      <button type="submit" class="primary" aria-label="Add">
-        <Icon name="plus" />
-      </button>
-    </form>
+    <Sheet title={item.name} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <label class="field">
+          <span>Name</span>
+          <input value={name} maxLength={maxLength.listItem.name} required onInput={(e) => setName(e.currentTarget.value)} />
+        </label>
+        <label class="field">
+          <span>Quantity</span>
+          <input
+            value={quantity}
+            maxLength={maxLength.listItem.quantity}
+            placeholder="2, 500 g, a few"
+            autocomplete="off"
+            onInput={(e) => setQuantity(e.currentTarget.value)}
+          />
+        </label>
+        <label class="field">
+          <span>Note</span>
+          <input value={note} maxLength={maxLength.listItem.note} autocomplete="off" onInput={(e) => setNote(e.currentTarget.value)} />
+        </label>
+        <label class="field">
+          <span>Category</span>
+          <select value={shownCategory} onChange={(e) => setCategory(e.currentTarget.value)}>
+            <option value="">Automatic: {guess?.name ?? "Other"}</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {shops.length > 0 && (
+          <fieldset>
+            <legend class="hint">{shownAt.length === 0 ? "Buy it at any store, or only at" : "Buy it only at"}</legend>
+            <div class="chips wrap">
+              {shops.map((s) => (
+                <label key={s.id} class="chip">
+                  <input
+                    type="checkbox"
+                    checked={shownAt.includes(s.id)}
+                    onChange={(e) => setAt(e.currentTarget.checked ? [...shownAt, s.id] : shownAt.filter((id) => id !== s.id))}
+                  />
+                  {s.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <div class="buttons">
+          <button
+            type="button"
+            class="danger"
+            onClick={() => {
+              lists.removeItems(store, [item]);
+              toast({ text: `Removed ${item.name}`, action: { label: "Undo", run: () => store.restore(item) } });
+              onClose();
+            }}
+          >
+            Remove
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" class="primary">
+            Save
+          </button>
+        </div>
+      </form>
+    </Sheet>
   );
 }

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, errorMessage, type Sharing as SharingInfo } from "../api.ts";
+import { categories, shops } from "../lists.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Role } from "../sync/protocol.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
-import { navigate } from "../ui/router.tsx";
-import { Confirm, NameField, Screen } from "../ui/widgets.tsx";
+import { Link, navigate } from "../ui/router.tsx";
+import { Confirm, count, Icon, NameField, Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 
 const roleNames: Record<Role, string> = { viewer: "Can view", editor: "Can edit", owner: "Owner" };
@@ -24,6 +25,8 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"household"
   const [info, setInfo] = useState<SharingInfo>();
   const [error, setError] = useState<string>();
   const [link, setLink] = useState<string>();
+  // Switches people flipped, until the server's answer has come through.
+  const [flipped, setFlipped] = useState<Record<string, boolean>>({});
   const [confirming, setConfirming] = useState<"delete" | "leave">();
 
   const isHousehold = root.type === "household";
@@ -49,6 +52,8 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"household"
     if (scope.cursor > 0) void load();
     else if (status === "offline" || status === "signedOut") setError(errorMessage(undefined));
   }, [scope.cursor, scope.members, scope.households.join(), scope.role, status]);
+
+  useEffect(() => setFlipped({}), [scope.households.join()]);
 
   const change = (action: Promise<unknown>) => action.then(load, (err) => toast({ text: errorMessage(err) }));
 
@@ -85,6 +90,33 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"household"
         disabled={!store.can("editor", root.id)}
         onSave={(name) => store.update(root as Row<"list">, { name })}
       />
+
+      {root.type === "list" && (
+        <ul class="rows">
+          <li>
+            <Link href={`/lists/${root.id}/stores`} class="row-link">
+              <span>
+                Stores
+                <small>
+                  {shops(store, root.id)
+                    .map((s) => s.name)
+                    .join(", ") || "None yet"}
+                </small>
+              </span>
+              <Icon name="next" />
+            </Link>
+          </li>
+          <li>
+            <Link href={`/lists/${root.id}/categories`} class="row-link">
+              <span>
+                Categories
+                <small>{count(categories(store, root.id).length, "section")} in the order you choose</small>
+              </span>
+              <Icon name="next" />
+            </Link>
+          </li>
+        </ul>
+      )}
 
       <h2>People</h2>
       {error && <p class="hint">{error}</p>}
@@ -161,15 +193,15 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"household"
                   <span>Everyone in {h.name}</span>
                   <input
                     type="checkbox"
-                    checked={scope.households.includes(h.id)}
+                    checked={flipped[h.id] ?? scope.households.includes(h.id)}
                     disabled={!info}
-                    onChange={(e) =>
-                      void change(
-                        e.currentTarget.checked
-                          ? api.shareWithHousehold(root.id, h.id, "editor")
-                          : api.unshareWithHousehold(root.id, h.id),
-                      )
-                    }
+                    onChange={(e) => {
+                      const on = e.currentTarget.checked;
+                      setFlipped({ ...flipped, [h.id]: on });
+                      const action = on ? api.shareWithHousehold(root.id, h.id, "editor") : api.unshareWithHousehold(root.id, h.id);
+                      action.catch(() => setFlipped({}));
+                      void change(action);
+                    }}
                   />
                 </label>
               </li>
