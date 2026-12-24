@@ -114,3 +114,38 @@ test("a plan is shared, also with someone who can't see the recipes", async ({ b
   await anna.getByRole("link", { name: "Queue · 1" }).click();
   await expect(anna.getByRole("list", { name: "Queue" }).getByRole("link", { name: "Stew" })).toBeVisible();
 });
+
+test("a week's meals go on a shopping list once", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.clock.setFixedTime(new Date(2026, 11, 23, 12));
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Create list" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+  await synced(page);
+  await newBook(page);
+  await newRecipe(page, "Stew");
+  await page.getByRole("button", { name: "Plan" }).click();
+  await page.getByRole("button", { name: "Create plan" }).click();
+  await page.getByRole("button", { name: /^Today/ }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Plan" }).click();
+  await page.getByRole("button", { name: /^Tomorrow/ }).click();
+  await page.getByRole("button", { name: "Open" }).click();
+
+  // Today's 4 servings without the onion, and tomorrow's 6 with it.
+  await page.getByRole("button", { name: "Shop for this week" }).click();
+  await page.getByRole("list", { name: "Stew, Today" }).getByText("1 onion").click();
+  await page.getByRole("button", { name: "Add 3 ingredients" }).click();
+  await expect(page.getByRole("region", { name: "Wednesday 23 December" }).getByRole("listitem")).toContainText("on a shopping list");
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByRole("checkbox", { name: /beans/ })).toHaveAccessibleName(/5 dl/);
+  await expect(page.getByRole("checkbox", { name: /onion/ })).toHaveAccessibleName(/1[.,]5/);
+
+  await page.goto("/plan");
+  await page.getByRole("button", { name: "Shop for this week" }).click();
+  await expect(page.getByRole("button", { name: "Add 0 ingredients" })).toBeDisabled();
+  await page.getByRole("button", { name: "Take all for Stew, Tomorrow" }).click();
+  await expect(page.getByRole("button", { name: "Add 2 ingredients" })).toBeEnabled();
+});

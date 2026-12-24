@@ -8,6 +8,7 @@ import {
   isDay,
   lastCooked,
   mealsByDay,
+  mealsToShop,
   nameDay,
   openPlan,
   plans,
@@ -30,6 +31,7 @@ import { count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { sharedWith } from "./Lists.tsx";
 import { NewShared } from "./NewShared.tsx";
 import { Days } from "./PlanRecipe.tsx";
+import { canShop, Shopping } from "./Shopping.tsx";
 
 /** The meal plan: a calendar, and a queue of what to cook some time. */
 export function Plan(props: { view: "calendar" | "queue" }) {
@@ -142,6 +144,7 @@ function Calendar(props: { plan: string }) {
   const [week, setWeek] = useState(askedDay);
   const [adding, setAdding] = useState<string>();
   const [editing, setEditing] = useState<string>();
+  const [shopping, setShopping] = useState(false);
   const now = today();
   const days = weekOf(week ?? now);
   const isNow = days.includes(now);
@@ -151,6 +154,7 @@ function Calendar(props: { plan: string }) {
   };
   const meals = mealsByDay(store, props.plan);
   const canEdit = store.can("editor", props.plan);
+  const toShop = canEdit && canShop(store) ? mealsToShop(store, props.plan, days) : [];
   const meal = editing ? store.get("meal", editing) : undefined;
   return (
     <>
@@ -192,6 +196,24 @@ function Calendar(props: { plan: string }) {
           )}
         </section>
       ))}
+      {toShop.length > 0 && (
+        <button type="button" class="primary wide shop" onClick={() => setShopping(true)}>
+          <Icon name="list" /> Shop for {isNow ? "this week" : "these meals"}
+        </button>
+      )}
+      {shopping && (
+        <Shopping
+          dishes={toShop.map(({ meal: m, ingredients, factor }) => ({
+            id: m.id,
+            title: `${titleOf(store, m)}, ${nameDay(m.date)}`,
+            hint: m.shoppedAt ? "On a list already" : undefined,
+            ingredients,
+            factor,
+          }))}
+          onAdded={(ids) => store.batch(() => toShop.forEach(({ meal: m }) => ids.has(m.id) && store.update(m, { shoppedAt: Date.now() })))}
+          onClose={() => setShopping(false)}
+        />
+      )}
       {adding && <AddMeal plan={props.plan} day={adding} onClose={() => setAdding(undefined)} />}
       {meal && <EditMeal key={meal.id} meal={meal} onClose={() => setEditing(undefined)} />}
     </>
@@ -204,7 +226,7 @@ function MealRow(props: { meal: Row<"meal">; onEdit: (() => void) | undefined })
   const store = useStore();
   const { meal } = props;
   const slot = slotOf(meal);
-  const details = [slot !== "dinner" && slots[slot], meal.recipe && meal.servings && count(meal.servings, "serving"), meal.note].filter(Boolean).join(" · ");
+  const details = [slot !== "dinner" && slots[slot], meal.recipe && meal.servings && count(meal.servings, "serving"), meal.shoppedAt && "on a shopping list", meal.note].filter(Boolean).join(" · ");
   const text = (
     <span>
       {titleOf(store, meal)}

@@ -10,12 +10,14 @@ import {
   isQueued,
   lastCooked,
   mealsByDay,
+  mealsToShop,
   postpone,
   queue,
   scheduleQueued,
   titleOf,
   weekOf,
 } from "../src/plan.ts";
+import { parseIngredientLines } from "../src/recipes/lines.ts";
 import { createRecipe, moveRecipe, removeRecipe } from "../src/recipes/recipes.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
@@ -109,4 +111,26 @@ test("plans follow a recipe to another book, and remember a deleted one", async 
   assert.equal(queue(store, plan).length, 1);
   undo();
   assert.equal(queue(store, plan).length, 2);
+});
+
+test("what's left of the week is shopped for, at the planned size", async () => {
+  const { store, book, plan } = await setUp();
+  const cook = (title: string, servings: number | null) =>
+    store.get("recipe", createRecipe(store, book, { fields: { title, servings }, ingredients: parseIngredientLines("Base:\n2 dl beans"), steps: [], tags: [] }))!;
+  const [stew, soup] = [cook("Stew", 4), cook("Soup", null)];
+  addMeal(store, plan, "2026-12-22", { recipe: stew });
+  addMeal(store, plan, "2026-12-26", { recipe: soup }, { servings: 2 });
+  addMeal(store, plan, "2026-12-24", { recipe: stew }, { servings: 6 });
+  addMeal(store, plan, "2026-12-25", { recipe: stew });
+  addMeal(store, plan, "2026-12-25", { title: "Leftovers" });
+  addMeal(store, plan, "2026-12-28", { recipe: stew });
+  const found = mealsToShop(store, plan, weekOf("2026-12-24"), "2026-12-24");
+  assert.deepEqual(
+    found.map((m) => [m.meal.date, m.meal.title, m.factor, m.ingredients.map((i) => i.text)]),
+    [
+      ["2026-12-24", "Stew", 1.5, ["2 dl beans"]],
+      ["2026-12-25", "Stew", 1, ["2 dl beans"]],
+      ["2026-12-26", "Soup", 2, ["2 dl beans"]],
+    ],
+  );
 });

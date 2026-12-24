@@ -819,6 +819,14 @@ button.meal {
   margin: 0;
 }
 
+.dish {
+  margin-top: 1rem;
+}
+
+.dish h3 {
+  padding: 0;
+}
+
 /* Overlays */
 
 .sheet {
