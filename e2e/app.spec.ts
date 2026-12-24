@@ -160,6 +160,44 @@ test("a household shares its lists", async ({ browser }) => {
   await expect(bert.getByText("isn’t shared with you")).toBeVisible();
 });
 
+test("a household's page shows and changes what it can use, and leaving it doesn't hide that", async ({ browser }) => {
+  const anna = await signIn(browser, unique("Anna"));
+  await newList(anna, "Older list");
+  await synced(anna);
+  await anna.goto("/households");
+  await anna.getByRole("button", { name: "New household" }).click();
+  await anna.getByLabel("Name").fill("Pea Road 2");
+  await anna.getByRole("button", { name: "Create household" }).click();
+  const link = await invite(anna);
+  const bert = await signIn(browser, unique("Bert"));
+  await join(bert, link);
+
+  // What was there before the household is shared from its page.
+  await anna.getByLabel("Older list").check();
+  await bert.getByRole("link", { name: "Lists" }).click();
+  await expect(bert.getByRole("link", { name: /Older list/ })).toBeVisible();
+
+  await newList(bert, "Bert's list"); // shared by default
+  await synced(bert);
+  await bert.goto("/households");
+  await bert.getByRole("link", { name: /Pea Road 2/ }).click();
+  await expect(bert.getByRole("listitem").filter({ hasText: "Older list" })).toContainText("Shared");
+  await bert.getByRole("button", { name: "Leave this household" }).click();
+  await expect(bert.getByRole("dialog")).toContainText("stays shared");
+  await bert.getByRole("button", { name: "Leave", exact: true }).click();
+  await expect(bert.getByRole("link", { name: /Pea Road 2/ })).toBeHidden();
+
+  // The household still has the list, until Bert stops that.
+  await bert.getByRole("link", { name: "Lists" }).click();
+  await bert.getByRole("link", { name: /Bert's list/ }).click();
+  await bert.getByRole("link", { name: "Sharing and settings" }).click();
+  await anna.goto("/");
+  await expect(anna.getByRole("link", { name: /Bert's list/ })).toBeVisible();
+  await bert.getByLabel("Everyone in Pea Road 2").uncheck();
+  await expect(bert.getByLabel("Everyone in Pea Road 2")).toBeHidden();
+  await expect(anna.getByRole("link", { name: /Bert's list/ })).toBeHidden();
+});
+
 test("a list is sorted by category and filtered by store", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await newList(page, "Groceries");
