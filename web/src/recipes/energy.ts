@@ -3,7 +3,7 @@
 import { stem } from "../names.ts";
 import { withoutExtras } from "../offers/match.ts";
 import { foods, negligible } from "./foods.ts";
-import { parseIngredient, type Ingredient } from "./ingredient.ts";
+import { lookupName, parseIngredient, type Ingredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
 
 export interface Food {
@@ -24,6 +24,8 @@ export interface Energy {
   skipped: string[];
   /** Too much is missing for the sum to mean anything. */
   unsure: boolean;
+  /** How many lines are left out although they say how much. */
+  missing: number;
 }
 
 /** Goes for whatever has no energy worth counting, such as salt and spices. */
@@ -34,8 +36,10 @@ const byName = new Map<string, Food>();
 let longest = 1;
 
 function words(text: string): string[] {
-  return (text.normalize("NFC").toLowerCase().match(/[\p{L}'’-]+/gu) ?? []).map(stem);
+  return (text.normalize("NFC").toLowerCase().match(/[\p{L}'’-]+/gu) ?? []).map((w) => stem(forms[w] ?? w));
 }
+
+const forms: Record<string, string> = { light: "lätt", lätta: "lätt", torkat: "torkad", dried: "torkad", rostat: "rostad", inlagt: "inlagd" };
 
 function add(names: string, food: Food): void {
   for (const name of names.split(",")) {
@@ -68,21 +72,29 @@ export function findFood(name: string): Food | undefined {
 
 function search(name: string): Food | undefined {
   if (byName.size === 0) load();
-  const all = words(withoutExtras(name)).slice(0, 8);
-  let best: { food: Food; count: number; last: number } | undefined;
-  const look = (from: number, picked: string[]) => {
-    const food = picked.length > 0 ? byName.get([...picked].sort().join(" ")) : undefined;
+  const head = withoutExtras(name);
+  const all = words(head).slice(0, 8);
+  // "Tonfisk i olja" isn't oil.
+  const main = words(head.split(/\s(?:i|in)\s/i)[0]!).length || all.length;
+  let best: { food: Food; count: number; last: number; words: string[] } | undefined;
+  const look = (from: number, picked: string[], first: number) => {
+    const food = picked.length > 0 && first < main ? byName.get([...picked].sort().join(" ")) : undefined;
     if (food) {
       // What a thing is comes last: "almond milk" is more like milk than almonds.
-      const found = { food, count: picked.length, last: from };
+      const found = { food, count: picked.length, last: from, words: picked };
       const better = !best || found.count - best.count || Number(food !== nothing) - Number(best.food !== nothing) || found.last - best.last;
       if (better === true || Number(better) > 0) best = found;
     }
-    if (picked.length < longest) for (let i = from; i < all.length; i++) look(i + 1, [...picked, all[i]!]);
+    if (picked.length < longest) for (let i = from; i < all.length; i++) look(i + 1, [...picked, all[i]!], Math.min(first, i));
   };
-  look(0, []);
-  return best?.food;
+  look(0, [], all.length);
+  if (!best || !all.includes("torkad") || best.words.includes("torkad") || best.food.kcal >= 250) return best?.food;
+  // Drying takes out most of the weight. For herbs that leaves next to nothing,
+  // and for the rest the value of the fresh food would be far too low.
+  return herbs.has(best.food.name) ? nothing : undefined;
 }
+
+const herbs = new Set(["persilja", "dill", "basilika", "koriander", "mynta", "timjan", "rosmarin", "oregano", "salvia", "dragon", "mejram", "körvel", "gräslök"]);
 
 export const grams: Record<string, number> = { g: 1, hg: 100, kg: 1000, oz: 28.35, lb: 453.6 };
 export const decilitres: Record<string, number> = { ml: 0.01, cl: 0.1, dl: 1, l: 10, krm: 0.01, tsp: 0.05, tbsp: 0.15, cup: 2.4 };
@@ -133,30 +145,48 @@ export function weight(line: string, parsed: Ingredient, food: Food): number | u
   return weigh(amount, unit, food);
 }
 
+// What's left in a tin without the liquid, in grams. Half a kilo on the label
+// is about 300 g of beans.
+const tins: Record<string, number> = {
+  kikärtor: 230, kidneybönor: 230, "svarta bönor": 230, "vita bönor": 230, "kokta linser": 230, majs: 285, tonfisk: 130, "tonfisk i olja": 130,
+  champinjoner: 170, oliver: 160, "gröna oliver": 160, sardiner: 90, ansjovis: 100, tomatpuré: 140, "inlagd jalapeño": 120,
+};
+const eaten = 0.6;
+
+function tinned(line: string, parsed: Ingredient, food: Food): number | undefined {
+  const usual = tins[food.name];
+  const amount = middle(parsed);
+  if (parsed.unit !== "can" || !usual || amount === null) return weight(line, parsed, food);
+  const size = packSize(line);
+  if (!size) return amount * usual;
+  // A size that is just what's usually left is already without the liquid.
+  return amount * (size > usual * 1.3 && !/avrunnen vikt|drained weight/i.test(line) ? size * eaten : size);
+}
+
 /** Undefined for a line that can't be counted. */
 export function energyOf(line: string, meaning = (name: string) => name): number | undefined {
   const parsed = parseIngredient(line);
-  const food = findFood(meaning(parsed.name));
+  let food = findFood(lookupName(parsed, meaning));
   if (food?.kcal === 0) return 0;
-  const g = food && weight(line, parsed, food);
+  if (parsed.unit === "can" && food?.name === "röda linser") food = findFood("kokta linser")!; // nobody sells dry ones in tins
+  const g = food && tinned(line, parsed, food);
   return g === undefined ? undefined : (g * food!.kcal) / 100;
 }
 
 export function estimateEnergy(lines: Pick<Line, "text" | "heading">[], meaning?: (name: string) => string): Energy {
-  const out: Energy = { kcal: 0, counted: [], skipped: [], unsure: false };
-  let missing = 0;
+  const out: Energy = { kcal: 0, counted: [], skipped: [], unsure: false, missing: 0 };
   for (const { text, heading } of lines) {
     if (heading || !text.trim()) continue;
     const kcal = energyOf(text, meaning);
     if (kcal === undefined) {
       out.skipped.push(text);
-      if (parseIngredient(text).quantity !== null) missing++; // not "oil for frying"
+      if (parseIngredient(text).quantity !== null) out.missing++; // not "oil for frying"
     } else {
       out.kcal += kcal;
       out.counted.push({ text, kcal });
     }
   }
-  out.unsure = out.kcal === 0 || missing * 4 > out.counted.length + missing;
+  out.unsure = out.kcal === 0 || out.missing * 4 > out.counted.length + out.missing;
   return out;
 }
 

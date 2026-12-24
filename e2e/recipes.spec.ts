@@ -389,8 +389,8 @@ test("ordinary prices fill in a recipe's cost, also offline", async ({ browser }
   const page = await signIn(browser, unique("Anna"));
   // Made up, in the shape that our server answers with.
   const prices = { smör: { products: [{ name: "Smör 500g", compare: 120, comparePer: "kg" }], fetchedAt: Date.now() } };
-  let asked = 0; // the server doesn't know at first
-  await page.context().route("**/api/prices?**", (r) => r.fulfill({ json: asked++ ? prices : {} }));
+  let known = false; // the recipe's screen and the app itself both ask, in any order
+  await page.context().route("**/api/prices?**", (r) => r.fulfill({ json: known ? prices : {} }));
   await newBook(page, "Weekdays");
   await page.goto("/recipes/new");
   await page.getByLabel("Name").fill("Smör");
@@ -398,6 +398,7 @@ test("ordinary prices fill in a recipe's cost, also offline", async ({ browser }
   await page.getByLabel("Makes").fill("2 portioner");
   await page.getByRole("button", { name: "Save recipe" }).click();
   await expect(page.getByText("Cost: 0 of 1 prices known")).toBeVisible();
+  known = true;
   await page.getByText("About 30 kr per serving").click({ timeout: 10_000 });
   await expect(page.getByText("Smör 500g")).toBeVisible();
   await expect(page.getByRole("link", { name: "primat.nu" })).toBeVisible();

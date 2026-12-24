@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 import { meaning } from "../lists.ts";
 import { formatShare, savings, type Cost } from "../recipes/cost.ts";
 import { estimateEnergy, roundEnergy } from "../recipes/energy.ts";
-import { countsServings } from "../recipes/ingredient.ts";
+import { servingOf } from "../recipes/ingredient.ts";
 import type { Line } from "../recipes/lines.ts";
 import { formatMinutes } from "../recipes/recipes.ts";
 import type { Row } from "../sync/store.ts";
@@ -15,11 +15,10 @@ import { formatCost, formatSaving } from "./Estimates.tsx";
 export function Facts(props: { recipe: Row<"recipe">; ingredients: Pick<Line, "text" | "heading">[]; cost: Cost; factor?: number }) {
   const store = useStore();
   const { recipe, cost, factor = 1 } = props;
-  const { prepMinutes: prep, cookMinutes: cook, servings, servingsUnit } = recipe;
+  const { prepMinutes: prep, cookMinutes: cook } = recipe;
   const energy = estimateEnergy(props.ingredients, (name) => meaning(store, name));
   // One serving is the same however many are cooked.
-  const share = servings ? 1 / servings : factor;
-  const per = !servings ? "in all" : !servingsUnit || countsServings(servingsUnit) ? "per serving" : "each";
+  const { share, per } = servingOf(recipe) ?? { share: factor, per: "in all" };
   const missing = cost.lines.length - cost.known;
   if (!prep && !cook && energy.unsure && cost.lines.length === 0) return null;
   return (
@@ -43,6 +42,7 @@ export function Facts(props: { recipe: Row<"recipe">; ingredients: Pick<Line, "t
       {!energy.unsure && (
         <Fact name="Calories" value={roundEnergy(energy.kcal * share).toLocaleString("en")}>
           kcal {per}
+          {energy.missing > 0 && <span>{energy.missing} not counted</span>}
         </Fact>
       )}
       <Saving cost={cost} factor={factor} />

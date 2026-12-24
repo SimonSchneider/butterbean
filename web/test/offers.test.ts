@@ -41,6 +41,18 @@ test("pickles aren't cucumbers", () => {
   assert.deepEqual(index.find("Saltgurka").map((o) => o.name), ["Saltgurka/Ättiksgurka"]);
 });
 
+test("another product with the same word in its name isn't it", () => {
+  const index = new OfferIndex(
+    ["Smaksatt olivolja", "Rapsolja", "Inlagd chili", "Nötkorv Persilja & Vitlök", "Persilja Kruka", "Fruktdryck mango", "Yoghurt jordgubb & smultron", "Yoghurt Naturell", "Kallrökt lax", "Julskinka av rapsgris",
+      "Rågkex Cheddar Cheese", "Rökt ost", "Lagrad ost", "Inlagd sill", "Rökt skinka"].map((name) => ({ name })),
+  );
+  const expected: Record<string, string[]> = {
+    olivolja: [], rapsolja: ["Rapsolja"], "röd chili": [], "inlagd jalapeño": ["Inlagd chili"], persilja: ["Persilja Kruka"], vitlök: [], mango: [], yoghurt: ["Yoghurt Naturell"], lax: [], ris: [],
+    cheddar: [], ost: ["Lagrad ost"], sill: ["Inlagd sill"], skinka: ["Rökt skinka", "Julskinka av rapsgris"],
+  };
+  for (const [name, want] of Object.entries(expected)) assert.deepEqual(index.find(name).map((o) => o.name), want, name);
+});
+
 test("offers are kept for offline use and end on their last day", async () => {
   let saved: Record<string, BranchOffers> = {};
   const cache = { loadOffers: async () => saved, saveOffers: async (all: typeof saved) => void (saved = all) };

@@ -24,6 +24,8 @@ type primatSite struct {
 	mu     sync.Mutex
 	log    []string
 	status int
+	rows   int // answered since midnight
+	day    int
 }
 
 // refuse makes the site answer with a status from now on, with a fresh log.
@@ -43,7 +45,12 @@ func (s *primatSite) RoundTrip(r *http.Request) (*http.Response, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	status, body := 200, "{}"
+	if today := time.Now().UTC().YearDay(); today != s.day {
+		s.day, s.rows = today, 0
+	}
 	switch r.URL.Path {
+	case "/api/v3/me":
+		body = fmt.Sprintf(`{"plan": {"rows_per_day": 2000, "rows_left_today": %d}}`, 2000-s.rows)
 	case "/robots.txt":
 		body = "User-agent: *\nDisallow: /?q="
 	case "/api/v3/stores":
@@ -62,6 +69,7 @@ func (s *primatSite) RoundTrip(r *http.Request) (*http.Response, error) {
 				{"product_id": "d", "name": "Gurka", "amount": null, "unit": null, "offer_price": 12.5, "offer_label": null}]}`
 		}
 	case "/api/v3/products":
+		s.rows += productRows
 		if r.URL.Query().Get("q") == "kampanj" {
 			body = `{"data": [{"name": "Kampanj", "prices": {"regular": 45, "comparison": {"price": 90, "unit": "kg"}, "offer": {"normal_price": null}}}]}`
 			break
@@ -75,7 +83,7 @@ func (s *primatSite) RoundTrip(r *http.Request) (*http.Response, error) {
 			{"name": "Snöre", "prices": {"regular": 10, "comparison": {"price": 1, "unit": "m"}, "offer": null}},
 			{"name": "Okänt", "prices": {"regular": 10, "comparison": null, "offer": null}}]}`
 	}
-	if r.URL.Path != "/robots.txt" {
+	if r.URL.Path != "/robots.txt" && r.URL.Path != "/api/v3/me" {
 		s.log = append(s.log, r.URL.Path+"?"+r.URL.RawQuery)
 		if s.status != 0 {
 			status = s.status
@@ -250,21 +258,26 @@ func TestCampaignPricesArentKeptAsOrdinary(t *testing.T) {
 	})
 }
 
-func TestPricesStayWithinTheDaysShare(t *testing.T) {
+func TestPricesUseWhatOffersLeave(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) { // starts at midnight UTC
 		s := &primatSite{}
 		service := startPrices(t, s)
 		var names []string
-		for i := range pricesPerDay + 5 {
+		for i := range 200 {
 			names = append(names, fmt.Sprint("vara ", i))
 		}
 		service.Prices(t.Context(), names)
 		sleep(23 * time.Hour)
-		if len(s.asked()) != pricesPerDay {
-			t.Error("the first day:", len(s.asked()))
+		// It stops somewhere in the last two names' worth above the spare rows.
+		first := len(s.asked())
+		if rows := first * productRows; rows > 2000-spareRows || rows < 2000-spareRows-2*rowsPerName {
+			t.Error("rows on the first day:", rows)
 		}
-		sleep(2 * time.Hour)
-		if len(s.asked()) != pricesPerDay+5 {
+		if !strings.Contains(s.asked()[0], "vara+0") {
+			t.Error("not in the order asked for:", s.asked()[0])
+		}
+		sleep(3 * time.Hour)
+		if len(s.asked()) != len(names) {
 			t.Error("the next day:", len(s.asked()))
 		}
 		s.refuse(429)
@@ -272,10 +285,44 @@ func TestPricesStayWithinTheDaysShare(t *testing.T) {
 		sleep(retryFailed - time.Hour)
 		service.Prices(t.Context(), []string{"två till"})
 		sleep(time.Minute)
-		if len(s.asked()) != 1 {
+		if len(s.asked()) > 1 {
 			t.Error("asked again after being refused:", s.asked())
 		}
 	})
+}
+
+func TestRowsAreKeptForOffers(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	service := New(st, NewClient(&primatSite{}), PrimatChains("key")...)
+	user, err := st.UpsertUser(t.Context(), "https://id.example.com", "anna", "Anna", "anna@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]json.RawMessage{"name": json.RawMessage(`"x"`), "chain": json.RawMessage(`"ica"`), "branch": json.RawMessage(`"3"`)}
+	if _, _, err := st.Sync(t.Context(), user.ID, store.SyncRequest{Ops: []store.Op{
+		{Type: "list", ID: "list-aaa", Scope: "list-aaa", Fields: map[string]json.RawMessage{"name": json.RawMessage(`"x"`)}, Stamp: "0000000000010000-testtest", Create: true},
+		{Type: "shop", ID: "shop-aaa", Scope: "list-aaa", Fields: fields, Stamp: "0000000000020000-testtest"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(at string, want int) {
+		t.Helper()
+		now, _ := time.Parse(time.RFC3339, at)
+		if got, err := service.rowsForOffers(t.Context(), now); err != nil || got != want {
+			t.Error(at, got, err)
+		}
+	}
+	check("2026-12-24T06:00:00Z", unknownOffers)
+	read, _ := time.Parse(time.RFC3339, "2026-12-21T12:00:00Z") // a Monday
+	if err := st.SaveFeed(t.Context(), "ica", "3", json.RawMessage(`[{}, {}, {}, {}]`), read); err != nil {
+		t.Fatal(err)
+	}
+	check("2026-12-22T06:00:00Z", 0)
+	check("2026-12-24T06:00:00Z", 5+primatPage)
 }
 
 func TestTinsArePricedByTheSizeInTheirName(t *testing.T) {

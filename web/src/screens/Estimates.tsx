@@ -4,17 +4,17 @@ import { meaning } from "../lists.ts";
 import { offersOn, myBranches, type Offers } from "../offers/offers.ts";
 import { comparable, estimateCost, priceName, roundCost, savePrice, type Cost as Estimate, type CostLine } from "../recipes/cost.ts";
 import { estimateEnergy, roundEnergy, statedEnergy } from "../recipes/energy.ts";
-import { countsServings, parseIngredient, scaleIngredient } from "../recipes/ingredient.ts";
+import { servingOf, parseIngredient, scaleIngredient } from "../recipes/ingredient.ts";
 import type { Line } from "../recipes/lines.ts";
 import type { Row } from "../sync/store.ts";
 import { useOffers, useRegularPrices, useStore } from "../ui/context.tsx";
 import { count, Credit, Sheet } from "../ui/widgets.tsx";
 
 /** The share of each serving, and what's on the screen in all: "About 12 kr per serving, 48 kr in all". */
-function sums({ servings, servingsUnit }: Row<"recipe">, factor: number, total: number, show: (n: number) => string): string {
+function sums(recipe: Row<"recipe">, factor: number, total: number, show: (n: number) => string): string {
   const all = `${show(total * factor)} in all`;
-  if (!servings) return `About ${all}`;
-  return `About ${show(total / servings)} ${!servingsUnit || countsServings(servingsUnit) ? "per serving" : "each"}${servings * factor === 1 ? "" : `, ${all}`}`;
+  const one = servingOf(recipe);
+  return one ? `About ${show(total * one.share)} ${one.per}${factor === one.share ? "" : `, ${all}`}` : `About ${all}`;
 }
 
 /** The estimate goes before what the recipe states, as it's about what people really use. */

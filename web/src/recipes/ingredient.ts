@@ -1,4 +1,5 @@
 // Reads ingredient lines, in Swedish and English.
+import { isPreparation } from "../names.ts";
 import { maxLength, type Types } from "../schema.gen.ts";
 
 /** What a line of ingredients says. Units have one spelling, whatever the language. */
@@ -122,7 +123,13 @@ export function parseIngredient(line: string): Ingredient {
     if (inside.trim()) notes.push(inside.trim());
     return " ";
   });
+  name = name.replace(/^[\s,.:;-]+/, "");
   const comma = /,(?=\s)/.exec(name);
+  if (comma && isPreparation(name.slice(0, comma.index))) {
+    // "2 burkar, avrunna, svarta bönor" says how before it says what.
+    notes.unshift(name.slice(0, comma.index).trim());
+    name = name.slice(comma.index + 1);
+  } else
   if (comma && name.slice(0, comma.index).trim()) {
     notes.unshift(name.slice(comma.index + 1).trim());
     name = name.slice(0, comma.index);
@@ -138,6 +145,20 @@ export function parseIngredient(line: string): Ingredient {
     name: name.slice(0, maxLength.ingredient.name),
     note: notes.filter((n) => n).join(", ").slice(0, maxLength.ingredient.note),
   };
+}
+
+// Written after a comma, these say what to buy and not what to do with it.
+const kinds = /^(?:lätt|light|mager|torka[dt]e?|inlag[dt]a?|pickla[dt]e?|(?:kall|varm)?rökta?|frysta?|färska?|laktosfri(?:tt|a)?|röda?|rött|gula?|gult|gröna?|grönt|svarta?|vita?|vitt)$/i;
+
+/**
+ * The name to look an ingredient up by. "Kokosmjölk, lätt" is lätt kokosmjölk,
+ * but if people said what the name is the same as, that's what it is.
+ */
+export function lookupName({ name, note }: Pick<Ingredient, "name" | "note">, meaning = (name: string) => name): string {
+  const meant = meaning(name);
+  if (meant !== name) return meant;
+  const kind = note.split(", ").filter((part) => kinds.test(part) && !name.toLowerCase().includes(part.toLowerCase()));
+  return [...kind, name].join(" ");
 }
 
 /** Rewrites the amount in a line for more or fewer servings. */
@@ -194,6 +215,20 @@ function formatAmount(n: number, metric: boolean, decimalMark: string): string {
 /** Whether what's counted is servings, such as "portioner som förrätt" or "bufféportioner", and not what's made, such as "bullar". */
 export function countsServings(unit: string): boolean {
   return /^(?:\p{L}+\s+)?(?:\p{L}*portion(?:er|s)?|port|pers(?:on(?:er|s)?)?|people|servings?)(?!\p{L})/iu.test(unit);
+}
+
+/**
+ * What one of what a recipe makes is called, and its share of the whole:
+ * a serving, a bun, or a decilitre of sauce.
+ */
+export function servingOf({ servings, servingsUnit }: Pick<Types["recipe"], "servings" | "servingsUnit">): { share: number; per: string } | undefined {
+  if (!servings) return undefined;
+  if (!servingsUnit || countsServings(servingsUnit)) return { share: 1 / servings, per: "per serving" };
+  const unit = unitOf.get(/^\p{L}+/u.exec(servingsUnit)?.[0].toLowerCase() ?? "") ?? "";
+  if (servings <= 1) return undefined; // one batch is all of it
+  if (unit === "g" || unit === "ml") return { share: 100 / servings, per: `per 100 ${unit}` };
+  if (["hg", "kg", "cl", "dl", "l"].includes(unit)) return { share: 1 / servings, per: `per ${unit}` };
+  return { share: 1 / servings, per: "each" };
 }
 
 /** Reads "4 portioner", "4-6 servings" or "ca 20 bullar". */
