@@ -14,7 +14,7 @@ async function add(page: Page, ...items: string[]): Promise<void> {
   for (const item of items) {
     await page.getByLabel("Add an item").fill(item);
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("checkbox", { name: item.replace(/^2 l /, "") })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: item.replace(/^\d+ (?:l|k?g) /, "") })).toBeVisible();
   }
 }
 
@@ -297,6 +297,29 @@ test("a list remembers what was bought, and works offline", async ({ browser }) 
   await page.getByLabel("Add an item").fill("oat");
   await page.getByRole("button", { name: "Oat drink" }).click();
   await expect(page.getByRole("list", { name: "Dairy" })).toContainText("Oat drink");
+  await page.context().setOffline(false);
+  await synced(page);
+});
+
+test("other names for the same thing are combined, offline too", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newList(page, "Groceries");
+  await synced(page);
+  await page.context().setOffline(true);
+  await add(page, "1 kg mjölig potatis", "2 kg fast potatis", "500 g King Edward");
+  await page.getByLabel("Add an item").fill("1 kg potatisar");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Added to mjölig potatis")).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(3);
+  await expect(page.getByRole("checkbox", { name: "mjölig potatis 2 kg" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit King Edward" }).click();
+  await page.getByLabel("Same as").fill("mjölig potatis");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("checkbox", { name: "mjölig potatis 2 kg + 500 g" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("checkbox", { name: "King Edward 500 g" })).toBeVisible();
   await page.context().setOffline(false);
   await synced(page);
 });

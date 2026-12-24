@@ -45,11 +45,11 @@ test("quantities are split off and added up", () => {
 test("adding something twice doesn't duplicate it", async () => {
   const { store, list } = await newList();
   const { id } = lists.addItem(store, list, { name: "Milk", quantity: "1 l" });
-  assert.deepEqual(lists.addItem(store, list, { name: " milk", quantity: "2 l", note: "for pancakes" }), { id, result: "combined" });
+  assert.deepEqual(lists.addItem(store, list, { name: " milk", quantity: "2 l", note: "for pancakes" }), { id, name: "Milk", result: "combined" });
   assert.equal(lists.addItem(store, list, { name: "Milk" }).result, "unchanged");
   assert.equal(store.get("listItem", id)!.quantity, "3 l");
   store.update(store.get("listItem", id)!, { checked: true });
-  assert.deepEqual(lists.addItem(store, list, { name: "Milk" }), { id, result: "added" });
+  assert.deepEqual(lists.addItem(store, list, { name: "Milk" }), { id, name: "Milk", result: "added" });
   const [milk, ...others] = lists.items(store, list);
   assert.deepEqual([milk!.checked, milk!.quantity, milk!.note, others.length], [false, "", "", 0]);
 });
@@ -124,4 +124,68 @@ test("items keep the order they were added in", async () => {
   const names = Array.from({ length: 50 }, (_, i) => `Item ${i}`);
   for (const name of names) lists.addItem(store, list, { name });
   assert.deepEqual(lists.items(store, list).map((i) => i.name), names);
+});
+
+test("other names for the same thing share a line", async () => {
+  const { store, list } = await newList();
+  const add = (name: string, quantity = "") => lists.addItem(store, list, { name, quantity });
+  const lines = () => lists.items(store, list).map((i) => [i.name, i.quantity].join(" ").trim());
+  add("potatisar", "2");
+  add("stora potatisar", "3");
+  assert.deepEqual(lines(), ["potatisar 5"]);
+  assert.deepEqual([add("fast potatis", "1 kg").name, lines()], ["fast potatis", ["fast potatis 5 + 1 kg"]]); // now it matters which
+  add("mjölig potatis", "500 g");
+  add("potatis", "1");
+  add("sötpotatis");
+  assert.deepEqual(lines(), ["fast potatis 6 + 1 kg", "mjölig potatis 500 g", "sötpotatis"]);
+  add("King Edward potatis");
+  assert.equal(lines().length, 4);
+});
+
+test("what's bought comes back under the new name only if it's the same", async () => {
+  const { store, list } = await newList();
+  const { id } = lists.addItem(store, list, { name: "gul lök" });
+  store.update(store.get("listItem", id)!, { checked: true });
+  assert.notEqual(lists.addItem(store, list, { name: "lök" }).id, id);
+  assert.equal(lists.addItem(store, list, { name: "rödlök" }).result, "added");
+  assert.deepEqual(lists.items(store, list).map((i) => [i.name, i.checked]), [["gul lök", true], ["lök", false], ["rödlök", false]]);
+});
+
+test("choices are kept for every name of a thing", async () => {
+  const { store, list } = await newList();
+  const [coop, lidl] = [lists.addShop(store, list, "Coop"), lists.addShop(store, list, "Lidl")];
+  const [produce, , dairy] = lists.categories(store, list).map((c) => c.id);
+  const about = (name: string) => [lists.chosenCategory(store, list, name), lists.shopsOf(store, list, name).map((s) => s.id)];
+  lists.chooseCategory(store, list, "potatisar", dairy);
+  lists.chooseShops(store, list, "potatisar", [coop]);
+  assert.deepEqual(about("Potatis"), [dairy, [coop]]);
+  lists.chooseCategory(store, list, "potatis", produce);
+  lists.chooseShops(store, list, "potatis", [lidl]);
+  assert.deepEqual([about("potatisar"), about("stora potatisar")], [[produce, [lidl]], [produce, [lidl]]]);
+  lists.chooseShops(store, list, "potatis", []);
+  assert.deepEqual(about("potatisar"), [produce, []]);
+
+  lists.chooseShops(store, list, "potatis", [coop]);
+  lists.addItem(store, list, { name: "potatis" });
+  lists.addItem(store, list, { name: "fast potatis" });
+  assert.deepEqual(about("fast potatis"), [produce, [coop]]); // the line keeps its place
+});
+
+test("people say what a name is the same as", async () => {
+  const { store, list } = await newList();
+  lists.addItem(store, list, { name: "mjölig potatis", quantity: "1 kg" });
+  const { id } = lists.addItem(store, list, { name: "King Edward", quantity: "500 g" });
+  lists.chooseSameAs(store, list, "King Edward", "mjölig potatis");
+  const combined = lists.combine(store, store.get("listItem", id)!)!;
+  const lines = () => lists.items(store, list).map((i) => `${i.name} ${i.quantity}`);
+  assert.deepEqual([combined.name, lines()], ["mjölig potatis", ["mjölig potatis 1 kg + 500 g"]]);
+  combined.undo();
+  assert.deepEqual(lines(), ["mjölig potatis 1 kg", "King Edward 500 g"]);
+  assert.equal(lists.meaning(store, "stora king edward"), "mjölig potatis");
+  assert.equal(lists.combine(store, lists.items(store, list)[0]!)?.name, "King Edward");
+
+  lists.chooseSameAs(store, list, "mjölig potatis", "King Edward"); // in a circle
+  assert.ok(lists.meaning(store, "King Edward"));
+  lists.chooseSameAs(store, list, "king edward", "");
+  assert.equal(lists.meaning(store, "King Edward", list), "King Edward");
 });

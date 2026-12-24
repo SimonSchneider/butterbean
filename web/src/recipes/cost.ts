@@ -13,6 +13,8 @@ import { isPantry } from "./shopping.ts";
 export interface CostLine {
   text: string;
   name: string;
+  /** The name to look it up by, if people said that it's the same as something else. */
+  meant: string;
   /** For the whole line. Undefined when there's no price that fits. */
   kronor?: number;
   /** The offer, if that's what the cost is based on. */
@@ -51,15 +53,15 @@ function times(line: string, quantity: number, unit: string, food: Food | undefi
   return wanted === undefined || !sold ? undefined : wanted / sold;
 }
 
-export function comparable(line: Pick<CostLine, "text" | "name">, quantity: number, unit: string): boolean {
-  return times(line.text, quantity, unit, findFood(line.name)) !== undefined;
+export function comparable(line: Pick<CostLine, "text" | "meant">, quantity: number, unit: string): boolean {
+  return times(line.text, quantity, unit, findFood(line.meant)) !== undefined;
 }
 
 /** The price of exactly this if there is one, or else of the same thing, or of a similar food. */
-function findPrice(prices: Row<"price">[], book: string, name: string, food: Food | undefined): Row<"price"> | undefined {
+function findPrice(prices: Row<"price">[], book: string, name: string, meant: string, food: Food | undefined): Row<"price"> | undefined {
   const here = (list: Row<"price">[]) => list.find((p) => p.scope === book) ?? list[0];
   const known = prices.filter((p) => p.kronor && p.quantity);
-  return here(known.filter((p) => sameName(p.name) === sameName(name))) ?? here(known.filter((p) => covers(p.name, name) || covers(name, p.name))) ?? (food && food !== nothing ? here(known.filter((p) => findFood(p.name) === food)) : undefined);
+  return here(known.filter((p) => sameName(p.name) === sameName(name))) ?? here(known.filter((p) => covers(p.name, meant) || covers(meant, p.name))) ?? (food && food !== nothing ? here(known.filter((p) => findFood(p.name) === food)) : undefined);
 }
 
 /** What to look up the ordinary price of an ingredient under: one name for all that is much the same. */
@@ -74,22 +76,25 @@ export interface PriceSources {
   /** A package of about the size in g or ml, or of any size. */
   pack?: (name: string, size?: number) => Product | undefined;
   offersOn?: (name: string) => Found[];
+  /** What a name is the same as, if people said so. */
+  meaning?: (name: string) => string;
 }
 
-export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book: string, { prices, regular, pack, offersOn }: PriceSources): Cost {
+export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book: string, { prices, regular, pack, offersOn, meaning }: PriceSources): Cost {
   const out: Cost = { kronor: 0, known: 0, lines: [], skipped: [], unsure: false };
   for (const { text, heading } of ingredients) {
     if (heading || !text.trim()) continue;
     const parsed = parseIngredient(text);
     const { name, quantity } = parsed;
-    const food = findFood(name);
-    const price = findPrice(prices, book, name, food);
-    if (!name || isPantry(name) || (food === nothing && !price)) continue; // costs next to nothing
+    const meant = meaning?.(name) ?? name;
+    const food = findFood(meant);
+    const price = findPrice(prices, book, name, meant, food);
+    if (!name || isPantry(meant) || (food === nothing && !price)) continue; // costs next to nothing
     if (quantity === null) {
       out.skipped.push(text);
       continue;
     }
-    const line: CostLine = { text, name };
+    const line: CostLine = { text, name, meant };
     if (price) {
       line.price = price;
       const n = times(text, price.quantity!, price.unit, food);
@@ -103,18 +108,18 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
     let usual: number | undefined;
     if (line.kronor === undefined && containers.has(parsed.unit)) {
       // Whoever needs three tins buys three tins, whatever they weigh.
-      ordinary = pack?.(priceName(name), packSize(text));
+      ordinary = pack?.(priceName(meant), packSize(text));
       usual = ordinary && middle(parsed)! * ordinary.pack!;
     }
     if (line.kronor === undefined && usual === undefined) {
-      ordinary = regular?.(priceName(name), readName(name).variety);
+      ordinary = regular?.(priceName(meant), readName(meant).variety);
       usual = ordinary && costs(ordinary);
     }
     if (usual !== undefined) {
       line.kronor = usual;
       line.regular = ordinary!;
     }
-    for (const found of offersOn?.(firstChoice(name)) ?? []) {
+    for (const found of offersOn?.(firstChoice(meant)) ?? []) {
       const kronor = costs(found.offer);
       if (kronor === undefined || (line.kronor !== undefined && line.kronor <= kronor)) continue;
       line.kronor = kronor;

@@ -1,6 +1,7 @@
 // What shopping lists can do. Screens and features that touch a list go
 // through here; docs/architecture.md explains the model.
 import { builtIn, guessCategory, type BuiltIn } from "./guess.ts";
+import { nameKey, readName } from "./names.ts";
 import { maxLength } from "./schema.gen.ts";
 import type { Row, Store } from "./sync/store.ts";
 
@@ -20,7 +21,7 @@ const productId = (list: string, name: string) => `${list}-p-${hash(sameName(nam
 const productShopId = (list: string, name: string, shop: string) => `${list}-s-${hash(`${shop} ${sameName(name)}`)}`;
 const aisleId = (list: string, shop: string, category: string) => `${list}-a-${hash(`${shop} ${category}`)}`;
 
-/** Items whose names give the same result are the same product. */
+/** One spelling for a name. Ids follow from it, so it isn't for telling whether two names mean the same: names.ts is. */
 export function sameName(name: string): string {
   return name.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 }
@@ -151,9 +152,78 @@ export function moveShop(store: Store, list: string, from: number, to: number): 
 
 // Products
 
-/** The category someone chose for everything of this name. */
+interface Known {
+  version: number;
+  /** What people said that names are the same as, by nameKey. */
+  sameAs: Map<string, string>;
+  /** How things were called so far, by nameKey. */
+  names?: Map<string, string[]>;
+}
+
+const known = new WeakMap<Store, Map<string | undefined, Known>>();
+
+function knownNames(store: Store, list?: string): Known {
+  let lists = known.get(store);
+  if (!lists) known.set(store, (lists = new Map()));
+  let out = lists.get(list);
+  if (out?.version !== store.version) {
+    const chosen = store.all("product", list).filter((p) => p.sameAs);
+    chosen.sort((a, b) => (a.id < b.id ? 1 : -1)); // for the same answer on every device
+    lists.set(list, (out = { version: store.version, sameAs: new Map(chosen.map((p) => [nameKey(p.name), p.sameAs])) }));
+  }
+  return out;
+}
+
+/**
+ * The name to go by for matching, which is another one if people said that this
+ * is the same as something else. Without a list, what they said on any list counts.
+ */
+export function meaning(store: Store, name: string, list?: string): string {
+  const { sameAs } = knownNames(store, list);
+  const seen = new Set<string>();
+  for (let key = nameKey(name); !seen.has(key); key = nameKey(name)) {
+    seen.add(key);
+    name = sameAs.get(key) ?? name;
+  }
+  return name;
+}
+
+/** This name and others in use on the list for the very same thing. */
+function namesOf(store: Store, list: string, name: string): string[] {
+  const all = knownNames(store, list);
+  if (!all.names) {
+    all.names = new Map();
+    for (const row of [...store.all("product", list), ...store.all("listItem", list)].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      const key = nameKey(meaning(store, row.name, list));
+      all.names.set(key, [...(all.names.get(key) ?? []), row.name]);
+    }
+  }
+  const others = all.names.get(nameKey(meaning(store, name, list))) ?? [];
+  return [...new Map([name, ...others].map((n) => [sameName(n), n])).values()];
+}
+
+/** What someone chose for this name itself. */
+export function chosenSameAs(store: Store, list: string, name: string): string {
+  return knownNames(store, list).sameAs.get(nameKey(name)) ?? "";
+}
+
+/** Says that a name means the same as another one, or with "" that it doesn't. */
+export function chooseSameAs(store: Store, list: string, name: string, other: string): void {
+  const wanted = nameKey(other) === nameKey(name) ? "" : other.trim();
+  if (chosenSameAs(store, list, name) === wanted) return;
+  store.batch(() => {
+    for (const p of store.all("product", list)) if (p.sameAs && nameKey(p.name) === nameKey(name)) store.update(p, { sameAs: "" });
+    store.put("product", productId(list, name), list, { name: name.trim(), sameAs: wanted });
+  });
+}
+
+/** The category someone chose for everything of this name, or of another name for the same. */
 export function chosenCategory(store: Store, list: string, name: string): string | undefined {
-  return store.get("product", productId(list, name))?.category ?? undefined;
+  for (const n of namesOf(store, list, name)) {
+    const category = store.get("product", productId(list, n))?.category;
+    if (category) return category;
+  }
+  return undefined;
 }
 
 /** The guessed category. It may be hidden, like the chosen one. */
@@ -164,22 +234,32 @@ export function guessedCategory(list: string, name: string): string | undefined 
 
 export function chooseCategory(store: Store, list: string, name: string, category: string | undefined): void {
   if (chosenCategory(store, list, name) === category) return;
-  store.put("product", productId(list, name), list, { name: name.trim(), category: category ?? null });
+  store.batch(() => {
+    for (const n of namesOf(store, list, name)) {
+      const product = store.get("product", productId(list, n));
+      if (n === name) store.put("product", productId(list, n), list, { name: n.trim(), category: category ?? null });
+      else if (product?.category) store.update(product, { category: category ?? null });
+    }
+  });
 }
 
 /** Which of the shops have it. None means that it doesn't matter where to buy it. */
 export function shopsOf(store: Store, list: string, name: string, among = shops(store, list)): Shop[] {
-  return among.filter((s) => store.get("productShop", productShopId(list, name, s.id)));
+  const names = namesOf(store, list, name);
+  return among.filter((s) => names.some((n) => store.get("productShop", productShopId(list, n, s.id))));
 }
 
 export function chooseShops(store: Store, list: string, name: string, chosen: string[]): void {
-  for (const shop of shops(store, list)) {
-    const id = productShopId(list, name, shop.id);
-    const link = store.get("productShop", id);
-    if (chosen.includes(shop.id)) {
-      if (!link) store.put("productShop", id, list, { product: productId(list, name), shop: shop.id });
-    } else if (link) store.remove(link);
-  }
+  const names = namesOf(store, list, name);
+  store.batch(() => {
+    for (const shop of shops(store, list)) {
+      const links = names.flatMap((n) => store.get("productShop", productShopId(list, n, shop.id)) ?? []);
+      if (!chosen.includes(shop.id)) links.forEach((l) => store.remove(l));
+      else if (links.length === 0) store.put("productShop", productShopId(list, name, shop.id), list, { product: productId(list, name), shop: shop.id });
+    }
+    // Its name has to be known for other names to find this.
+    if (chosen.length > 0 && !store.get("product", productId(list, name))) store.put("product", productId(list, name), list, { name: name.trim() });
+  });
 }
 
 /** Whether people decided anything about this name. */
@@ -193,6 +273,28 @@ export function items(store: Store, list: string): Row<"listItem">[] {
   return store.all("listItem", list).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || (a.id < b.id ? -1 : 1));
 }
 
+/** The item that something of this name can be combined with. */
+function findSame(store: Store, list: string, name: string, among: Row<"listItem">[]): Row<"listItem"> | undefined {
+  const read = (n: string) => readName(meaning(store, n, list));
+  const wanted = read(name);
+  const key = nameKey(meaning(store, name, list));
+  return (
+    among.find((i) => sameName(i.name) === sameName(name)) ??
+    among.find((i) => nameKey(meaning(store, i.name, list)) === key) ??
+    // Whoever wants just potatoes takes the firm ones that someone else needs.
+    among.find((i) => {
+      const other = read(i.name);
+      return other.food === wanted.food && (other.variety.length === 0 || wanted.variety.length === 0);
+    })
+  );
+}
+
+/** Which name says more, so that the list has the kind that someone needs. */
+function closerName(store: Store, list: string, a: string, b: string): string {
+  const variety = (n: string) => readName(meaning(store, n, list)).variety.length;
+  return variety(b) > variety(a) ? b : a;
+}
+
 /**
  * Puts something on a list. If it's there already the quantities are combined,
  * and if it's in the basket it comes back out. Its category follows from the
@@ -202,32 +304,54 @@ export function addItem(
   store: Store,
   list: string,
   item: { name: string; quantity?: string; note?: string },
-): { id: string; result: "added" | "combined" | "unchanged" } {
+): { id: string; name: string; result: "added" | "combined" | "unchanged" } {
   const name = item.name.trim().slice(0, maxLength.listItem.name);
   const quantity = (item.quantity ?? "").trim().slice(0, maxLength.listItem.quantity);
   const note = (item.note ?? "").trim().slice(0, maxLength.listItem.note);
   const all = store.all("listItem", list);
-  const same = all.filter((i) => sameName(i.name) === sameName(name));
-  const open = same.find((i) => !i.checked);
+  const open = findSame(store, list, name, all.filter((i) => !i.checked));
   if (open) {
     const combined = {
+      name: closerName(store, list, open.name, name),
       quantity: addQuantities(open.quantity, quantity),
       note: !note || open.note.includes(note) ? open.note : [open.note, note].filter(Boolean).join(", ").slice(0, maxLength.listItem.note),
     };
-    if (combined.quantity === open.quantity && combined.note === open.note) return { id: open.id, result: "unchanged" };
+    if (combined.name === open.name && combined.quantity === open.quantity && combined.note === open.note) return { id: open.id, name: open.name, result: "unchanged" };
+    if (combined.name !== open.name && !isKnown(store, list, combined.name)) {
+      // What was chosen about the old name still goes.
+      const [category, at] = [chosenCategory(store, list, open.name), shopsOf(store, list, open.name).map((s) => s.id)];
+      if (category) chooseCategory(store, list, combined.name, category);
+      if (at.length > 0) chooseShops(store, list, combined.name, at);
+    }
     store.update(open, combined);
-    return { id: open.id, result: "combined" };
+    return { id: open.id, name: combined.name, result: "combined" };
   }
   // Things added in the same millisecond, as from a recipe, keep their order.
   const last = Math.max(0, ...all.map((i) => i.createdAt ?? 0));
   const now = Date.now();
   const createdAt = last >= now && last < now + 1000 ? last + 1 : now;
   const fields = { name, quantity, note, checked: false, createdAt };
-  if (same[0]) {
-    store.update(same[0], fields);
-    return { id: same[0].id, result: "added" };
+  const done = all.find((i) => i.checked && nameKey(meaning(store, i.name, list)) === nameKey(meaning(store, name, list)));
+  if (done) {
+    store.update(done, fields);
+    return { id: done.id, name, result: "added" };
   }
-  return { id: store.create("listItem", list, { name, createdAt: fields.createdAt, ...(quantity && { quantity }), ...(note && { note }) }), result: "added" };
+  return { name, id: store.create("listItem", list, { name, createdAt: fields.createdAt, ...(quantity && { quantity }), ...(note && { note }) }), result: "added" };
+}
+
+/** Combines an item with another one that turns out to be the same. Returns what undoes it. */
+export function combine(store: Store, item: Row<"listItem">): { name: string; undo: () => void } | undefined {
+  const other = !item.checked && findSame(store, item.scope, item.name, items(store, item.scope).filter((i) => !i.checked && i.id !== item.id));
+  if (!other) return undefined;
+  store.remove(item);
+  const { name } = addItem(store, item.scope, item);
+  const { quantity, note } = other;
+  const undo = () =>
+    store.batch(() => {
+      store.update(other, { name: other.name, quantity, note });
+      store.restore(item);
+    });
+  return { name, undo };
 }
 
 /** Takes items off the list, and remembers the ones that were bought. */
@@ -247,7 +371,8 @@ export function suggestions(store: Store, list: string, text: string, max = 4): 
   const names = new Map<string, { name: string; at: number }>();
   for (const p of store.all("product", list)) names.set(sameName(p.name), { name: p.name, at: p.boughtAt ?? 0 });
   for (const i of store.all("listItem", list)) if (i.checked) names.set(sameName(i.name), { name: i.name, at: i.createdAt ?? 0 });
-  for (const i of store.all("listItem", list)) if (!i.checked) names.delete(sameName(i.name));
+  const listed = new Set(store.all("listItem", list).filter((i) => !i.checked).map((i) => nameKey(meaning(store, i.name, list))));
+  for (const [key, { name }] of names) if (listed.has(nameKey(meaning(store, name, list)))) names.delete(key);
   const rank = (key: string) => (key.startsWith(query) ? 0 : key.includes(` ${query}`) ? 1 : 2);
   return [...names]
     .filter(([key]) => key.includes(query))

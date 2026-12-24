@@ -1,5 +1,6 @@
 // What a recipe's ingredients add up to, in calories and in kronor.
 import { useState } from "preact/hooks";
+import { meaning } from "../lists.ts";
 import { offersOn, myBranches } from "../offers/offers.ts";
 import { comparable, estimateCost, priceName, roundCost, savePrice, type CostLine } from "../recipes/cost.ts";
 import { estimateEnergy, roundEnergy, statesEnergy } from "../recipes/energy.ts";
@@ -18,7 +19,8 @@ function sums({ servings, servingsUnit }: Row<"recipe">, factor: number, total: 
 
 /** Recipes that state their calories don't need an estimate. */
 export function Calories(props: { recipe: Row<"recipe">; ingredients: Line[]; factor: number }) {
-  const energy = estimateEnergy(props.ingredients);
+  const store = useStore();
+  const energy = estimateEnergy(props.ingredients, (name) => meaning(store, name));
   if (energy.unsure || statesEnergy(props.recipe.nutrition)) return null;
   const { factor } = props;
   const show = (kcal: number) => `${roundEnergy(kcal).toLocaleString("en")} kcal`;
@@ -59,10 +61,10 @@ export function Cost(props: { recipe: Row<"recipe">; ingredients: Line[]; factor
   const [pricing, setPricing] = useState<CostLine>();
   const { recipe, factor, canEdit } = props;
   const shops = myBranches(store);
-  const sources = { prices: store.all("price"), offersOn: (name: string) => offersOn(offers, name, shops) };
+  const sources = { prices: store.all("price"), offersOn: (name: string) => offersOn(offers, name, shops), meaning: (name: string) => meaning(store, name) };
   // Only what nobody has entered a price for has to be looked up.
-  const unpriced = estimateCost(props.ingredients, recipe.scope, { prices: sources.prices }).lines.filter((l) => l.kronor === undefined);
-  const regular = useRegularPrices(unpriced.map((l) => priceName(l.name)));
+  const unpriced = estimateCost(props.ingredients, recipe.scope, { prices: sources.prices, meaning: sources.meaning }).lines.filter((l) => l.kronor === undefined);
+  const regular = useRegularPrices(unpriced.map((l) => priceName(l.meant)));
   const cost = estimateCost(props.ingredients, recipe.scope, { ...sources, regular: (name, variety) => regular.of(name, variety), pack: (name, size) => regular.pack(name, size) });
   if (cost.lines.length === 0 || (cost.unsure && !canEdit)) return null;
   const missing = cost.lines.length - cost.known;

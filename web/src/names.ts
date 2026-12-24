@@ -231,6 +231,12 @@ function read(name: string): Reading {
   return { food: words.sort().join(" ") || plain, variety };
 }
 
+/** The same for all names that mean the same thing and variety. */
+export function nameKey(name: string): string {
+  const { food, variety } = readName(name);
+  return [food, ...variety].join("\n");
+}
+
 /** Whether the second name is a kind of what the first one says: "chili" covers "färsk röd chili", but not the other way around. */
 export function covers(general: string, name: string): boolean {
   const a = readName(general);
