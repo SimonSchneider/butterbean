@@ -1,6 +1,7 @@
 // Estimates the energy in a recipe from its ingredients. It runs on the
 // device, so that it works offline and follows every edit.
-import { stem, withoutExtras } from "../offers/match.ts";
+import { stem } from "../names.ts";
+import { withoutExtras } from "../offers/match.ts";
 import { foods, negligible } from "./foods.ts";
 import { parseIngredient, type Ingredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";

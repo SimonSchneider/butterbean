@@ -1,5 +1,6 @@
 // What things ordinarily cost. The server gets it from Primat and keeps it for
 // months. This device keeps what it has seen, so that it works offline.
+import { readWords } from "../names.ts";
 import { OfferIndex, type Named } from "./match.ts";
 
 /** Matches Product in internal/offers/prices.go. */
@@ -53,10 +54,11 @@ export class RegularPrices {
     return () => this.listeners.delete(listener);
   }
 
-  /** The typical price of a thing, if it's known on this device. */
-  of(name: string): Product | undefined {
-    if (!this.typical.has(name)) this.typical.set(name, typicalPrice(name, this.known.get(name)?.products ?? []));
-    return this.typical.get(name);
+  /** The typical price of a thing, if it's known on this device, and preferably of this variety. */
+  of(name: string, variety: string[] = []): Product | undefined {
+    const key = [name, ...variety].join("\n");
+    if (!this.typical.has(key)) this.typical.set(key, typicalPrice(name, this.known.get(name)?.products ?? [], variety));
+    return this.typical.get(key);
   }
 
   /** The typical package of a thing, about as big as the size in g or ml if there is one. */
@@ -86,8 +88,8 @@ export class RegularPrices {
       if (Object.keys(got).length === 0) continue;
       for (const [name, prices] of Object.entries(got)) {
         this.known.set(name, prices);
-        this.typical.delete(name);
       }
+      this.typical.clear();
       for (const l of this.listeners) l();
       await this.cache.savePrices(Object.fromEntries(this.known)).catch(() => {}); // out of space: they're still on screen
     }
@@ -96,9 +98,11 @@ export class RegularPrices {
 }
 
 /** The one in the middle, as a single shop's cheapest or fanciest says little. */
-export function typicalPrice(name: string, products: Product[]): Product | undefined {
+export function typicalPrice(name: string, products: Product[], variety: string[] = []): Product | undefined {
   const units = new Map<string, Product[]>();
-  for (const p of new OfferIndex(products).find(name)) units.set(p.comparePer, [...(units.get(p.comparePer) ?? []), p]);
+  const all = new OfferIndex(products).find(name);
+  const exact = variety.length > 0 ? all.filter((p) => variety.every((v) => readWords(p.name).variety.includes(v))) : [];
+  for (const p of exact.length > 0 ? exact : all) units.set(p.comparePer, [...(units.get(p.comparePer) ?? []), p]);
   const most = [...units.values()].sort((a, b) => b.length - a.length)[0];
   return most?.sort((a, b) => a.compare - b.compare)[Math.floor((most.length - 1) / 2)];
 }

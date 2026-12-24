@@ -63,7 +63,7 @@ export function Cost(props: { recipe: Row<"recipe">; ingredients: Line[]; factor
   // Only what nobody has entered a price for has to be looked up.
   const unpriced = estimateCost(props.ingredients, recipe.scope, { prices: sources.prices }).lines.filter((l) => l.kronor === undefined);
   const regular = useRegularPrices(unpriced.map((l) => priceName(l.name)));
-  const cost = estimateCost(props.ingredients, recipe.scope, { ...sources, regular: (name) => regular.of(name), pack: (name, size) => regular.pack(name, size) });
+  const cost = estimateCost(props.ingredients, recipe.scope, { ...sources, regular: (name, variety) => regular.of(name, variety), pack: (name, size) => regular.pack(name, size) });
   if (cost.lines.length === 0 || (cost.unsure && !canEdit)) return null;
   const missing = cost.lines.length - cost.known;
   const show = (kr: number) => `${roundCost(kr).toLocaleString("sv")} kr`;
