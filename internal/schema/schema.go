@@ -71,6 +71,40 @@ var Types = []Type{
 		{Name: "name", Kind: String, Max: 200},
 		{Name: "checked", Kind: Bool},
 		{Name: "createdAt", Kind: Number},
+		{Name: "quantity", Kind: String, Max: 100}, // as people write it: "2", "500 g"
+		{Name: "note", Kind: String},
+	}},
+
+	// The types below are in a list's scope too. web/src/lists.ts reads and
+	// writes them, and explains how they fit together.
+
+	// A place to buy things. The app calls it a store.
+	{Name: "shop", Fields: []Field{
+		{Name: "name", Kind: String, Max: 100},
+		{Name: "chain", Kind: String, Max: 50}, // "hemkop", "coop", "lidl", "ica" or ""
+		{Name: "position", Kind: Number},
+	}},
+	{Name: "category", Fields: []Field{
+		{Name: "name", Kind: String, Max: 100}, // "" means the built-in name
+		{Name: "position", Kind: Number},
+		{Name: "hidden", Kind: Bool},
+	}},
+	// Where a category comes in one shop, if not in the list's usual order.
+	{Name: "aisle", Fields: []Field{
+		{Name: "shop", Kind: Ref},
+		{Name: "category", Kind: Ref},
+		{Name: "position", Kind: Number},
+	}},
+	// What a list remembers about everything of one name.
+	{Name: "product", Fields: []Field{
+		{Name: "name", Kind: String, Max: 200},
+		{Name: "category", Kind: Ref}, // null means guess from the name
+		{Name: "boughtAt", Kind: Number},
+	}},
+	// Says that a product is bought in a shop. Without any, it's bought anywhere.
+	{Name: "productShop", Fields: []Field{
+		{Name: "product", Kind: Ref},
+		{Name: "shop", Kind: Ref},
 	}},
 }
 

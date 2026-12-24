@@ -1,0 +1,120 @@
+import "fake-indexeddb/auto";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { guessCategory } from "../src/guess.ts";
+import * as lists from "../src/lists.ts";
+import { Storage } from "../src/sync/storage.ts";
+import { Store } from "../src/sync/store.ts";
+
+let users = 0;
+
+async function newList() {
+  const user = `lists-${++users}`;
+  const store = await Store.open(user, await Storage.open(user));
+  return { store, list: store.createRoot("list", { name: "Groceries" }) };
+}
+
+test("categories are guessed in Swedish and English", () => {
+  const expected = {
+    Mjölk: "dairy", Havremjölk: "dairy", "Mjölk ekologisk": "dairy", Kokosmjölk: "pantry", mjölkchoklad: "snacks", "chocolate milk": "dairy",
+    Ägg: "dairy", Eggs: "dairy", "Rye bread": "bakery", Rågbröd: "bakery", Knäckebröd: "pantry", Rödlök: "produce", Tomater: "produce",
+    Tomatoes: "produce", Körsbärstomater: "produce", "krossade tomater": "pantry", "Chopped tomatoes": "pantry", Gurkor: "produce",
+    "Butter beans": "pantry", Kycklingfilé: "meat", "Frozen peas": "frozen", "Frysta hallon": "frozen", Vetemjöl: "baking", "Black pepper": "baking",
+    Potatis: "produce", Prästost: "dairy", Juice: "drinks", Öl: "drinks", Toalettpapper: "cleaning", Blöjor: "baby", Kattmat: "pets",
+    Shampoo: "care", Strawberries: "produce", Popcorn: "snacks", Foil: "cleaning", "Peanut butter": "pantry", Vitlök: "produce", "Kaffe": "drinks",
+  };
+  for (const [name, category] of Object.entries(expected)) assert.equal(guessCategory(name), category, name);
+  for (const name of ["", "Nails", "12", "Present till mamma"]) assert.equal(guessCategory(name), undefined, name);
+});
+
+test("quantities are split off and added up", () => {
+  assert.deepEqual(lists.parseItem(" 500 g flour"), { name: "flour", quantity: "500 g" });
+  assert.deepEqual(lists.parseItem("2x milk"), { name: "milk", quantity: "2" });
+  assert.deepEqual(lists.parseItem("2 lemons"), { name: "lemons", quantity: "2" });
+  assert.deepEqual(lists.parseItem("1,5 dl grädde"), { name: "grädde", quantity: "1,5 dl" });
+  assert.deepEqual(lists.parseItem("3% milk"), { name: "3% milk", quantity: "" });
+  assert.deepEqual(lists.parseItem("7up"), { name: "7up", quantity: "" });
+  assert.equal(lists.addQuantities("2", "3"), "5");
+  assert.equal(lists.addQuantities("1,5 dl", "1 dl"), "2,5 dl");
+  assert.equal(lists.addQuantities("2", "500 g"), "2 + 500 g");
+  assert.equal(lists.addQuantities("2 + 500 g", "250 g"), "2 + 750 g");
+  assert.equal(lists.addQuantities("", "2"), "2");
+  assert.equal(lists.addQuantities("a few", "1/2"), "a few + 1/2");
+});
+
+test("adding something twice doesn't duplicate it", async () => {
+  const { store, list } = await newList();
+  const { id } = lists.addItem(store, list, { name: "Milk", quantity: "1 l" });
+  assert.deepEqual(lists.addItem(store, list, { name: " milk", quantity: "2 l", note: "for pancakes" }), { id, result: "combined" });
+  assert.equal(lists.addItem(store, list, { name: "Milk" }).result, "unchanged");
+  assert.equal(store.get("listItem", id)!.quantity, "3 l");
+  store.update(store.get("listItem", id)!, { checked: true });
+  assert.deepEqual(lists.addItem(store, list, { name: "Milk" }), { id, result: "added" });
+  const [milk, ...others] = lists.items(store, list);
+  assert.deepEqual([milk!.checked, milk!.quantity, milk!.note, others.length], [false, "", "", 0]);
+});
+
+test("a list remembers what it learned about a name", async () => {
+  const { store, list } = await newList();
+  const coop = lists.addShop(store, list, "Coop Forum");
+  const lidl = lists.addShop(store, list, "Lidl");
+  const drinks = lists.categories(store, list).find((c) => c.name === "Drinks")!.id;
+  const { id } = lists.addItem(store, list, { name: "Oat milk" });
+  lists.chooseCategory(store, list, "Oat milk", drinks);
+  lists.chooseShops(store, list, "Oat milk", [coop, lidl]);
+  lists.chooseShops(store, list, "Oat milk", [lidl]);
+  store.update(store.get("listItem", id)!, { checked: true });
+  lists.removeItems(store, lists.items(store, list));
+
+  assert.deepEqual(lists.suggestions(store, list, "mil"), ["Oat milk"]);
+  lists.addItem(store, list, { name: "oat  MILK" });
+  assert.deepEqual(lists.suggestions(store, list, "mil"), []);
+  assert.equal(lists.chosenCategory(store, list, "oat  MILK"), drinks);
+  assert.deepEqual(lists.shopsOf(store, list, "oat milk").map((s) => s.name), ["Lidl"]);
+  lists.chooseShops(store, list, "oat milk", [coop]);
+  assert.deepEqual(lists.shopsOf(store, list, "oat milk").map((s) => s.name), ["Coop Forum"]);
+  store.remove(store.get("shop", coop)!);
+  assert.deepEqual(lists.shopsOf(store, list, "oat milk"), []);
+});
+
+test("shops know their chain", () => {
+  assert.equal(lists.chainOf("Hemköp"), "hemkop");
+  assert.equal(lists.chainOf("hemkop city"), "hemkop");
+  assert.equal(lists.chainOf("ICA Maxi"), "ica");
+  assert.equal(lists.chainOf("Coopers Hardware"), "");
+});
+
+test("categories can be renamed, removed, added and ordered per shop", async () => {
+  const { store, list } = await newList();
+  const names = (shop?: string) => lists.categories(store, list, shop).map((c) => c.name);
+  const before = names();
+  const [first] = lists.categories(store, list);
+  lists.updateCategory(store, list, first!.id, { name: "Greens" });
+  lists.addCategory(store, list, "Garden");
+  assert.deepEqual(names(), ["Greens", ...before.slice(1), "Garden"]);
+
+  const shop = lists.addShop(store, list, "Hemköp");
+  lists.moveCategory(store, list, before.length, 0, shop);
+  assert.equal(names(shop)[0], "Garden");
+  assert.equal(names()[0], "Greens");
+  lists.moveCategory(store, list, 2, 0);
+  assert.equal(names()[0], before[2]);
+
+  lists.updateCategory(store, list, first!.id, { hidden: true });
+  assert.ok(!names().includes("Greens"));
+  lists.addCategory(store, list, "greens");
+  assert.ok(names().includes("Greens"));
+});
+
+test("moving works in every direction, however often", () => {
+  let rows = ["a", "b", "c", "d"].map((id, position) => ({ id, position }));
+  const apply = (from: number, to: number) => {
+    const want = rows.map((r) => r.id);
+    want.splice(to, 0, ...want.splice(from, 1));
+    const changed = new Map(lists.move(rows, from, to).map((r) => [r.id, r.position]));
+    rows = rows.map((r) => ({ id: r.id, position: changed.get(r.id) ?? r.position })).sort((x, y) => x.position - y.position);
+    assert.deepEqual(rows.map((r) => r.id), want);
+  };
+  for (let from = 0; from < 4; from++) for (let to = 0; to < 4; to++) apply(from, to);
+  for (let i = 0; i < 200; i++) apply(3, 1);
+});
