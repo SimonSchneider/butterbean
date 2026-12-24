@@ -1,0 +1,156 @@
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { loginUrl } from "../api.ts";
+import { useApp, useStore, type Toast } from "./context.tsx";
+import { Link } from "./router.tsx";
+
+export function Screen(props: { title: string; back?: string; action?: ComponentChildren; children: ComponentChildren; footer?: ComponentChildren }) {
+  useEffect(() => {
+    document.title = `${props.title} · Butterbean`;
+  }, [props.title]);
+  return (
+    <>
+      <header class="top">
+        {props.back && (
+          <Link href={props.back} class="icon-button" aria-label="Back">
+            <Icon name="back" />
+          </Link>
+        )}
+        <h1>{props.title}</h1>
+        {props.action}
+      </header>
+      <SyncBanner />
+      <main>{props.children}</main>
+      {props.footer}
+    </>
+  );
+}
+
+function SyncBanner() {
+  const { status } = useApp();
+  const waiting = useStore().unsyncedCount;
+  if (status === "signedOut") {
+    return (
+      <p class="banner" role="status">
+        <span>You’re signed out. Changes stay on this device until you sign in.</span>
+        <a href={loginUrl()}>Sign in</a>
+      </p>
+    );
+  }
+  if (status === "offline") {
+    return (
+      <p class="banner" role="status">
+        {waiting === 0 ? "Offline. You can keep going." : `Offline. ${count(waiting, "change")} will sync when you’re back.`}
+      </p>
+    );
+  }
+  return null;
+}
+
+/** A dialog that slides up from the bottom. Render it only while open. */
+export function Sheet(props: { title: string; onClose: () => void; children: ComponentChildren }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current!.showModal(), []);
+  return (
+    <dialog
+      ref={ref}
+      class="sheet"
+      aria-label={props.title}
+      onClose={props.onClose}
+      onClick={(e) => e.target === ref.current && props.onClose()}
+    >
+      <div class="sheet-body">
+        <h2>{props.title}</h2>
+        {props.children}
+      </div>
+    </dialog>
+  );
+}
+
+export function Confirm(props: { title: string; text: string; action: string; onConfirm: () => void; onClose: () => void }) {
+  return (
+    <Sheet title={props.title} onClose={props.onClose}>
+      <p>{props.text}</p>
+      <div class="buttons">
+        <button type="button" onClick={props.onClose}>
+          Cancel
+        </button>
+        <button type="button" class="danger" onClick={props.onConfirm}>
+          {props.action}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** A name field that saves when you leave it. */
+export function NameField(props: { label: string; value: string; maxLength: number; disabled: boolean; onSave: (value: string) => void }) {
+  const [draft, setDraft] = useState<string | undefined>();
+  const save = () => {
+    const value = draft?.trim();
+    if (value && value !== props.value) props.onSave(value);
+    setDraft(undefined);
+  };
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <label class="field">
+        <span>{props.label}</span>
+        <input
+          value={draft ?? props.value}
+          maxLength={props.maxLength}
+          disabled={props.disabled}
+          enterKeyHint="done"
+          onInput={(e) => setDraft(e.currentTarget.value)}
+          onBlur={save}
+        />
+      </label>
+    </form>
+  );
+}
+
+export function ToastView(props: { toast: Toast; onClose: () => void }) {
+  return (
+    <div class="toast" role="status">
+      <span>{props.toast.text}</span>
+      {props.toast.action && (
+        <button
+          type="button"
+          onClick={() => {
+            props.toast.action!.run();
+            props.onClose();
+          }}
+        >
+          {props.toast.action.label}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const icons = {
+  back: "M15 5l-7 7 7 7",
+  close: "M6 6l12 12M18 6L6 18",
+  plus: "M12 5v14M5 12h14",
+  people: "M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M16 4.500a3.5 3.5 0 010 6.500M18 14.500c2 .8 3.5 2.8 3.5 5.5",
+  list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+  home: "M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z",
+  account: "M12 12a4 4 0 100-8 4 4 0 000 8zM4.5 20.500c.5-4 3.5-6 7.5-6s7 2 7.5 6",
+  check: "M5 12.500l4.5 4.500L19 7.5",
+};
+
+export function Icon(props: { name: keyof typeof icons }) {
+  return (
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={icons[props.name]} />
+    </svg>
+  );
+}
+
+export function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}

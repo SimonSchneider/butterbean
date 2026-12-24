@@ -1,0 +1,77 @@
+// The parts of the server's API that need a connection.
+import type { Role, SyncRequest, SyncResponse } from "./sync/protocol.ts";
+import { HttpError } from "./sync/syncer.ts";
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface Sharing {
+  members: { id: string; name: string; role: Role }[];
+  households: { id: string; name: string; role: Role }[];
+  invites: { id: string; role: Role; expiresAt: number }[];
+}
+
+export interface InvitePreview {
+  scope: string;
+  type: string;
+  name: string;
+  role: Role;
+  invitedBy: string;
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const init: RequestInit = { method, signal: AbortSignal.timeout(30_000) };
+  if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    init.headers = { "Content-Type": "application/json" };
+  }
+  const res = await fetch(path, init);
+  const text = await res.text();
+  // A proxy in front of the server may answer with something else than JSON.
+  const isJson = res.headers.get("Content-Type")?.startsWith("application/json") ?? false;
+  const data = isJson ? JSON.parse(text) : undefined;
+  if (!res.ok) throw new HttpError(res.status, data?.error ?? `${method} ${path}: ${res.status}`);
+  if (res.status !== 204 && !isJson) throw new HttpError(502, `${method} ${path}: the answer isn't JSON`);
+  return data as T;
+}
+
+const id = encodeURIComponent;
+
+export const api = {
+  me: () => call<User>("GET", "/api/me"),
+  sync: (req: SyncRequest) => call<SyncResponse>("POST", "/api/sync", req),
+  logout: () => call<void>("POST", "/auth/logout"),
+
+  sharing: (scope: string) => call<Sharing>("GET", `/api/scopes/${id(scope)}/sharing`),
+  createInvite: (scope: string, role: Role) => call<{ token: string }>("POST", `/api/scopes/${id(scope)}/invites`, { role }),
+  deleteInvite: (scope: string, invite: string) => call<void>("DELETE", `/api/scopes/${id(scope)}/invites/${id(invite)}`),
+  setMemberRole: (scope: string, member: string, role: Role) =>
+    call<void>("PUT", `/api/scopes/${id(scope)}/members/${id(member)}`, { role }),
+  removeMember: (scope: string, member: string) => call<void>("DELETE", `/api/scopes/${id(scope)}/members/${id(member)}`),
+  shareWithHousehold: (scope: string, household: string, role: Role) =>
+    call<void>("PUT", `/api/scopes/${id(scope)}/households/${id(household)}`, { role }),
+  unshareWithHousehold: (scope: string, household: string) =>
+    call<void>("DELETE", `/api/scopes/${id(scope)}/households/${id(household)}`),
+
+  previewInvite: (token: string) => call<InvitePreview>("GET", `/api/invites/${id(token)}`),
+  acceptInvite: (token: string) => call<InvitePreview>("POST", `/api/invites/${id(token)}/accept`),
+};
+
+/** Explains a failed call to the user. */
+export function errorMessage(err: unknown): string {
+  if (err instanceof HttpError) {
+    if (err.status === 401) return "Sign in again to do this.";
+    if (err.status === 403) return "Only owners can do this.";
+    if (err.status === 404) return "This no longer exists, or you no longer have access.";
+    if (err.status === 409) return "There has to be at least one owner.";
+    return "Something went wrong on the server. Try again in a moment.";
+  }
+  return "This needs a connection to the server. Try again when you’re online.";
+}
+
+export function loginUrl(returnTo = location.pathname): string {
+  return `/auth/login?return=${encodeURIComponent(returnTo)}`;
+}

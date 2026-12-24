@@ -1,3 +1,58 @@
 # Butterbean
 
-A self-hosted, offline-first recipe collector, meal planner and shopping list.
+A self-hosted shopping list, recipe collector and meal planner for your phone. It works offline, syncs between devices as you type, and lets you share each list with other people.
+
+Butterbean is being built in stages. So far there are shared shopping lists and households; [the plan](docs/plan.md) says what comes next.
+
+- One binary with everything inside, and one SQLite file for the data
+- Installable web app that opens and works without a connection
+- Sign-in through your own OpenID Connect provider, such as [PocketID](https://pocket-id.org)
+
+## Run it
+
+You need https for both Butterbean and the login provider, because browsers only allow offline apps on https (or on localhost).
+
+1. In PocketID, create an OIDC client with the callback URL `https://food.example.com/auth/callback`, using your own address. Limit the client to a user group if not everyone should get in.
+2. Build the image and start it:
+
+   ```sh
+   docker build -t butterbean .
+   docker run -d --name butterbean -p 127.0.0.1:8080:8080 -v butterbean:/data \
+     -e BUTTERBEAN_URL=https://food.example.com \
+     -e BUTTERBEAN_OIDC_ISSUER=https://id.example.com \
+     -e BUTTERBEAN_OIDC_CLIENT_ID=... \
+     -e BUTTERBEAN_OIDC_CLIENT_SECRET=... \
+     butterbean
+   ```
+
+3. Point your reverse proxy at port 8080. For Caddy that is `food.example.com { reverse_proxy localhost:8080 }`.
+
+If you don't have PocketID yet, [compose.yaml](compose.yaml) runs the two together.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `BUTTERBEAN_URL` | Address people open in the browser | required |
+| `BUTTERBEAN_OIDC_ISSUER` | Address of the login provider | required |
+| `BUTTERBEAN_OIDC_CLIENT_ID` | | required |
+| `BUTTERBEAN_OIDC_CLIENT_SECRET` | Leave out for a public client | |
+| `BUTTERBEAN_OIDC_CLIENT_SECRET_FILE` | File to read the secret from instead | |
+| `BUTTERBEAN_DB` | Database file | `butterbean.db`, in Docker `/data/butterbean.db` |
+| `BUTTERBEAN_ADDR` | Address to listen on | `:8080` |
+| `BUTTERBEAN_SESSION_TTL` | How long a device stays signed in | `2160h` (90 days) |
+
+Blocking someone in the login provider stops them from signing in again, but a device that is signed in stays so until its session ends. Remove them from your lists and households too.
+
+To back up, run `sqlite3 butterbean.db ".backup backup.db"`, or stop Butterbean and copy the file.
+
+## Work on it
+
+You need Go, Node 22 and make.
+
+```sh
+make dev-login   # a login provider that lets you in under any name
+make dev         # in another terminal: the app on http://localhost:8080
+make check test  # formatting, types, unit tests
+make e2e         # browser tests against the real binary
+```
+
+Read [the architecture](docs/architecture.md) first, then [how to add a synced entity](docs/adding-an-entity.md), which most features start with.

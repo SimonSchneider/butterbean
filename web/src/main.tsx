@@ -1,0 +1,46 @@
+import { render } from "preact";
+import { api, type User } from "./api.ts";
+import { App, openSession, Welcome } from "./app.tsx";
+import { saveUser, savedUser } from "./session.ts";
+import { HttpError } from "./sync/syncer.ts";
+
+const root = document.getElementById("app")!;
+
+async function start(): Promise<void> {
+  let user = savedUser();
+  if (user) {
+    // Start right away, and catch up on a changed name for next time.
+    const id = user.id;
+    api.me().then((me) => me.id === id && saveUser(me), () => {});
+  } else {
+    user = await firstLogin();
+    if (!user) return;
+  }
+  const session = await openSession(user);
+  render(<App session={session} />, root);
+  void navigator.storage?.persist?.(); // ask the browser not to clear our data when space runs low
+}
+
+async function firstLogin(): Promise<User | undefined> {
+  try {
+    const user = await api.me();
+    saveUser(user);
+    return user;
+  } catch (err) {
+    render(<Welcome offline={!(err instanceof HttpError && err.status === 401)} />, root);
+    return undefined;
+  }
+}
+
+if ("serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/sw.js").then((registration) => {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") void registration.update().catch(() => {});
+    });
+  });
+}
+
+start().catch((err) => {
+  console.error(err);
+  root.textContent = "Butterbean couldn’t open its data on this device. Check that your browser isn’t in private mode, then reload.";
+});

@@ -1,0 +1,21 @@
+{
+  "name": "butterbean-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node web/build.mjs",
+    "check": "tsc -p web && tsc -p web/tsconfig.sw.json && tsc -p e2e",
+    "test": "node --test 'web/test/*.test.ts'",
+    "e2e": "playwright test -c e2e"
+  },
+  "dependencies": {
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "fake-indexeddb": "6.2.9",
+    "typescript": "7.1.2"
+  }
+}
