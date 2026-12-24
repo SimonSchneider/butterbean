@@ -1,0 +1,10 @@
+[
+  { "in": "Sm&ouml;r &amp; br&ouml;d, 225&deg;", "out": "Smör & bröd, 225°" },
+  { "in": "R&amp;ouml;r", "out": "Rör" },
+  { "in": "&frac12;&nbsp;dl, 2&ndash;3&thinsp;g cr&egrave;me", "out": "½ dl, 2–3 g crème" },
+  { "in": "gr&auml;dd&shy;fil", "out": "gräddfil" },
+  { "in": "&#246; &#xF6; &#XD6; &#150;", "out": "ö ö Ö –" },
+  { "in": "<b>S&aring;s</b><br>Vispa.<BR />Sm<strong class=\"x\">a</strong>ka.", "out": "Sås\nVispa.\nSmaka." },
+  { "in": "AT&T; a&b &unknown; &notit; ?a=1&copy=2 &#0; &#xD800;", "out": "AT&T; a&b &unknown; &notit; ?a=1&copy=2 &#0; &#xD800;" },
+  { "in": "<3 minuter, > 60 grader, <blandning>", "out": "<3 minuter, > 60 grader, <blandning>" }
+]

@@ -69,7 +69,12 @@ func (s *Store) Ping(ctx context.Context) error {
 	return s.db.QueryRowContext(ctx, `SELECT seq FROM sync_state`).Scan(&n)
 }
 
+// migrate runs the migrations that the database hasn't had yet. What SQL can't
+// do for one is in a function that runs after its file.
 func (s *Store) migrate() error {
+	inGo := map[string]func(context.Context, *sql.Tx) error{
+		"migrations/004_plain_text.sql": s.correctRecipeTexts,
+	}
 	files, err := fs.Glob(migrations, "migrations/*.sql") // sorted by name
 	if err != nil {
 		return err
@@ -89,6 +94,11 @@ func (s *Store) migrate() error {
 			}
 			if _, err := tx.Exec(string(script)); err != nil {
 				return fmt.Errorf("%s: %w", f, err)
+			}
+			if f := inGo[f]; f != nil {
+				if err := f(context.Background(), tx); err != nil {
+					return fmt.Errorf("%s: %w", files[version+i], err)
+				}
 			}
 			if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, version+i+1)); err != nil {
 				return err

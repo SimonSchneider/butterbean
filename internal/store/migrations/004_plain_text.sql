@@ -1,0 +1,2 @@
+-- Recipes that were imported from AnyList before the app read the HTML in them
+-- are corrected by plaintext.go.

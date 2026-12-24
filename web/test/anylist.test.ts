@@ -1,8 +1,10 @@
 import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { items, shopsOf } from "../src/lists.ts";
 import { importList, importMeals, importRecipes, newLists, newMeals, newRecipes, readAnyList } from "../src/recipes/anylist.ts";
+import { plainText } from "../src/recipes/html.ts";
 import { ratings, readRecipe } from "../src/recipes/recipes.ts";
 import { lastCooked } from "../src/plan.ts";
 import { Storage } from "../src/sync/storage.ts";
@@ -162,6 +164,38 @@ test("a big account imports quickly", async () => {
   importRecipes(store, book, "big", Array.from({ length: 1000 }, () => recipes[0]!));
   assert.equal(store.all("recipe").length, 1000);
   assert.ok(performance.now() - started < 5000);
+});
+
+test("plain text is the same as on the server", () => {
+  const cases: { in: string; out: string }[] = JSON.parse(readFileSync(new URL("../../testdata/html.json", import.meta.url), "utf8"));
+  for (const c of cases) assert.equal(plainText(c.in), c.out);
+});
+
+test("turns HTML into plain text", () => {
+  const recipe = message(
+    [1, "r&amp;1"],
+    [3, "K&aring;lpudding &amp; lingon"],
+    [5, "L&auml;ttlagat&hellip; &#246; &#xF6; &#XD6; &#0; &unknown; AT&T; a&b"],
+    [7, "https://example.com/?a=1&copy=2"],
+    [8, message([1, "&frac12;&nbsp;dl gr&amp;auml;dde"])],
+    [8, message([2, "l&ouml;k"], [3, "1&ndash;2"], [4, "r&ouml;d"])],
+    [9, "R&amp;ouml;r ihop.&#10;V&auml;nd vid 225&deg;."],
+    [9, "&nbsp;"],
+    [9, "<b>S&aring;s</b><br>Vispa."],
+    [20, "4&nbsp;portioner"],
+  );
+  const file = message([3, message([3, recipe], [5, message([3, "S&ouml;ndag"], [4, "r&amp;1"])])], [4, message([4, message([1, "e1"], [4, "2026-12-24"], [5, "R&auml;ksm&ouml;rg&aring;s"], [6, "t&aring;rta"])])]);
+  const { recipes, meals } = readAnyList(file);
+  const { fields, ingredients, steps, tags } = recipes[0]!;
+  assert.equal(fields.title, "Kålpudding & lingon");
+  assert.equal(fields.notes, "Lättlagat… ö ö Ö &#0; &unknown; AT&T; a&b");
+  assert.equal(fields.sourceUrl, "https://example.com/?a=1&copy=2");
+  assert.equal(fields.importId, "anylist:r&amp;1");
+  assert.equal(fields.servings, 4);
+  assert.deepEqual(ingredients.map((l) => l.text), ["½ dl grädde", "1–2 lök, röd"]);
+  assert.deepEqual(steps.map((l) => l.text), ["Rör ihop.", "Vänd vid 225°.", "Sås", "Vispa."]);
+  assert.deepEqual(tags, ["Söndag"]);
+  assert.deepEqual([meals[0]!.title, meals[0]!.note], ["Räksmörgås", "tårta"]);
 });
 
 test("refuses other files", () => {

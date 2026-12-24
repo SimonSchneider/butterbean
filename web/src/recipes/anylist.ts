@@ -7,6 +7,7 @@ import { isDay, plans, type Slot } from "../plan.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Store } from "../sync/store.ts";
 import { parseServings } from "./ingredient.ts";
+import { plainText } from "./html.ts";
 import type { Line } from "./lines.ts";
 import { createRecipe, rate, webAddress, type RecipeContent } from "./recipes.ts";
 
@@ -109,6 +110,15 @@ class Message {
     return this.strings(field).at(-1) ?? "";
   }
 
+  /** Strings that people read. Recipes that AnyList got from websites can have HTML in them. */
+  texts(field: number): string[] {
+    return this.strings(field).map((s) => plainText(s).trim());
+  }
+
+  text(field: number): string {
+    return this.texts(field).at(-1) ?? "";
+  }
+
   messages(field: number): Message[] {
     return this.bytes(field).map((b) => new Message(b));
   }
@@ -128,7 +138,7 @@ export function readAnyList(file: Uint8Array): AnyListData {
   const tags = new Map<string, string[]>();
   const collections = recipeData.flatMap((d) => d.messages(5));
   for (const c of collections) {
-    for (const id of c.strings(4)) tags.set(id, [...(tags.get(id) ?? []), c.string(3)]);
+    for (const id of c.strings(4)) tags.set(id, [...(tags.get(id) ?? []), c.text(3)]);
   }
   const recipes = recipeData.flatMap((d) => d.messages(3)).map((r) => toRecipe(r, tags.get(r.string(1)) ?? []));
   return {
@@ -144,20 +154,20 @@ function toRecipe(r: Message, tags: string[]): AnyListRecipe {
   const created = r.number(16) || r.number(2);
   return {
     fields: {
-      title: r.string(3) || "Untitled",
-      notes: r.string(5),
-      sourceName: r.string(6),
+      title: r.text(3) || "Untitled",
+      notes: r.text(5),
+      sourceName: r.text(6),
       sourceUrl: r.string(7),
       photoUrl: r.strings(13)[0] ?? "",
-      nutrition: r.string(17),
+      nutrition: r.text(17),
       cookMinutes: minutes(r.number(18)),
       prepMinutes: minutes(r.number(19)),
-      ...parseServings(r.string(20)),
+      ...parseServings(r.text(20)),
       importId: `anylist:${r.string(1)}`,
       ...(created > 0 && { createdAt: Math.round(created * 1000) }),
     },
     ingredients: r.messages(8).map(toIngredient).filter((l) => l.text),
-    steps: r.strings(9).flatMap(toSteps),
+    steps: r.texts(9).flatMap(toSteps),
     tags,
     // AnyList's own copy, and where it was imported from.
     photos: [
@@ -169,7 +179,7 @@ function toRecipe(r: Message, tags: string[]): AnyListRecipe {
 }
 
 function toIngredient(i: Message): Line {
-  const [raw, name, quantity, note] = [i.string(1), i.string(2), i.string(3), i.string(4)];
+  const [raw, name, quantity, note] = [i.text(1), i.text(2), i.text(3), i.text(4)];
   const text = raw || [quantity, name].filter(Boolean).join(" ") + (note && `, ${note}`);
   // Headings are marked, or start with # in older recipes.
   const heading = i.number(7) !== 0 || text.startsWith("#");
@@ -187,20 +197,20 @@ function toSteps(step: string): Line[] {
 }
 
 function toLists(response: Message): AnyListList[] {
-  const shopName = new Map(response.messages(6).flatMap((l) => l.messages(9)).map((s) => [s.string(1), s.string(4)]));
+  const shopName = new Map(response.messages(6).flatMap((l) => l.messages(9)).map((s) => [s.string(1), s.text(4)]));
   const shopsOf = new Map(response.messages(6).map((l) => [l.string(1), l.messages(9).sort((a, b) => a.number(5) - b.number(5))]));
   return response.messages(1).map((list) => ({
-    name: list.string(3) || "Untitled",
-    shops: (shopsOf.get(list.string(1)) ?? []).map((s) => s.string(4)).filter(Boolean),
+    name: list.text(3) || "Untitled",
+    shops: (shopsOf.get(list.string(1)) ?? []).map((s) => s.text(4)).filter(Boolean),
     items: list
       .messages(4)
-      .filter((i) => i.number(6) === 0 && i.string(4))
+      .filter((i) => i.number(6) === 0 && i.text(4))
       .map((i) => {
         const q = i.messages(21)[0];
         return {
-          name: i.string(4),
-          quantity: q ? q.string(3) || [q.string(1), q.string(2)].filter(Boolean).join(" ") : i.string(18),
-          note: i.string(5),
+          name: i.text(4),
+          quantity: q ? q.text(3) || [q.text(1), q.text(2)].filter(Boolean).join(" ") : i.text(18),
+          note: i.text(5),
           shops: i.strings(16).flatMap((id) => shopName.get(id) || []),
         };
       }),
@@ -213,7 +223,7 @@ const slotNames: Record<string, Slot> = {
 };
 
 function toMeals(calendar: Message, recipes: AnyListRecipe[]): AnyListMeal[] {
-  const labels = new Map(calendar.messages(6).map((l) => [l.string(1), l.string(5)]));
+  const labels = new Map(calendar.messages(6).map((l) => [l.string(1), l.text(5)]));
   const titles = new Map(recipes.map((r) => [r.fields.importId!, r.fields.title!]));
   return calendar
     .messages(4)
@@ -221,12 +231,12 @@ function toMeals(calendar: Message, recipes: AnyListRecipe[]): AnyListMeal[] {
     .sort((a, b) => (a.date === b.date ? a.order - b.order : a.date < b.date ? -1 : 1))
     .flatMap(({ e, date }) => {
       const known = `anylist:${e.string(7)}`;
-      const name = titles.get(known) ?? e.string(5);
+      const name = titles.get(known) ?? e.text(5);
       // Leftovers aren't cooked again, so they don't refer to the recipe.
       const leftovers = e.number(17) !== 0;
       const label = labels.get(e.string(8)) ?? "";
       const slot = slotNames[sameName(label)];
-      const note = [slot ? "" : label, e.string(6), ...e.messages(15).map((i) => i.string(2))].filter(Boolean).join(", ");
+      const note = [slot ? "" : label, e.text(6), ...e.messages(15).map((i) => i.text(2))].filter(Boolean).join(", ");
       const title = name && leftovers ? `${name} (leftovers)` : name || note;
       if (!title || !isDay(date)) return [];
       return [
