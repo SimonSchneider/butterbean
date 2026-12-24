@@ -3,9 +3,23 @@ import { builtIn, guessCategory, type BuiltIn } from "../guess.ts";
 import * as lists from "../lists.ts";
 import { OfferIndex } from "../offers/match.ts";
 import type { Offer } from "../offers/offers.ts";
+import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
 import { Icon, Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
+
+/** Whether the server has yet to read this store's offers. Asks again for a minute, as it may be doing that right now. */
+export function useWaiting(shop: Row<"shop"> | undefined): boolean {
+  const { offers } = useApp();
+  const waiting = !!shop?.branch && !offers.status(shop)?.fetchedAt;
+  useEffect(() => {
+    if (!shop || !waiting) return;
+    let left = 6;
+    const timer = setInterval(() => (left-- > 0 ? void offers.refresh([shop], 0) : clearInterval(timer)), 10_000);
+    return () => clearInterval(timer);
+  }, [waiting, shop?.branch]);
+  return waiting;
+}
 
 /** What's on offer in one store. What's on the list comes first. */
 export function Offers(props: { list: string; shop: string }) {
@@ -15,14 +29,7 @@ export function Offers(props: { list: string; shop: string }) {
   const [search, setSearch] = useState("");
   const shop = store.get("shop", props.shop);
   const status = shop && offers.status(shop);
-  const waiting = !!shop?.branch && !status?.fetchedAt;
-  useEffect(() => {
-    // The server may be reading the store's website right now.
-    if (!shop || !waiting) return;
-    let left = 6;
-    const timer = setInterval(() => (left-- > 0 ? void offers.refresh([shop], 0) : clearInterval(timer)), 10_000);
-    return () => clearInterval(timer);
-  }, [waiting, shop?.branch]);
+  const waiting = useWaiting(shop);
 
   if (!shop || shop.scope !== props.list || !shop.branch) return <Missing what="store" back={`/lists/${props.list}/stores`} />;
   const canEdit = store.can("editor", props.list);

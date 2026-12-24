@@ -42,6 +42,29 @@ test("a store's offers show on the list, also offline", async ({ browser }) => {
   await expect(page.getByRole("listitem").filter({ hasText: "10 kr/kg" })).toContainText("Rödlök");
 });
 
+test("the list itself asks which store it is", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.context().route("**/api/chains/hemkop/branches", (r) => r.fulfill({ json: branches }));
+  await page.context().route("**/api/chains/hemkop/branches/2/offers", (r) => r.fulfill({ json: { offers, fetchedAt: 1, failing: false } }));
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Create list" }).click();
+  await page.getByLabel("Add an item").fill("Rödlök");
+  await page.keyboard.press("Enter");
+  await page.getByRole("link", { name: "Add your stores" }).click();
+  await page.getByRole("button", { name: "Hemköp" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
+
+  await page.getByRole("button", { name: "Hemköp", exact: true }).click();
+  await page.getByRole("button", { name: "Choose which Hemköp to see its offers" }).click();
+  await page.getByRole("button", { name: /Hamnen/ }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Rödlök" })).toContainText("10 kr/kg");
+  await expect(page.getByRole("link", { name: "Offers at Hemköp" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Edit stores" }).click();
+  await expect(page.getByRole("heading", { name: "Stores" })).toBeVisible();
+});
+
 test("a chain whose offers can't be read says nothing about them", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await page.getByRole("button", { name: "New list" }).click();
