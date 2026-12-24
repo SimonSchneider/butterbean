@@ -35,10 +35,10 @@ sötpotatis, sweet potato, söt potatis
 färskpotatis, färsk potatis, new potatoes
 lök, onion
 gul lök, yellow onion
-rödlök, röd lök, red onion
+rödlök, röd lök, lök röd, red onion
 salladslök, knipplök, spring onion, scallion
 purjolök, purjo, leek
-schalottenlök, shallot
+schalottenlök, schalotten lök, lök schalotten, shallot
 vitlök, garlic
 morot, carrot
 tomat, tomato
@@ -84,6 +84,7 @@ färskost, cream cheese
 parmesan, parmesanost
 mozzarella, mozzarellaost
 fetaost, feta, feta cheese
+halloumi, haloumi, halloumiost, grillost halloumi
 ägg, egg
 vetemjöl, flour, plain flour, all-purpose flour
 socker, strösocker, sugar, caster sugar, granulated sugar
@@ -107,7 +108,7 @@ spiskummin, cumin
 `;
 
 // How big it is or what to do with it in the kitchen.
-const preparation = `färsk färska färskt fresh stor stora stort liten litet små mogen mogna moget large small ripe hackad hackade hackat finhackad finhackade finhackat
+const preparation = `medelstor medelstort medelstora färsk färska färskt fresh stor stora stort liten litet små mogen mogna moget large small ripe hackad hackade hackat finhackad finhackade finhackat
   grovhackad grovhackade grovhackat riven rivet rivna finriven finrivet finrivna grovriven grovrivet grovrivna skivad skivade skivat tärnad tärnade tärnat
   strimlad strimlade strimlat skalad skalade skalat delad delade delat klyftad klyftade pressad pressade pressat rumsvarm rumsvarmt smält kall kallt kylskåpskall kylskåpskallt
   nymald nymalen nymalet kokt kokta hel hela helt sköljd sköljda sköljt avrunnen avrunna urkärnad urkärnade
@@ -163,12 +164,18 @@ for (const forms of ["fast fasta", "mjölig mjöligt mjöliga", "gul gult gula",
   for (const o of others) adjectives[o] = first!;
 }
 
+/** Lower case, and without the accents that people and shops leave out or mix up. Å, ä and ö stay. */
+export function fold(text: string): string {
+  return text.normalize("NFC").toLowerCase().replace(/[éèêë]/g, "e").replace(/[îíìï]/g, "i").replace(/[áàâ]/g, "a").replace(/[ûúù]/g, "u").replace(/ñ/g, "n");
+}
+
 const form = (word: string) => adjectives[word] ?? (whole.has(word) ? word : stem(word));
 
 function tokens(text: string): string[] {
   // Numbers count, or milk of 3% would be that of 0.5%.
-  const all = text.normalize("NFC").toLowerCase().match(/\p{L}[\p{L}'’-]*|\d+(?:[.,]\d+)?%?/gu) ?? [];
-  return all.map(form);
+  const all = fold(text).match(/\p{L}[\p{L}'’-]*|\d+(?:[.,]\d+)?%?/gu) ?? [];
+  // "Röd/röda lök" says it once for one and once for more.
+  return all.map(form).filter((w, i, words) => w !== words[i - 1]);
 }
 
 const list = (text: string) => text.split(",").map((t) => tokens(t).join(" "));

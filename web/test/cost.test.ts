@@ -179,3 +179,15 @@ test("the prices that most recipes need are looked up first", async () => {
   assert.deepEqual(namesToPrice(store).slice(0, 2), ["vispgrädde", "rödlök"]);
   assert.ok(!namesToPrice(store).some((n) => ["lax", "salt", "smör", ""].includes(n)));
 });
+
+test("tinned food without a unit is a tin", () => {
+  const shelf = [{ name: "Tomater Krossade", compare: 30, comparePer: "kg", pack: 12, packSize: 400 }];
+  const cost = (text: string) => estimateCost(lines(text), "book", { prices: [], regular: (n) => typicalPrice(n, shelf), pack: (n, size) => typicalPack(n, shelf, size) }).lines[0]!.kronor;
+  assert.deepEqual([cost("1 krossade tomater"), cost("2 st passerade tomater"), cost("200 g krossade tomater")], [12, 24, 6]);
+});
+
+test("lemon juice is found among lemons, without another lookup", async () => {
+  const known = { citronsaft: { products: [{ name: "Iste Citron", compare: 10, comparePer: "l" }], fetchedAt: 1 }, citron: { products: [{ name: "Citron", compare: 40, comparePer: "kg" }, { name: "Citronjuice", compare: 72.5, comparePer: "l" }], fetchedAt: 1 } };
+  const prices = await RegularPrices.open({ prices: async () => ({}) }, { loadPrices: async () => known, savePrices: async () => {} });
+  assert.equal(prices.of("citronsaft")?.name, "Citronjuice");
+});

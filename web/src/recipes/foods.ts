@@ -51,7 +51,7 @@ export const foods = `
 2255 214 45 125 mozzarella, buffelmozzarella
 2255 214 45 125 burrata
 94 272 60 - fetaost, salladsost, feta, feta cheese
-100 292 - 200 halloumi, grillost
+100 292 - 200 halloumi, haloumi, halloumiost, grillost
 82 336 60 - ädelost, gorgonzola, blue cheese, grönmögelost
 111 345 - 100 getost, chèvre, chevre, goat cheese
 98 348 - - brie, brieost
@@ -91,7 +91,9 @@ export const foods = `
 2057 358 85 - arborioris, risottoris, avorioris, arborio rice, risotto rice
 2478 365 85 - råris, fullkornsris, brown rice
 2485 361 85 - grötris, sushiris, rundkornigt ris, sushi rice
-845 358 40 - pasta, spaghetti, spagetti, makaroner, penne, tagliatelle, fusilli, linguine, rigatoni, lasagneplattor, macaroni, farfalle, orzo, fettuccine
+845 358 40 - pasta, spaghetti, spagetti, makaroner, penne, tagliatelle, fusilli, linguine, rigatoni, macaroni, farfalle, orzo, fettuccine
+845 358 40 18 lasagneplattor, lasagneplatta, lasagne sheets
+852 132 - 35 färska lasagneplattor, färsk lasagne
 848 345 40 - fullkornspasta
 870 377 - 65 äggnudlar, nudlar, noodles, egg noodles, ramennudlar
 2079 130 - 200 udonnudlar, kokta nudlar
@@ -259,7 +261,9 @@ export const foods = `
 345 125 - 200 majskolv, majskolvar
 333 27 30 15 champinjoner, svamp, mushroom, skogschampinjoner
 5007 24 30 - kantareller
-7034 18 30 15 shiitake
+7034 18 30 15 shiitake, shiitakesvamp
+333 27 30 80 portabello, portobello, portabellosvamp, portobellosvamp
+4941 24 15 - bladspenat
 4941 24 15 - spenat, färsk spenat, babyspenat, spinach
 361 20 90 - fryst spenat, frozen spinach
 2561 21 10 - ruccola, rucola, rocket, arugula
@@ -394,5 +398,6 @@ vanilla, buljong, buljongtärning, grönsaksbuljong, hönsbuljong, kycklingbuljo
 hönsbuljongtärning, kycklingbuljongtärning, sambal oelek, stock,
 stock cube, chicken stock, vegetable stock, beef stock, broth, kalvfond, fond, hönsfond, kycklingfond, grönsaksfond, kantarellfond, viltfond, oxfond,
 kapris, capers, worcestershiresås, worcestersås, worcestershire sauce,
+limeblad, kaffirlimeblad,
 gelatinblad, gelatin, ättika, ättiksprit, citrongräs, lemongrass, karamellfärg, hushållsfärg
 `;
