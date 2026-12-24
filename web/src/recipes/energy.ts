@@ -54,8 +54,18 @@ function load(): void {
   add(negligible, nothing);
 }
 
+/** The first of the alternatives, if that's a food: "butter or margarine" is butter, but "red or yellow onion" isn't red. */
+export function firstChoice(name: string): string {
+  const [first, ...others] = name.split(/\s(?:eller|or)\s/i);
+  return others.length > 0 && (search(first!) ?? nothing) !== nothing ? first! : name;
+}
+
 /** Finds the food that the most words of the name agree on. */
 export function findFood(name: string): Food | undefined {
+  return search(firstChoice(name));
+}
+
+function search(name: string): Food | undefined {
   if (byName.size === 0) load();
   const all = words(withoutExtras(name)).slice(0, 8);
   let best: { food: Food; count: number; last: number } | undefined;

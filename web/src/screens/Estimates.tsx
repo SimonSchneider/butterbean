@@ -3,39 +3,40 @@ import { useState } from "preact/hooks";
 import { offersOn, myBranches } from "../offers/offers.ts";
 import { comparable, estimateCost, priceName, roundCost, savePrice, type CostLine } from "../recipes/cost.ts";
 import { estimateEnergy, roundEnergy, statesEnergy } from "../recipes/energy.ts";
-import { parseIngredient } from "../recipes/ingredient.ts";
+import { parseIngredient, scaleIngredient } from "../recipes/ingredient.ts";
 import type { Line } from "../recipes/lines.ts";
 import type { Row } from "../sync/store.ts";
 import { useOffers, useRegularPrices, useStore } from "../ui/context.tsx";
 import { count, Credit, Sheet } from "../ui/widgets.tsx";
 
-function per({ servings, servingsUnit }: Row<"recipe">): string {
-  return !servings ? "in all" : servingsUnit ? "each" : "per serving";
+/** The share of each serving, and what's on the screen in all: "About 12 kr per serving, 48 kr in all". */
+function sums({ servings, servingsUnit }: Row<"recipe">, factor: number, total: number, show: (n: number) => string): string {
+  const all = `${show(total * factor)} in all`;
+  if (!servings) return `About ${all}`;
+  return `About ${show(total / servings)} ${servingsUnit ? "each" : "per serving"}${servings * factor === 1 ? "" : `, ${all}`}`;
 }
 
 /** Recipes that state their calories don't need an estimate. */
-export function Calories(props: { recipe: Row<"recipe">; ingredients: Line[] }) {
+export function Calories(props: { recipe: Row<"recipe">; ingredients: Line[]; factor: number }) {
   const energy = estimateEnergy(props.ingredients);
   if (energy.unsure || statesEnergy(props.recipe.nutrition)) return null;
-  const share = props.recipe.servings || 1;
-  const show = (kcal: number) => `${roundEnergy(kcal / share).toLocaleString("en")} kcal`;
+  const { factor } = props;
+  const show = (kcal: number) => `${roundEnergy(kcal).toLocaleString("en")} kcal`;
   return (
     <details class="estimate">
-      <summary>
-        About {show(energy.kcal)} {per(props.recipe)}
-      </summary>
+      <summary>{sums(props.recipe, factor, energy.kcal, show)}</summary>
       <ul>
         {energy.counted
-          .filter((c) => c.kcal / share >= 2.5)
+          .filter((c) => c.kcal * factor >= 2.5)
           .sort((a, b) => b.kcal - a.kcal)
           .map((c, n) => (
             <li key={n}>
-              <span>{c.text}</span>
-              <span>{show(c.kcal)}</span>
+              <span>{scaleIngredient(c.text, factor)}</span>
+              <span>{show(c.kcal * factor)}</span>
             </li>
           ))}
       </ul>
-      {energy.skipped.length > 0 && <p class="hint">Not counted: {energy.skipped.join("; ")}</p>}
+      {energy.skipped.length > 0 && <p class="hint">Not counted: {energy.skipped.map((s) => scaleIngredient(s, factor)).join("; ")}</p>}
       <p class="hint">
         An estimate. The weight of spoons and pieces is approximate. Energy values are from the{" "}
         <a href="https://www.livsmedelsverket.se/en/food-and-content/naringsamnen/livsmedelsdatabasen/" target="_blank" rel="noreferrer">
@@ -52,11 +53,11 @@ export function Calories(props: { recipe: Row<"recipe">; ingredients: Line[] }) 
 }
 
 /** Prices are what people entered, ordinary ones, or what the stores on their lists have on offer. */
-export function Cost(props: { recipe: Row<"recipe">; ingredients: Line[]; canEdit: boolean }) {
+export function Cost(props: { recipe: Row<"recipe">; ingredients: Line[]; factor: number; canEdit: boolean }) {
   const store = useStore();
   const offers = useOffers();
   const [pricing, setPricing] = useState<CostLine>();
-  const { recipe, canEdit } = props;
+  const { recipe, factor, canEdit } = props;
   const shops = myBranches(store);
   const sources = { prices: store.all("price"), offersOn: (name: string) => offersOn(offers, name, shops) };
   // Only what nobody has entered a price for has to be looked up.
@@ -64,31 +65,30 @@ export function Cost(props: { recipe: Row<"recipe">; ingredients: Line[]; canEdi
   const regular = useRegularPrices(unpriced.map((l) => priceName(l.name)));
   const cost = estimateCost(props.ingredients, recipe.scope, { ...sources, regular: (name) => regular.of(name) });
   if (cost.lines.length === 0 || (cost.unsure && !canEdit)) return null;
-  const share = recipe.servings || 1;
   const missing = cost.lines.length - cost.known;
-  const show = (kr: number) => `${roundCost(kr / share).toLocaleString("sv")} kr`;
+  const show = (kr: number) => `${roundCost(kr).toLocaleString("sv")} kr`;
   return (
     <details class="estimate">
-      <summary>{cost.unsure ? `Cost: ${cost.known} of ${cost.lines.length} prices known` : `About ${show(cost.kronor)} ${per(recipe)}${missing > 0 ? `, ${count(missing, "price")} missing` : ""}`}</summary>
+      <summary>{cost.unsure ? `Cost: ${cost.known} of ${cost.lines.length} prices known` : `${sums(recipe, factor, cost.kronor, show)}${missing > 0 ? `, ${count(missing, "price")} missing` : ""}`}</summary>
       <ul>
         {cost.lines.map((l, n) => (
           <li key={n}>
             <span>
-              {l.text}
+              {scaleIngredient(l.text, factor)}
               {l.offer && <small>On offer at {l.offer.shop.name}</small>}
               {l.regular && <small>{l.regular.name}</small>}
             </span>
             {canEdit ? (
               <button type="button" aria-label={`${l.kronor === undefined ? "Add price" : "Change price"} of ${l.name}`} onClick={() => setPricing(l)}>
-                {l.kronor === undefined ? "Add price" : show(l.kronor)}
+                {l.kronor === undefined ? "Add price" : show(l.kronor * factor)}
               </button>
             ) : (
-              <span>{l.kronor === undefined ? "?" : show(l.kronor)}</span>
+              <span>{l.kronor === undefined ? "?" : show(l.kronor * factor)}</span>
             )}
           </li>
         ))}
       </ul>
-      {cost.skipped.length > 0 && <p class="hint">Not counted: {cost.skipped.join("; ")}</p>}
+      {cost.skipped.length > 0 && <p class="hint">Not counted: {cost.skipped.map((s) => scaleIngredient(s, factor)).join("; ")}</p>}
       <p class="hint">An estimate, for the amounts in the recipe and not for whole packages. A price you add counts in all your recipes.</p>
       {cost.lines.some((l) => l.regular || (l.offer && offers.status(l.offer.shop)?.credit)) && <Credit />}
       {pricing && <Price line={pricing} book={recipe.scope} onClose={() => setPricing(undefined)} />}

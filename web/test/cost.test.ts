@@ -60,6 +60,24 @@ test("a typical price is the middle one of the right products", () => {
   assert.equal(typicalPrice("lax", products), undefined);
 });
 
+test("ingredients the way recipes word them find an ordinary price", () => {
+  const product = (name: string, compare: number, comparePer = "kg") => ({ name, compare, comparePer });
+  const shelf = [
+    product("Potatis Fast Klass 1", 15), product("Sötpotatis", 30), product("Smör Normalsaltat 82%", 130), product("Margarin", 50),
+    product("Ansjovis Original", 300), product("Mellanmjölk 1,5%", 14, "l"), product("Filmjölk 3%", 20, "l"), product("Ströbröd", 40),
+  ];
+  const regular = (name: string) => typicalPrice(name, shelf);
+  const expected: Record<string, number> = {
+    "1 1/2 kg fast potatis": 22.5, "2 msk smör eller margarin (att steka i)": 3.71, "3 burkar ansjovisfiléer (à 100 g + 1 dl spad, för 8 port)": 90,
+    "2 dl mjölk": 2.8, "2 msk ströbröd": 0.72,
+  };
+  for (const [text, kronor] of Object.entries(expected)) {
+    assert.equal(estimateCost(lines(text), "book", { prices: [], regular }).lines[0]!.kronor?.toFixed(2), kronor.toFixed(2), text);
+  }
+  assert.equal(priceName("smör eller margarin"), "smör");
+  assert.equal(priceName("röd eller gul lök"), "rödlök"); // not whatever else is red
+});
+
 test("ordinary prices are asked for once, and kept", async () => {
   const asked: string[][] = [];
   let saved: Record<string, KnownPrices> = {};
