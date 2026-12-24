@@ -1,0 +1,10 @@
+*
+!go.mod
+!go.sum
+!package.json
+!package-lock.json
+!cmd
+!internal
+!web
+web/dist/*
+!web/dist/.gitkeep

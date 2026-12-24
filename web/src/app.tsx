@@ -1,0 +1,138 @@
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { api, loginUrl, type User } from "./api.ts";
+import { Account } from "./screens/Account.tsx";
+import { Households } from "./screens/Households.tsx";
+import { Invite } from "./screens/Invite.tsx";
+import { List } from "./screens/List.tsx";
+import { Lists } from "./screens/Lists.tsx";
+import { Missing } from "./screens/Missing.tsx";
+import { Sharing } from "./screens/Sharing.tsx";
+import { forgetUser, saveUser } from "./session.ts";
+import { LiveSync } from "./sync/live.ts";
+import { databaseName, Storage } from "./sync/storage.ts";
+import { Store } from "./sync/store.ts";
+import type { SyncStatus } from "./sync/syncer.ts";
+import { AppContext, type App as AppValue, type Toast } from "./ui/context.tsx";
+import { Link, match, usePath } from "./ui/router.tsx";
+import { count, Icon, ToastView } from "./ui/widgets.tsx";
+
+/** Everything that lives as long as somebody is signed in. */
+export interface Session {
+  user: User;
+  storage: Storage;
+  store: Store;
+  live: LiveSync;
+  channel: BroadcastChannel;
+  /** Set by the app once it's on screen. */
+  onStatus: (status: SyncStatus) => void;
+  onToast: (toast: Toast) => void;
+}
+
+/** Opens the on-device data and starts syncing. Works offline. */
+export async function openSession(user: User): Promise<Session> {
+  const storage = await Storage.open(user.id);
+  const channel = new BroadcastChannel(databaseName(user.id));
+  const store = await Store.open(user.id, storage, channel);
+  const live = new LiveSync(
+    {
+      store,
+      transport: api,
+      eventsUrl: "/api/events",
+      onStatus: (status) => session.onStatus(status),
+      onRejected: (r) => session.onToast({ text: `${count(r.length, "change")} couldn’t be saved, probably because your access changed.` }),
+      onWrongUser: () => void switchUser(),
+    },
+    channel,
+  );
+  const session: Session = { user, storage, store, live, channel, onStatus: () => {}, onToast: () => {} };
+  store.onSaveError = () => session.onToast({ text: "This device is out of storage, so your last change won’t be kept." });
+  channel.addEventListener("message", (e) => e.data === "signed out" && location.reload());
+  return session;
+}
+
+/** Someone else signed in. Starts over with their data. */
+async function switchUser(): Promise<void> {
+  saveUser(await api.me());
+  location.reload();
+}
+
+async function signOut(session: Session): Promise<void> {
+  await api.logout();
+  forgetUser();
+  session.channel.postMessage("signed out");
+  session.storage.close();
+  await Storage.delete(session.user.id);
+  location.href = "/";
+}
+
+export function App({ session }: { session: Session }) {
+  const [status, setStatus] = useState<SyncStatus>("syncing");
+  const [toast, setToast] = useState<Toast>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const showToast = (t: Toast) => {
+    clearTimeout(timer.current);
+    setToast(t);
+    timer.current = setTimeout(() => setToast(undefined), 6000);
+  };
+  useEffect(() => {
+    session.onStatus = setStatus;
+    session.onToast = showToast;
+    session.live.start();
+  }, [session]);
+  const value = useMemo<AppValue>(
+    () => ({ user: session.user, store: session.store, status, toast: showToast, signOut: () => signOut(session) }),
+    [session, status],
+  );
+  return (
+    <AppContext.Provider value={value}>
+      <Screens onJoined={() => session.live.request()} />
+      {toast && <ToastView toast={toast} onClose={() => setToast(undefined)} />}
+    </AppContext.Provider>
+  );
+}
+
+function Screens(props: { onJoined: () => void }) {
+  const path = usePath();
+  let params: Record<string, string> | undefined;
+  if ((params = match("/lists/:id", path))) return <List key={path} id={params["id"]!} />;
+  if ((params = match("/sharing/:id", path))) return <Sharing key={path} id={params["id"]!} />;
+  if ((params = match("/invite/:token", path))) return <Invite token={params["token"]!} onAccepted={props.onJoined} />;
+  return (
+    <>
+      {path === "/" ? <Lists /> : path === "/households" ? <Households /> : path === "/account" ? <Account /> : <Missing what="page" back="/" />}
+      <nav class="tabs">
+        <Tab href="/" path={path} icon="list" label="Lists" />
+        <Tab href="/households" path={path} icon="home" label="Households" />
+        <Tab href="/account" path={path} icon="account" label="Account" />
+      </nav>
+    </>
+  );
+}
+
+function Tab(props: { href: string; path: string; icon: "list" | "home" | "account"; label: string }) {
+  return (
+    <Link href={props.href} aria-current={props.href === props.path ? "page" : undefined}>
+      <Icon name={props.icon} />
+      {props.label}
+    </Link>
+  );
+}
+
+export function Welcome(props: { offline: boolean }) {
+  return (
+    <main class="welcome">
+      <img src="/icon.svg" alt="" width="96" height="96" />
+      <h1>Butterbean</h1>
+      <p>{props.offline ? "Butterbean can’t reach its server. You need a connection to sign in the first time." : "Shopping lists that work anywhere in the shop."}</p>
+      {props.offline ? (
+        <button type="button" class="primary" onClick={() => location.reload()}>
+          Try again
+        </button>
+      ) : (
+        <a class="button primary" href={loginUrl()}>
+          Sign in
+        </a>
+      )}
+    </main>
+  );
+}

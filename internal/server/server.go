@@ -1,0 +1,290 @@
+// Package server is the HTTP interface: the JSON API, live updates and the
+// web app's files.
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/simonschneider/butterbean/internal/auth"
+	"github.com/simonschneider/butterbean/internal/store"
+)
+
+const (
+	maxBody   = 8 << 20
+	heartbeat = 25 * time.Second
+)
+
+// Server handles all requests.
+type Server struct {
+	store *store.Store
+	auth  *auth.Auth
+	hub   *hub
+	done  context.Context
+}
+
+// New builds the handler. Live update connections end when done is cancelled,
+// so that they don't hold up a shutdown.
+func New(done context.Context, st *store.Store, a *auth.Auth, publicURL *url.URL, webApp fs.FS) (http.Handler, error) {
+	s := &Server{store: st, auth: a, hub: newHub(), done: done}
+	mux := http.NewServeMux()
+	a.Register(mux)
+	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /api/me", s.signedIn(s.me))
+	mux.HandleFunc("GET /api/events", s.signedIn(s.events))
+	mux.HandleFunc("POST /api/sync", s.signedIn(s.sync))
+	mux.HandleFunc("GET /api/scopes/{scope}/sharing", s.signedIn(s.sharing))
+	mux.HandleFunc("POST /api/scopes/{scope}/invites", s.signedIn(s.createInvite))
+	mux.HandleFunc("DELETE /api/scopes/{scope}/invites/{invite}", s.signedIn(s.deleteInvite))
+	mux.HandleFunc("PUT /api/scopes/{scope}/members/{member}", s.signedIn(s.setMemberRole))
+	mux.HandleFunc("DELETE /api/scopes/{scope}/members/{member}", s.signedIn(s.removeMember))
+	mux.HandleFunc("PUT /api/scopes/{scope}/households/{household}", s.signedIn(s.shareWithHousehold))
+	mux.HandleFunc("DELETE /api/scopes/{scope}/households/{household}", s.signedIn(s.unshareWithHousehold))
+	mux.HandleFunc("GET /api/invites/{token}", s.signedIn(s.previewInvite))
+	mux.HandleFunc("POST /api/invites/{token}/accept", s.signedIn(s.acceptInvite))
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeError(w, store.ErrNotFound) })
+	mux.Handle("/", staticFiles(webApp))
+
+	csrf := http.NewCrossOriginProtection()
+	if err := csrf.AddTrustedOrigin(publicURL.Scheme + "://" + publicURL.Host); err != nil {
+		return nil, err
+	}
+	return securityHeaders(csrf.Handler(mux)), nil
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.Ping(r.Context()); err != nil {
+		writeError(w, err)
+		return
+	}
+	io.WriteString(w, "ok\n")
+}
+
+type handler func(w http.ResponseWriter, r *http.Request, session auth.Session) error
+
+func (s *Server) signedIn(h handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		session, err := s.auth.Session(r)
+		if errors.Is(err, store.ErrNotFound) {
+			writeJSON(w, http.StatusUnauthorized, apiError{"not signed in"})
+			return
+		}
+		if err == nil {
+			err = h(w, r, session)
+		}
+		if err != nil {
+			writeError(w, err)
+		}
+	}
+}
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	writeJSON(w, http.StatusOK, session.User)
+	return nil
+}
+
+func (s *Server) sync(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	var req struct {
+		User   string `json:"user"`
+		Device string `json:"device"`
+		store.SyncRequest
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		return err
+	}
+	if req.User != session.User.ID {
+		// Someone else signed in on this device. Their session must not upload
+		// the previous person's edits.
+		writeJSON(w, http.StatusConflict, apiError{"signed in as someone else"})
+		return nil
+	}
+	res, affected, err := s.store.Sync(r.Context(), session.User.ID, req.SyncRequest)
+	if err != nil {
+		return err
+	}
+	s.hub.notify(affected, req.Device)
+	writeJSON(w, http.StatusOK, res)
+	return nil
+}
+
+// events is a stream of server-sent events, each meaning "sync now".
+func (s *Server) events(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	sub, unsubscribe := s.hub.subscribe(session.User.ID, r.URL.Query().Get("device"))
+	defer unsubscribe()
+	ctx, cancel := context.WithDeadline(r.Context(), session.Expires)
+	defer cancel()
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("X-Accel-Buffering", "no") // nginx would hold events back
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Time{}) // the server's ReadTimeout would end the stream
+	send := func(text string) bool {
+		rc.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		_, err := io.WriteString(w, text)
+		return err == nil && rc.Flush() == nil
+	}
+	ping := time.NewTicker(heartbeat)
+	defer ping.Stop()
+	ok := send(": connected\n\n")
+	for ok {
+		select {
+		case <-sub.wake:
+			ok = send("data: sync\n\n")
+		case <-ping.C:
+			// A named event rather than a comment, so that the web app can
+			// notice when a connection has silently died.
+			ok = send("event: ping\ndata:\n\n")
+		case <-ctx.Done():
+			return nil
+		case <-s.done.Done():
+			return nil
+		}
+	}
+	return nil
+}
+
+func (s *Server) sharing(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	out, err := s.store.Sharing(r.Context(), session.User.ID, r.PathValue("scope"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+type roleRequest struct {
+	Role store.Role `json:"role"`
+}
+
+func (s *Server) createInvite(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	var req roleRequest
+	if err := readJSON(w, r, &req); err != nil {
+		return err
+	}
+	token, err := s.store.CreateInvite(r.Context(), session.User.ID, r.PathValue("scope"), req.Role)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"token": token})
+	return nil
+}
+
+func (s *Server) deleteInvite(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	if err := s.store.DeleteInvite(r.Context(), session.User.ID, r.PathValue("scope"), r.PathValue("invite")); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) setMemberRole(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	var req roleRequest
+	if err := readJSON(w, r, &req); err != nil {
+		return err
+	}
+	return s.accessChanged(w)(s.store.SetMemberRole(r.Context(), session.User.ID, r.PathValue("scope"), r.PathValue("member"), req.Role))
+}
+
+func (s *Server) removeMember(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	return s.accessChanged(w)(s.store.RemoveMember(r.Context(), session.User.ID, r.PathValue("scope"), r.PathValue("member")))
+}
+
+func (s *Server) shareWithHousehold(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	var req roleRequest
+	if err := readJSON(w, r, &req); err != nil {
+		return err
+	}
+	return s.accessChanged(w)(s.store.ShareWithHousehold(r.Context(), session.User.ID, r.PathValue("scope"), r.PathValue("household"), req.Role))
+}
+
+func (s *Server) unshareWithHousehold(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	return s.accessChanged(w)(s.store.UnshareWithHousehold(r.Context(), session.User.ID, r.PathValue("scope"), r.PathValue("household")))
+}
+
+func (s *Server) accessChanged(w http.ResponseWriter) func(affected []string, err error) error {
+	return func(affected []string, err error) error {
+		if err != nil {
+			return err
+		}
+		s.hub.notify(affected, "")
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+}
+
+func (s *Server) previewInvite(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	p, err := s.store.PreviewInvite(r.Context(), r.PathValue("token"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, p)
+	return nil
+}
+
+func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	p, affected, err := s.store.AcceptInvite(r.Context(), session.User.ID, r.PathValue("token"))
+	if err != nil {
+		return err
+	}
+	s.hub.notify(affected, "")
+	writeJSON(w, http.StatusOK, p)
+	return nil
+}
+
+type apiError struct {
+	Error string `json:"error"`
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+		return fmt.Errorf("%w: %v", store.ErrInvalid, err)
+	}
+	return nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Debug("write response", "err", err)
+	}
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		status = http.StatusNotFound
+	case errors.Is(err, store.ErrForbidden):
+		status = http.StatusForbidden
+	case errors.Is(err, store.ErrLastOwner):
+		status = http.StatusConflict
+	case errors.Is(err, store.ErrInvalid):
+		status = http.StatusBadRequest
+	case errors.Is(err, context.Canceled):
+		return // the client is gone
+	default:
+		slog.Error("request failed", "err", err)
+		err = errors.New("internal error")
+	}
+	writeJSON(w, status, apiError{err.Error()})
+}

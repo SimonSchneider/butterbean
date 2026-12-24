@@ -1,0 +1,69 @@
+[
+  {
+    "name": "edits to different fields both survive",
+    "fields": { "name": "Milk" },
+    "stamps": { "name": "0190000000000000-aaaaaaaa" },
+    "writes": [
+      { "stamp": "0190000000010000-aaaaaaaa", "fields": { "name": "Oat milk" } },
+      { "stamp": "0190000000020000-bbbbbbbb", "fields": { "checked": true } }
+    ],
+    "want": { "name": "Oat milk", "checked": true }
+  },
+  {
+    "name": "the last write to a field wins",
+    "fields": {},
+    "stamps": {},
+    "writes": [
+      { "stamp": "0190000000010000-aaaaaaaa", "fields": { "name": "first" } },
+      { "stamp": "0190000000020000-bbbbbbbb", "fields": { "name": "second" } }
+    ],
+    "want": { "name": "second" }
+  },
+  {
+    "name": "the counter decides within a millisecond",
+    "fields": {},
+    "stamps": {},
+    "writes": [
+      { "stamp": "0190000000010002-aaaaaaaa", "fields": { "name": "later" } },
+      { "stamp": "0190000000010001-bbbbbbbb", "fields": { "name": "earlier" } }
+    ],
+    "want": { "name": "later" }
+  },
+  {
+    "name": "the device id breaks a tie",
+    "fields": {},
+    "stamps": {},
+    "writes": [
+      { "stamp": "0190000000010000-aaaaaaaa", "fields": { "name": "a" } },
+      { "stamp": "0190000000010000-bbbbbbbb", "fields": { "name": "b" } }
+    ],
+    "want": { "name": "b" }
+  },
+  {
+    "name": "an edit to a deleted entity does not bring it back",
+    "fields": { "name": "Milk" },
+    "stamps": { "name": "0190000000000000-aaaaaaaa" },
+    "writes": [
+      { "stamp": "0190000000010000-aaaaaaaa", "fields": { "deleted": true } },
+      { "stamp": "0190000000020000-bbbbbbbb", "fields": { "name": "Oat milk" } }
+    ],
+    "want": { "name": "Oat milk", "deleted": true }
+  },
+  {
+    "name": "deleting can be undone",
+    "fields": { "name": "Milk" },
+    "stamps": { "name": "0190000000000000-aaaaaaaa" },
+    "writes": [
+      { "stamp": "0190000000010000-aaaaaaaa", "fields": { "deleted": true } },
+      { "stamp": "0190000000020000-aaaaaaaa", "fields": { "deleted": false } }
+    ],
+    "want": { "name": "Milk", "deleted": false }
+  },
+  {
+    "name": "null is a value like any other",
+    "fields": { "createdAt": 5 },
+    "stamps": { "createdAt": "0190000000000000-aaaaaaaa" },
+    "writes": [{ "stamp": "0190000000010000-aaaaaaaa", "fields": { "createdAt": null } }],
+    "want": { "createdAt": null }
+  }
+]
