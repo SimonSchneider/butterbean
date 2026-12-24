@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { parseServings } from "../recipes/ingredient.ts";
 import { parseIngredientLines, parseStepLines, toText } from "../recipes/lines.ts";
@@ -42,7 +43,14 @@ function toDraft(content: RecipeContent | undefined) {
 }
 
 /** Edits a saved recipe, or a new one that may start from an import. */
-export function RecipeForm(props: { title: string; back: string; book?: string | undefined; before?: FullRecipe; start?: RecipeContent }) {
+export function RecipeForm(props: {
+  title: string;
+  back: string;
+  book?: string | undefined;
+  before?: FullRecipe;
+  start?: RecipeContent;
+  notice?: ComponentChildren;
+}) {
   const store = useStore();
   const { before } = props;
   const [draft, setDraft] = useState(() =>
@@ -54,7 +62,13 @@ export function RecipeForm(props: { title: string; back: string; book?: string |
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const [chosen, setBook] = useState(props.book);
   const book = books.find((b) => b.id === chosen)?.id ?? books[0]?.id;
-  if (!book) return <Missing what="recipe book" back="/recipes" />;
+  if (!book) {
+    return (
+      <Screen title={props.title} back="/recipes">
+        <p class="empty">Make a recipe book first, to have somewhere to put it.</p>
+      </Screen>
+    );
+  }
 
   const field = (name: keyof typeof draft) => ({
     value: draft[name],
@@ -103,6 +117,7 @@ export function RecipeForm(props: { title: string; back: string; book?: string |
         </button>
       }
     >
+      {props.notice && <p class="hint">{props.notice}</p>}
       <form
         id="recipe"
         onSubmit={(e) => {

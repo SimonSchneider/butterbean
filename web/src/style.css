@@ -215,6 +215,11 @@ textarea {
   color: var(--muted);
 }
 
+.error {
+  margin: 1rem 0;
+  color: var(--danger);
+}
+
 .buttons {
   display: flex;
   justify-content: flex-end;

@@ -76,6 +76,48 @@ test("ingredients go on a shopping list", async ({ browser }) => {
   await expect(list).toContainText("gul lök");
 });
 
+test("a recipe is imported from a website", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newBook(page, "Weekdays");
+  await synced(page);
+  await page.getByRole("link", { name: "From a website" }).click();
+  // The server refuses to visit itself or its neighbours.
+  await page.getByLabel("Web address of the recipe").fill("http://localhost/recipe");
+  await page.getByRole("button", { name: "Get recipe" }).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn’t open that page");
+
+  await page.route("/api/import", (route) =>
+    route.fulfill({
+      json: {
+        title: "Pannkakor",
+        description: "Tunna och goda.",
+        servings: "4 portioner",
+        prepMinutes: 0,
+        cookMinutes: 30,
+        ingredients: ["3 ägg", "6 dl mjölk", "Till servering:", "sylt"],
+        steps: [{ text: "Smet", heading: true }, { text: "Vispa.", heading: false }],
+        tags: ["Middag"],
+        nutrition: "",
+        sourceName: "Receptsajten",
+        sourceUrl: "https://example.com/pannkakor",
+        photoUrl: "",
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Get recipe" }).click();
+  await expect(page.getByLabel(/^Ingredients/)).toHaveValue("3 ägg\n6 dl mjölk\n# Till servering\nsylt");
+  await page.getByLabel(/^Ingredients/).fill("3 ägg\n6 dl mjölk\n3 dl mjöl");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("link", { name: "Receptsajten" })).toHaveAttribute("href", "https://example.com/pannkakor");
+  await expect(page.getByRole("region", { name: "Ingredients" }).getByRole("listitem")).toHaveText(["3 ägg", "6 dl mjölk", "3 dl mjöl"]);
+  await expect(page.getByText("30 min cooking")).toBeVisible();
+  await synced(page);
+
+  // Sharing the page to the app again, as Android does, notices the duplicate.
+  await page.goto("/recipes/import?text=Pannkakor%20https%3A%2F%2Fexample.com%2Fpannkakor");
+  await expect(page.getByText("You already have this recipe")).toBeVisible();
+});
+
 test("a shared recipe book is edited together", async ({ browser }) => {
   const [annaName, bertName] = [unique("Anna"), unique("Bert")];
   const anna = await signIn(browser, annaName);

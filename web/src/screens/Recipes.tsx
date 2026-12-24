@@ -39,6 +39,9 @@ export function Recipes() {
       {adding === "choose" && (
         <Sheet title="Add" onClose={() => setAdding(undefined)}>
           <div class="choices">
+            <button type="button" class="wide" onClick={() => navigate("/recipes/import")}>
+              Import from a website
+            </button>
             <button type="button" class="wide" onClick={() => navigate("/recipes/new")}>
               Write a recipe
             </button>
@@ -79,6 +82,9 @@ export function Book(props: { id: string }) {
       footer={
         store.can("editor", book.id) && (
           <div class="add">
+            <Link href={`/recipes/import?book=${book.id}`} class="button wide">
+              From a website
+            </Link>
             <Link href={`/recipes/new?book=${book.id}`} class="button primary wide">
               <Icon name="plus" /> Write a recipe
             </Link>
