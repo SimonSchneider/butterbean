@@ -80,6 +80,8 @@ An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](..
 
 Ordinary prices come from Primat's API, if there's a key. [regular.ts](../web/src/offers/regular.ts) asks our server, and [prices.go](../internal/offers/prices.go) asks Primat, once for each kind of food and then not for four months. It looks up at most 50 names a day, which leaves most of the free plan for offers. It goes by one Hemköp and one ICA store that people have chosen on their lists, or by every chain's cheapest store if there's none. What counts is the middle one of the matching products. Primat's terms want a credit wherever its prices or offers show (`Credit`), and forbid passing the data on as a data set.
 
+**Skipping and replacing.** People can always skip an ingredient, or always use another instead. An `ingredientRule` is in a household's scope and goes for all its members, or in the scope of a person's own `tastes` root, which is never shared. A person's own rule goes first. Recipes keep their text: [rules.ts](../web/src/recipes/rules.ts) works out what's used each time. Whatever shows, counts or buys ingredients calls its `applyRules` first, so that cost, calories, offers and shopping go by the replacement. If a rule doesn't say how to convert an amount and it can't simply be kept, the replacement has none.
+
 Adding ingredients to a shopping list goes through `addItem` of the list model, which combines quantities. [shopping.ts](../web/src/recipes/shopping.ts) leaves out what people have at home, such as water and salt, unless they tick it.
 
 Moving a recipe to another book gives it a new id, as entities can't change scope.

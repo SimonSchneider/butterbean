@@ -202,6 +202,18 @@ var Types = []Type{
 		{Name: "passes", Kind: Number}, // how many times no since the last yes
 		{Name: "at", Kind: Number},     // when they answered last
 	}},
+
+	// Holds the rules below that apply to one person only. Nobody shares it.
+	{Name: "tastes", Root: true, Fields: []Field{
+		{Name: "name", Kind: String, Max: 100},
+	}},
+	// An ingredient that's always skipped or replaced, for everyone in the
+	// household it's in, or for one person. Its id is made of the ingredient's
+	// name. web/src/recipes/rules.ts explains the use.
+	{Name: "ingredientRule", Fields: []Field{
+		{Name: "ingredient", Kind: String, Max: 200},  // "cilantro", or "1 chili" to convert amounts
+		{Name: "replacement", Kind: String, Max: 200}, // "1 tsp sambal oelek", or "" to skip it
+	}},
 }
 
 // Lookup finds a type by name.

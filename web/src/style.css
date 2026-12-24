@@ -689,6 +689,19 @@ input:focus-visible + .bean {
   overflow-wrap: anywhere;
 }
 
+.ingredients li:has(> .row-link) {
+  display: flex;
+  padding: 0;
+}
+
+.ingredients .row-link {
+  padding: 0.375rem 0;
+}
+
+.ingredients del {
+  color: var(--muted);
+}
+
 .ingredients .heading,
 h3 {
   margin: 0;

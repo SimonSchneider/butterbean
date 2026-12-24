@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { addDays, addMeal, enqueue, isQueued, toDate } from "../src/plan.ts";
 import { parseIngredientLines } from "../src/recipes/lines.ts";
 import { createRecipe, moveRecipe, rate } from "../src/recipes/recipes.ts";
+import { saveRule } from "../src/recipes/rules.ts";
 import { answer, suggest, type Options } from "../src/suggest.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
@@ -138,4 +139,12 @@ test("answers follow a recipe to another book", async () => {
   moveRecipe(store, soup, store.createRoot("book", { name: "Party" }));
   assert.deepEqual(titles(), []);
   assert.deepEqual(titles({ now: later(7) }), ["Soup"]);
+});
+
+test("offers count for what's used instead, and not for what's skipped", async () => {
+  const { store, recipe, reasons } = await setUp();
+  recipe("Soup", { ingredients: "1 dl koriander\n50 g smör\n1 lök" });
+  saveRule(store, "", { ingredient: "koriander", replacement: "" });
+  saveRule(store, "", { ingredient: "smör", replacement: "margarin" });
+  assert.deepEqual(reasons("Soup", { isOnOffer: (name) => ["koriander", "smör", "margarin"].includes(name) }), ["On offer: margarin"]);
 });
