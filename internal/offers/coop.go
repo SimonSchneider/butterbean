@@ -95,8 +95,11 @@ func parseCoopStore(page []byte) (address, key string, err error) {
 	if number == nil || service == nil || k == nil {
 		return "", "", errors.New("the store's page doesn't say where its offers are")
 	}
+	// The page gives the number without its leading zeros.
+	id := string(number[1])
+	id = strings.Repeat("0", max(0, 6-len(id))) + id
 	query := url.Values{"api-version": {"v3"}, "clustered": {"true"}, "grouped": {"true"}}
-	return string(service[1]) + "sorting-groups/" + string(number[1]) + "?" + query.Encode(), string(k[1]), nil
+	return string(service[1]) + "sorting-groups/" + id + "?" + query.Encode(), string(k[1]), nil
 }
 
 func parseCoopOffers(data []byte) ([]Offer, error) {
