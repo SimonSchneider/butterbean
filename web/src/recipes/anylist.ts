@@ -1,8 +1,10 @@
 // Reads the file that scripts/anylist-export.sh saves: AnyList's own answer
 // with everything in an account, in the protobuf format. The field numbers
 // come from https://github.com/codetheweb/anylist.
-import { addItem, addShop, chooseShops, sameName } from "../lists.ts";
+import { addItem, addShop, chooseShops, hash, sameName } from "../lists.ts";
 import type { PhotoImport } from "../photos/storage.ts";
+import { isDay, plans, type Slot } from "../plan.ts";
+import { maxLength } from "../schema.gen.ts";
 import type { Store } from "../sync/store.ts";
 import { parseServings } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
@@ -28,10 +30,23 @@ export interface AnyListList {
   items: AnyListItem[];
 }
 
+export interface AnyListMeal {
+  id: string;
+  date: string;
+  slot: Slot;
+  title: string;
+  note: string;
+  /** The importId of its recipe, or "". */
+  recipe: string;
+  /** How much of the recipe to make. */
+  factor: number;
+}
+
 export interface AnyListData {
   recipes: AnyListRecipe[];
   collections: number;
   lists: AnyListList[];
+  meals: AnyListMeal[];
 }
 
 /** A protobuf message. It doesn't say what its fields mean, only their numbers. */
@@ -115,10 +130,12 @@ export function readAnyList(file: Uint8Array): AnyListData {
   for (const c of collections) {
     for (const id of c.strings(4)) tags.set(id, [...(tags.get(id) ?? []), c.string(3)]);
   }
+  const recipes = recipeData.flatMap((d) => d.messages(3)).map((r) => toRecipe(r, tags.get(r.string(1)) ?? []));
   return {
-    recipes: recipeData.flatMap((d) => d.messages(3)).map((r) => toRecipe(r, tags.get(r.string(1)) ?? [])),
+    recipes,
     collections: collections.length,
     lists: lists.flatMap(toLists),
+    meals: account.messages(4).flatMap((c) => toMeals(c, recipes)),
   };
 }
 
@@ -190,6 +207,42 @@ function toLists(response: Message): AnyListList[] {
   }));
 }
 
+const slotNames: Record<string, Slot> = {
+  ...{ breakfast: "breakfast", brunch: "breakfast", lunch: "lunch", dinner: "dinner", supper: "dinner", snack: "snack", snacks: "snack", dessert: "snack" },
+  ...{ frukost: "breakfast", middag: "dinner", kvällsmat: "dinner", mellanmål: "snack", fika: "snack", efterrätt: "snack" },
+};
+
+function toMeals(calendar: Message, recipes: AnyListRecipe[]): AnyListMeal[] {
+  const labels = new Map(calendar.messages(6).map((l) => [l.string(1), l.string(5)]));
+  const titles = new Map(recipes.map((r) => [r.fields.importId!, r.fields.title!]));
+  return calendar
+    .messages(4)
+    .map((e) => ({ e, date: e.string(4).slice(0, 10), order: e.number(9) }))
+    .sort((a, b) => (a.date === b.date ? a.order - b.order : a.date < b.date ? -1 : 1))
+    .flatMap(({ e, date }) => {
+      const known = `anylist:${e.string(7)}`;
+      const name = titles.get(known) ?? e.string(5);
+      // Leftovers aren't cooked again, so they don't refer to the recipe.
+      const leftovers = e.number(17) !== 0;
+      const label = labels.get(e.string(8)) ?? "";
+      const slot = slotNames[sameName(label)];
+      const note = [slot ? "" : label, e.string(6), ...e.messages(15).map((i) => i.string(2))].filter(Boolean).join(", ");
+      const title = name && leftovers ? `${name} (leftovers)` : name || note;
+      if (!title || !isDay(date)) return [];
+      return [
+        {
+          id: e.string(1),
+          date,
+          slot: slot ?? "",
+          title: title.slice(0, maxLength.meal.title),
+          note: name ? note.slice(0, maxLength.meal.note) : "",
+          recipe: titles.has(known) && !leftovers ? known : "",
+          factor: e.number(10) || 1,
+        },
+      ];
+    });
+}
+
 /** The recipes that weren't imported before, into any book the user can see. */
 export function newRecipes(store: Store, recipes: AnyListRecipe[]): AnyListRecipe[] {
   const known = new Set(store.all("recipe").map((r) => r.importId));
@@ -211,6 +264,34 @@ export function importRecipes(store: Store, book: string, user: string, recipes:
       return { recipe, urls: r.photos };
     }),
   );
+}
+
+const mealId = (plan: string, meal: AnyListMeal) => `${plan}-m-${hash(meal.id)}`;
+
+/** The meals that weren't imported before, into any plan the user can see. */
+export function newMeals(store: Store, meals: AnyListMeal[]): AnyListMeal[] {
+  const known = plans(store);
+  return meals.filter((m) => !known.some((p) => store.get("meal", mealId(p.id, m))));
+}
+
+/** Import the recipes first, for the meals to refer to them. */
+export function importMeals(store: Store, plan: string, meals: AnyListMeal[]): void {
+  const recipes = new Map(store.all("recipe").map((r) => [r.importId, r]));
+  const now = Date.now();
+  store.batch(() => {
+    meals.forEach((m, i) => {
+      const recipe = m.recipe ? recipes.get(m.recipe) : undefined;
+      store.put("meal", mealId(plan, m), plan, {
+        date: m.date,
+        slot: m.slot,
+        title: recipe?.title ?? m.title,
+        note: m.note,
+        createdAt: now + i, // keeps their order within a day
+        ...(recipe && { recipe: recipe.id }),
+        ...(recipe && m.factor !== 1 && { servings: Math.round(m.factor * (recipe.servings || 1) * 100) / 100 }),
+      });
+    });
+  });
 }
 
 export function importList(store: Store, list: AnyListList, household?: string): void {
