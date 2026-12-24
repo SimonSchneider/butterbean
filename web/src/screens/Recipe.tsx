@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { formatDay, lastCooked, today } from "../plan.ts";
+import { estimateEnergy, roundEnergy, statesEnergy } from "../recipes/energy.ts";
 import { scaleIngredient } from "../recipes/ingredient.ts";
 import type { Line } from "../recipes/lines.ts";
 import { formatMinutes, rate, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
@@ -96,6 +97,7 @@ export function Recipe(props: { id: string }) {
               <Icon name="list" /> Add to a shopping list
             </button>
           )}
+          {!statesEnergy(recipe.nutrition) && <Calories recipe={recipe} ingredients={ingredients} />}
           {shopping && <Shopping dishes={[{ id: recipe.id, ingredients: ingredients.filter((i) => !i.heading), factor: servings / usual }]} onClose={() => setShopping(false)} />}
         </section>
       )}
@@ -145,6 +147,45 @@ export function Recipe(props: { id: string }) {
         </div>
       )}
     </Screen>
+  );
+}
+
+/** What the ingredients add up to. Recipes that state their calories don't need it. */
+function Calories(props: { recipe: Row<"recipe">; ingredients: Line[] }) {
+  const { servings, servingsUnit } = props.recipe;
+  const energy = estimateEnergy(props.ingredients);
+  if (energy.unsure) return null;
+  const share = servings || 1;
+  const show = (kcal: number) => `${roundEnergy(kcal / share).toLocaleString("en")} kcal`;
+  return (
+    <details class="estimate">
+      <summary>
+        About {show(energy.kcal)} {!servings ? "in all" : servingsUnit ? "each" : "per serving"}
+      </summary>
+      <ul>
+        {energy.counted
+          .filter((c) => c.kcal / share >= 2.5)
+          .sort((a, b) => b.kcal - a.kcal)
+          .map((c, n) => (
+            <li key={n}>
+              <span>{c.text}</span>
+              <span>{show(c.kcal)}</span>
+            </li>
+          ))}
+      </ul>
+      {energy.skipped.length > 0 && <p class="hint">Not counted: {energy.skipped.join("; ")}</p>}
+      <p class="hint">
+        An estimate. The weight of spoons and pieces is approximate. Energy values are from the{" "}
+        <a href="https://www.livsmedelsverket.se/en/food-and-content/naringsamnen/livsmedelsdatabasen/" target="_blank" rel="noreferrer">
+          Swedish Food Agency’s food database
+        </a>{" "}
+        (
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+          CC BY 4.0
+        </a>
+        ).
+      </p>
+    </details>
   );
 }
 

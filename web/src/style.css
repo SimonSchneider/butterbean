@@ -606,6 +606,38 @@ input:focus-visible + .bean {
   display: flex;
 }
 
+.estimate {
+  margin: 1rem 0;
+}
+
+.estimate > summary {
+  min-height: 2.75rem;
+  align-content: center;
+  cursor: pointer;
+}
+
+.estimate > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.estimate .hint {
+  margin: 0.75rem 0;
+}
+
+.estimate li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+}
+
+.estimate li > :last-child {
+  flex: none;
+  color: var(--muted);
+}
+
 .rating > .hint:first-child {
   margin-left: 0.5rem;
 }

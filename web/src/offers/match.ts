@@ -31,7 +31,7 @@ const synonyms: Record<string, string[]> = {
 const flavoured = new Set<BuiltIn | undefined>(["snacks", "drinks", "cleaning", "care", "baby", "pets"]);
 
 /** Brings a word to one form for singular and plural. The result needn't be a word. */
-function stem(word: string): string {
+export function stem(word: string): string {
   if (word.length < 4) return word;
   const irregular: Record<string, string> = { morötter: "morot", ägg: "ägg", potatisar: "potatis", nötter: "nöt" };
   if (irregular[word]) return irregular[word];
@@ -54,7 +54,7 @@ function words(text: string): string[] {
 }
 
 /** What comes with it isn't what it is: "Kycklinggryta med ris". */
-function withoutExtras(name: string): string {
+export function withoutExtras(name: string): string {
   return name.split(/\s(?:med|till|with|for)\s/i)[0]!;
 }
 
