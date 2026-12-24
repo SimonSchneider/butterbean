@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api.ts";
 import * as lists from "../lists.ts";
@@ -9,6 +10,7 @@ import { Link, navigate } from "../ui/router.tsx";
 import { Sortable } from "../ui/sortable.tsx";
 import { AddBar, Icon, NameField, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
+import { useWaiting } from "./Offers.tsx";
 
 /** The stores of a list. */
 export function Shops(props: { list: string }) {
@@ -100,20 +102,18 @@ function plain(text: string): string {
   return lists.sameName(text).normalize("NFD").replace(/\p{M}/gu, "");
 }
 
-/** Which store of its chain it is. Shows nothing for chains without offers. */
-function BranchChoice({ shop, canEdit }: { shop: Row<"shop">; canEdit: boolean }) {
-  const store = useStore();
-  const { offers } = useApp();
+/** The real stores of a chain. Undefined while that's unknown: offline, or for a chain without offers. */
+function useBranches(chain: string): Branch[] | undefined {
   const [branches, setBranches] = useState<Branch[]>();
-  const [choosing, setChoosing] = useState(false);
-  const [search, setSearch] = useState("");
   useEffect(() => {
     setBranches(undefined);
+    if (!chain) return;
     let tries = 6;
     let timer: ReturnType<typeof setTimeout>;
     const load = () =>
-      void api.branches(shop.chain).then(
+      void api.branches(chain).then(
         (found) => {
+          if (tries === 0) return;
           setBranches(found);
           // The server starts reading them when it's first asked.
           if (found.length === 0 && --tries > 0) timer = setTimeout(load, 5000);
@@ -122,24 +122,54 @@ function BranchChoice({ shop, canEdit }: { shop: Row<"shop">; canEdit: boolean }
       );
     load();
     return () => ((tries = 0), clearTimeout(timer));
-  }, [shop.chain]);
+  }, [chain]);
+  return branches;
+}
 
-  const choose = (branch: string) => {
-    lists.chooseBranch(store, shop, branch);
-    setChoosing(false);
-    if (branch) void offers.refresh([{ chain: shop.chain, branch }]);
-  };
-  const chain = (lists.chains as Record<string, string>)[shop.chain] ?? shop.chain;
-  const label = (b: Branch) => [b.name, b.place].filter(Boolean).join(", ");
+const chainName = (shop: Row<"shop">) => (lists.chains as Record<string, string>)[shop.chain] ?? shop.chain;
+const label = (b: Branch) => [b.name, b.place].filter(Boolean).join(", ");
+
+/** On the list: the way to a store's offers, or to choosing which store it is. */
+export function ShopOffers({ shop, canEdit }: { shop: Row<"shop">; canEdit: boolean }) {
+  useWaiting(shop);
+  if (shop.branch) {
+    return (
+      <Link href={`/lists/${shop.scope}/stores/${shop.id}/offers`} class="row-link offers-link">
+        Offers at {shop.name}
+        <Icon name="next" />
+      </Link>
+    );
+  }
+  return canEdit && shop.chain ? <ChooseOnList shop={shop} /> : null;
+}
+
+function ChooseOnList({ shop }: { shop: Row<"shop"> }) {
+  const branches = useBranches(shop.chain);
+  if (!branches) return null;
+  if (branches.length === 0) return <Reading chain={chainName(shop)} />;
+  return (
+    <ChooseBranch shop={shop} branches={branches} class="row-link offers-link">
+      {branches.length === 1 ? `Show ${chainName(shop)}’s offers` : `Choose which ${chainName(shop)} to see its offers`}
+      <Icon name="next" />
+    </ChooseBranch>
+  );
+}
+
+function Reading(props: { chain: string }) {
+  return <p class="hint">Getting {props.chain}’s stores from its website. That can take a while the first time.</p>;
+}
+
+/** Which store of its chain it is. Shows nothing for chains without offers. */
+function BranchChoice({ shop, canEdit }: { shop: Row<"shop">; canEdit: boolean }) {
+  const branches = useBranches(shop.chain);
+  const chain = chainName(shop);
   const chosen = branches?.find((b) => b.id === shop.branch);
-  const words = plain(search).split(" ");
-  const found = (branches ?? []).filter((b) => words.every((w) => plain(label(b)).includes(w)));
   if (!shop.branch && !branches) return null;
   return (
     <>
       <h2>Offers</h2>
       <div class="branch">
-        {branches?.length === 0 && <p class="hint">Getting {chain}’s stores from its website. That can take a while the first time.</p>}
+        {branches?.length === 0 && <Reading chain={chain} />}
         {shop.branch && (
           <Link href={`/lists/${shop.scope}/stores/${shop.id}/offers`} class="button wide">
             See this week’s offers
@@ -148,14 +178,36 @@ function BranchChoice({ shop, canEdit }: { shop: Row<"shop">; canEdit: boolean }
         {canEdit && branches && branches.length > 0 && (
           <>
             <p class="hint">{chosen ? `Offers are from ${label(chosen)}.` : "Choose which store this is to see its offers on your list."}</p>
-            <button type="button" class="wide" onClick={() => (branches.length === 1 && !shop.branch ? choose(branches[0]!.id) : setChoosing(true))}>
+            <ChooseBranch shop={shop} branches={branches} class="wide">
               {shop.branch ? "Change store" : branches.length === 1 ? `Show ${chain}’s offers` : `Choose ${chain} store`}
-            </button>
+            </ChooseBranch>
           </>
         )}
       </div>
+    </>
+  );
+}
+
+/** A button to say which store it is. With only one to choose from, it asks nothing. */
+function ChooseBranch({ shop, branches, ...props }: { shop: Row<"shop">; branches: Branch[]; class: string; children: ComponentChildren }) {
+  const store = useStore();
+  const { offers } = useApp();
+  const [choosing, setChoosing] = useState(false);
+  const [search, setSearch] = useState("");
+  const choose = (branch: string) => {
+    lists.chooseBranch(store, shop, branch);
+    setChoosing(false);
+    if (branch) void offers.refresh([{ chain: shop.chain, branch }]);
+  };
+  const words = plain(search).split(" ");
+  const found = branches.filter((b) => words.every((w) => plain(label(b)).includes(w)));
+  return (
+    <>
+      <button type="button" class={props.class} onClick={() => (branches.length === 1 && !shop.branch ? choose(branches[0]!.id) : setChoosing(true))}>
+        {props.children}
+      </button>
       {choosing && (
-        <Sheet title={`Which ${chain}?`} onClose={() => setChoosing(false)}>
+        <Sheet title={`Which ${chainName(shop)}?`} onClose={() => setChoosing(false)}>
           <input
             type="search"
             class="search"
