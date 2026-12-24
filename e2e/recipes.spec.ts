@@ -51,6 +51,31 @@ test("a recipe can be written offline, scaled, rated, found and deleted", async 
   await expect(recipe).toBeVisible();
 });
 
+test("ingredients go on a shopping list", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Create list" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+  await synced(page);
+  await newBook(page, "Weekdays");
+  await page.getByRole("link", { name: "Write a recipe" }).click();
+  await page.getByLabel("Name").fill("Soup");
+  await page.getByLabel(/^Ingredients/).fill("3 dl röda linser\n1 gul lök, hackad\n2 morötter\n1 l vatten");
+  await page.getByLabel("Makes").fill("1");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Add to a shopping list" }).click();
+  await expect(page.getByRole("checkbox", { name: "2 l vatten" })).not.toBeChecked();
+  await page.getByRole("dialog").getByText("4 morötter").click();
+  await page.getByRole("button", { name: "Add 2 ingredients" }).click();
+  await page.getByRole("button", { name: "Open" }).click();
+  const list = page.getByRole("list", { name: "To get" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list).toContainText("röda linser");
+  await expect(list).toContainText("gul lök");
+});
+
 test("a shared recipe book is edited together", async ({ browser }) => {
   const [annaName, bertName] = [unique("Anna"), unique("Bert")];
   const anna = await signIn(browser, annaName);

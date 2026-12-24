@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseIngredient, parseServings, scaleIngredient } from "../src/recipes/ingredient.ts";
+import { parseIngredient, parseServings, scaleIngredient, toItem } from "../src/recipes/ingredient.ts";
 
 // line, quantity, most, unit, name, note
 const lines: [string, number | null, number | null, string, string, string][] = [
@@ -28,6 +28,7 @@ const lines: [string, number | null, number | null, string, string, string][] = 
   ["A pinch of salt", 1, null, "pinch", "salt", ""],
   ["en god olivolja", null, null, "", "en god olivolja", ""],
   ["en halv citron", 0.5, null, "", "citron", ""],
+  ["4 port ris", 4, null, "portion", "ris", ""],
   ["salt och peppar", null, null, "", "salt och peppar", ""],
   ["smör till stekning", null, null, "", "smör till stekning", ""],
   ["Smör, 50 g", 50, null, "g", "Smör", ""],
@@ -61,6 +62,22 @@ const scaled: [string, number, string][] = [
 
 for (const [line, factor, want] of scaled) {
   test(`scales "${line}" by ${factor.toFixed(2)}`, () => assert.equal(scaleIngredient(line, factor), want));
+}
+
+const items: [string, number, string, string, string][] = [
+  ["2 dl vispgrädde, vispad", 1, "vispgrädde", "2 dl", ""],
+  ["1/2 gul lök, finhackad", 3, "gul lök", "1,5", ""],
+  ["2–3 klyftor vitlök", 1, "vitlök", "3 klyftor", ""],
+  ["ca 500 g laxfilé", 0.5, "laxfilé", "250 g", ""],
+  ["1 burk krossade tomater (400 g)", 2, "krossade tomater", "2 burk", "400 g"],
+  ["2 x 400 g kikärtor", 1, "kikärtor", "800 g", ""],
+  ["Smör, 50 g", 1, "Smör", "50 g", ""],
+  ["1 dl ris", 1 / 3, "ris", "0,33 dl", ""],
+  ["salt", 2, "salt", "", ""],
+];
+
+for (const [line, factor, name, quantity, note] of items) {
+  test(`shops for "${line}"`, () => assert.deepEqual(toItem(line, factor), { name, quantity, note }));
 }
 
 test("reads servings", () => {
