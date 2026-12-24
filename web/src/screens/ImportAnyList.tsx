@@ -42,7 +42,7 @@ export function ImportAnyList() {
 
 function Choose({ data }: { data: AnyListData }) {
   const store = useStore();
-  const { user, toast } = useApp();
+  const { user, photos, toast } = useApp();
   const households = store.all("household").filter((h) => store.can("editor", h.id));
   const books = store
     .all("book")
@@ -66,7 +66,7 @@ function Choose({ data }: { data: AnyListData }) {
         for (const list of wanted) importList(store, list, share);
         if (recipes.length > 0) {
           const target = book || store.createRoot("book", { name: "From AnyList" }, share);
-          importRecipes(store, target, user.id, recipes);
+          void photos.import(importRecipes(store, target, user.id, recipes));
           navigate(`/books/${target}`);
         } else navigate("/");
         toast({ text: `Imported ${[recipes.length > 0 && count(recipes.length, "recipe"), wanted.length > 0 && count(wanted.length, "list")].filter(Boolean).join(" and ")}` });
@@ -76,6 +76,7 @@ function Choose({ data }: { data: AnyListData }) {
       <p>
         {count(recipes.length, "recipe")} to import
         {known > 0 && `, ${known} here already`}. {data.collections > 0 && "Your collections become tags, so a recipe can be in several."}
+        {recipes.some((r) => r.photos.length > 0) && " Photos follow in the background. Account shows how many are left."}
       </p>
       {recipes.length > 0 && books.length > 0 && (
         <label class="field">

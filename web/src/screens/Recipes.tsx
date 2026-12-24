@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { formatMinutes, ratings } from "../recipes/recipes.ts";
 import type { Row } from "../sync/store.ts";
 import { useStore } from "../ui/context.tsx";
+import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { sharedWith } from "./Lists.tsx";
@@ -170,9 +171,10 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string }) {
           ];
           return (
             <li key={r.id}>
-              <Link href={`/recipes/${r.id}`} class="card">
+              <Link href={`/recipes/${r.id}`} class={r.photo ? "card with-photo" : "card"}>
                 <strong>{r.title}</strong>
                 <span>{details.filter(Boolean).join(" · ")}</span>
+                {r.photo && <Photo id={r.photo} class="thumbnail" />}
               </Link>
             </li>
           );

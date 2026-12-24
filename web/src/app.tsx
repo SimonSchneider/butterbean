@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, loginUrl, type User } from "./api.ts";
+import { Photos } from "./photos/photos.ts";
+import { PhotoStorage } from "./photos/storage.ts";
 import { Account } from "./screens/Account.tsx";
 import { Categories } from "./screens/Categories.tsx";
 import { Households } from "./screens/Households.tsx";
@@ -28,6 +30,8 @@ export interface Session {
   user: User;
   storage: Storage;
   store: Store;
+  photoStorage: PhotoStorage;
+  photos: Photos;
   live: LiveSync;
   channel: BroadcastChannel;
   /** Set by the app once it's on screen. */
@@ -40,18 +44,24 @@ export async function openSession(user: User): Promise<Session> {
   const storage = await Storage.open(user.id);
   const channel = new BroadcastChannel(databaseName(user.id));
   const store = await Store.open(user.id, storage, channel);
+  const photoStorage = await PhotoStorage.open(user.id);
+  const photos = new Photos(store, photoStorage, api);
   const live = new LiveSync(
     {
       store,
       transport: api,
       eventsUrl: "/api/events",
-      onStatus: (status) => session.onStatus(status),
+      onStatus: (status) => {
+        session.onStatus(status);
+        // Recipes come before their photos, in both directions.
+        if (status === "synced" && document.visibilityState === "visible") void photos.sync();
+      },
       onRejected: (r) => session.onToast({ text: `${count(r.length, "change")} couldn’t be saved, probably because your access changed.` }),
       onWrongUser: () => void switchUser(),
     },
     channel,
   );
-  const session: Session = { user, storage, store, live, channel, onStatus: () => {}, onToast: () => {} };
+  const session: Session = { user, storage, store, photoStorage, photos, live, channel, onStatus: () => {}, onToast: () => {} };
   store.onSaveError = () => session.onToast({ text: "This device is out of storage, so your last change won’t be kept." });
   channel.addEventListener("message", (e) => e.data === "signed out" && location.reload());
   return session;
@@ -68,7 +78,8 @@ async function signOut(session: Session): Promise<void> {
   forgetUser();
   session.channel.postMessage("signed out");
   session.storage.close();
-  await Storage.delete(session.user.id);
+  session.photoStorage.close();
+  await Promise.all([Storage.delete(session.user.id), PhotoStorage.delete(session.user.id)]);
   location.href = "/";
 }
 
@@ -87,7 +98,7 @@ export function App({ session }: { session: Session }) {
     session.live.start();
   }, [session]);
   const value = useMemo<AppValue>(
-    () => ({ user: session.user, store: session.store, status, toast: showToast, signOut: () => signOut(session) }),
+    () => ({ user: session.user, store: session.store, photos: session.photos, status, toast: showToast, signOut: () => signOut(session) }),
     [session, status],
   );
   return (

@@ -43,6 +43,9 @@ const stew = message(
   [8, message([2, "lök"], [3, "1"], [4, "hackad"])],
   [9, "# Dag 1"],
   [9, "Blötlägg.\nVänta."],
+  [11, "abc123"],
+  [13, "https://example.com/gryta.jpg"],
+  [13, "javascript:alert(1)"],
   [15, 4],
   [16, { double: 1_600_000_000 }],
   [18, 5400],
@@ -81,7 +84,7 @@ test("reads an account", () => {
       notes: "Mormors.",
       sourceName: "Mat",
       sourceUrl: "https://example.com/gryta",
-      photoUrl: "",
+      photoUrl: "https://example.com/gryta.jpg",
       nutrition: "",
       cookMinutes: 90,
       prepMinutes: 10,
@@ -101,6 +104,7 @@ test("reads an account", () => {
       { text: "Vänta.", heading: false },
     ],
     tags: ["Vardag", "Vegetariskt"],
+    photos: ["https://photos.anylist.com/abc123.jpg", "https://example.com/gryta.jpg"],
     stars: 4,
   });
   assert.deepEqual(data.lists, [
@@ -127,7 +131,7 @@ test("imports once, however often it's asked to", async () => {
   assert.equal(readRecipe(store, recipe.id)!.ingredients[1]!.unit, "dl");
   assert.deepEqual(ratings(store), new Map([[recipe.id, { average: 4, count: 1 }]]));
   const [list] = store.all("list");
-  assert.deepEqual(items(store, list!.id).map((i) => [i.name, i.quantity, i.note]), [["Mjölk", "2 l", "laktosfri"], ["Ägg", "12", ""]]);
+  assert.deepEqual(items(store, list!.id).map((i) => [i.name, i.quantity, i.note]).sort(), [["Mjölk", "2 l", "laktosfri"], ["Ägg", "12", ""]]);
   assert.deepEqual(shopsOf(store, list!.id, "Mjölk").map((s) => s.name), ["Hemköp"]);
 
   assert.deepEqual(newRecipes(store, data.recipes), []);

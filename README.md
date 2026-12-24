@@ -43,7 +43,18 @@ If you don't have PocketID yet, [compose.yaml](compose.yaml) runs the two togeth
 
 Blocking someone in the login provider stops them from signing in again, but a device that is signed in stays so until its session ends. Remove them from your lists and households too.
 
-To back up, run `sqlite3 butterbean.db ".backup backup.db"`, or stop Butterbean and copy the file.
+### Back up and restore
+
+Everything, photos included, is in the database file. This copies it safely while Butterbean is running, and replaces the previous copy once the new one is complete:
+
+```sh
+butterbean backup backup.db                                # the binary
+docker exec butterbean /butterbean backup /data/backup.db  # Docker
+```
+
+Run it daily from cron or your NAS, and have your usual backup tool take the copy to another machine. Don't copy the live `butterbean.db` itself, as the latest changes may be in the files next to it.
+
+To restore, stop Butterbean, delete `butterbean.db-wal` and `butterbean.db-shm`, put the copy in place of `butterbean.db`, and start it again. Devices then send edits they hadn't synced yet, but not what the server had already confirmed after the backup. The same goes for photos.
 
 ## Work on it
 

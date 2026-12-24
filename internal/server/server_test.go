@@ -335,6 +335,48 @@ func TestImportStaysOutOfTheServersNetwork(t *testing.T) {
 	}
 }
 
+func TestPhotos(t *testing.T) {
+	e := newEnv(t)
+	anna := e.login("anna")
+	send := func(c *client, method, path, body string) (*http.Response, string) {
+		req, _ := http.NewRequest(method, e.url+path, strings.NewReader(body))
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res, string(b)
+	}
+	png := "\x89PNG\r\n\x1a\n and so on"
+	for _, tt := range []struct {
+		c          *client
+		path, body string
+		want       int
+	}{
+		{e.anonymous(), "/api/photos/photo-0001", png, 401},
+		{anna, "/api/photos/photo-0001", png, 204},
+		{anna, "/api/photos/photo-0001", png, 204},
+		{anna, "/api/photos/photo-0002", "<svg onload=alert(1)>", 400},
+		{anna, "/api/photos/photo-0002", png + strings.Repeat("x", maxPhoto), 400},
+	} {
+		if res, body := send(tt.c, "PUT", tt.path, tt.body); res.StatusCode != tt.want {
+			t.Errorf("PUT %s: %s %s, want %d", tt.path, res.Status, body, tt.want)
+		}
+	}
+	res, body := send(anna, "GET", "/api/photos/photo-0001", "")
+	if body != png || res.Header.Get("Content-Type") != "image/png" || res.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("%q %v", body, res.Header)
+	}
+	if res, _ := send(e.anonymous(), "GET", "/api/photos/photo-0001", ""); res.StatusCode != 401 {
+		t.Error(res.Status)
+	}
+	if res, _ := send(anna, "GET", "/api/photos/photo-0002", ""); res.StatusCode != 404 {
+		t.Error(res.Status)
+	}
+	anna.call("POST", "/api/import/photo", map[string]string{"url": e.url + "/x.png"}, 422, nil)
+}
+
 func TestStaticFiles(t *testing.T) {
 	e := newEnv(t)
 	for path, want := range map[string]struct {
