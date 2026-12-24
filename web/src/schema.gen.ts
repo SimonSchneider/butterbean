@@ -34,6 +34,7 @@ export interface Types {
     name: string;
     category: string | null;
     boughtAt: number | null;
+    sameAs: string;
   };
   productShop: {
     product: string | null;
@@ -136,7 +137,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   shop: { name: "", chain: "", branch: "", position: null },
   category: { name: "", position: null, hidden: false },
   aisle: { shop: null, category: null, position: null },
-  product: { name: "", category: null, boughtAt: null },
+  product: { name: "", category: null, boughtAt: null, sameAs: "" },
   productShop: { product: null, shop: null },
   book: { name: "" },
   recipe: { title: "", servings: null, servingsUnit: "", prepMinutes: null, cookMinutes: null, notes: "", nutrition: "", sourceName: "", sourceUrl: "", photoUrl: "", photo: "", importId: "", createdAt: null },
@@ -161,7 +162,7 @@ export const maxLength = {
   shop: { name: 100, chain: 50, branch: 50 },
   category: { name: 100 },
   aisle: { },
-  product: { name: 200 },
+  product: { name: 200, sameAs: 200 },
   productShop: { },
   book: { name: 100 },
   recipe: { title: 200, servingsUnit: 100, notes: 10000, nutrition: 2000, sourceName: 200, sourceUrl: 2000, photoUrl: 2000, photo: 64, importId: 100 },

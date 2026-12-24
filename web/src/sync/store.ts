@@ -27,6 +27,9 @@ export class Store {
   /** Called when edits can't be saved on this device, e.g. because it's full. */
   onSaveError = (_err: unknown): void => {};
 
+  /** Goes up with every change, for whoever keeps something worked out from the data. */
+  version = 0;
+
   private readonly storage: Storage;
   private readonly channel: Channel | undefined;
   private base = new Map<string, Entity>();
@@ -316,6 +319,7 @@ export class Store {
   }
 
   private notify(): void {
+    this.version++;
     for (const listener of [...this.listeners]) listener();
   }
 }

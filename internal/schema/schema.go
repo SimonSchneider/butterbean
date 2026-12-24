@@ -101,6 +101,7 @@ var Types = []Type{
 		{Name: "name", Kind: String, Max: 200},
 		{Name: "category", Kind: Ref}, // null means guess from the name
 		{Name: "boughtAt", Kind: Number},
+		{Name: "sameAs", Kind: String, Max: 200}, // a name that says better what it is, if someone chose one
 	}},
 	// Says that a product is bought in a shop. Without any, it's bought anywhere.
 	{Name: "productShop", Fields: []Field{
