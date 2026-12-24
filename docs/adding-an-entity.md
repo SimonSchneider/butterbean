@@ -29,6 +29,7 @@ store.all("recipe", book); // one book's recipes; without the book, all of them
 store.update(recipe, { servings: 4 }); // only name the fields that change
 store.remove(recipe);
 store.put("rating", `${book}-r-${userId}`, book, { stars: 4 }); // create or update, see below
+store.batch(() => { … }); // many edits at once: all or nothing, and one render
 store.can("editor", book); // whether to offer editing at all
 ```
 

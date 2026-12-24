@@ -1,0 +1,169 @@
+import { useState } from "preact/hooks";
+import { parseServings } from "../recipes/ingredient.ts";
+import { parseIngredientLines, parseStepLines, toText } from "../recipes/lines.ts";
+import { createRecipe, moveRecipe, readRecipe, updateRecipe, type FullRecipe, type RecipeContent } from "../recipes/recipes.ts";
+import { maxLength } from "../schema.gen.ts";
+import { useStore } from "../ui/context.tsx";
+import { navigate } from "../ui/router.tsx";
+import { Screen } from "../ui/widgets.tsx";
+import { Missing } from "./Missing.tsx";
+
+export function NewRecipe() {
+  return <RecipeForm title="New recipe" back="/recipes" book={new URLSearchParams(location.search).get("book") ?? undefined} />;
+}
+
+export function EditRecipe(props: { id: string }) {
+  const store = useStore();
+  // What the user starts from. Only their changes to it are saved.
+  const [first, setFirst] = useState(() => readRecipe(store, props.id));
+  if (!first) {
+    const loaded = readRecipe(store, props.id); // it may still be syncing
+    if (loaded) setFirst(loaded);
+    return <Missing what="recipe" back="/recipes" />;
+  }
+  if (!store.get("recipe", props.id) || !store.can("editor", first.recipe.scope)) return <Missing what="recipe" back="/recipes" />;
+  return <RecipeForm title="Edit recipe" back={`/recipes/${props.id}`} book={first.recipe.scope} before={first} />;
+}
+
+/** The recipe as text, the way it's edited. */
+function toDraft(content: RecipeContent | undefined) {
+  const f = content?.fields;
+  return {
+    title: f?.title ?? "",
+    servings: [f?.servings, f?.servingsUnit || (f?.servings && (f.servings === 1 ? "serving" : "servings"))].filter(Boolean).join(" "),
+    prep: f?.prepMinutes?.toString() ?? "",
+    cook: f?.cookMinutes?.toString() ?? "",
+    ingredients: toText(content?.ingredients ?? []),
+    steps: toText(content?.steps ?? []),
+    tags: (content?.tags ?? []).join(", "),
+    notes: f?.notes ?? "",
+    sourceUrl: f?.sourceUrl ?? "",
+  };
+}
+
+/** Edits a saved recipe, or a new one that may start from an import. */
+export function RecipeForm(props: { title: string; back: string; book?: string | undefined; before?: FullRecipe; start?: RecipeContent }) {
+  const store = useStore();
+  const { before } = props;
+  const [draft, setDraft] = useState(() =>
+    toDraft(before ? { ...before, fields: before.recipe, tags: before.tags.map((t) => t.name) } : props.start),
+  );
+  const books = store
+    .all("book")
+    .filter((b) => store.can("editor", b.id))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const [chosen, setBook] = useState(props.book);
+  const book = books.find((b) => b.id === chosen)?.id ?? books[0]?.id;
+  if (!book) return <Missing what="recipe book" back="/recipes" />;
+
+  const field = (name: keyof typeof draft) => ({
+    value: draft[name],
+    onInput: (e: { currentTarget: { value: string } }) => {
+      const { value } = e.currentTarget;
+      setDraft((d) => ({ ...d, [name]: value }));
+    },
+  });
+  const minutes = (text: string) => (Number(text) > 0 ? Math.round(Number(text)) : null);
+
+  const save = () => {
+    if (!draft.title.trim()) return;
+    const content: RecipeContent = {
+      fields: {
+        ...props.start?.fields,
+        title: draft.title.trim(),
+        ...parseServings(draft.servings),
+        prepMinutes: minutes(draft.prep),
+        cookMinutes: minutes(draft.cook),
+        notes: draft.notes.trim(),
+        sourceUrl: draft.sourceUrl.trim(),
+      },
+      ingredients: parseIngredientLines(draft.ingredients),
+      steps: parseStepLines(draft.steps),
+      tags: draft.tags.split(","),
+    };
+    let id: string;
+    if (before) {
+      updateRecipe(store, before, content);
+      id = before.recipe.id;
+      const recipe = store.get("recipe", id);
+      if (recipe && book !== recipe.scope) id = moveRecipe(store, recipe, book);
+    } else {
+      id = createRecipe(store, book, content);
+    }
+    navigate(`/recipes/${id}`, { replace: true });
+  };
+
+  return (
+    <Screen
+      title={props.title}
+      back={props.back}
+      action={
+        <button type="submit" form="recipe" class="primary">
+          Save
+        </button>
+      }
+    >
+      <form
+        id="recipe"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <label class="field">
+          <span>Name</span>
+          <input {...field("title")} maxLength={maxLength.recipe.title} required />
+        </label>
+        {books.length > 1 && (
+          <label class="field">
+            <span>Recipe book</span>
+            <select value={book} onChange={(e) => setBook(e.currentTarget.value)}>
+              {books.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label class="field">
+          <span>Ingredients, one per line. Start a heading with #.</span>
+          <textarea {...field("ingredients")} rows={8} placeholder={"2 dl red lentils\n1 onion, chopped"} />
+        </label>
+        <label class="field">
+          <span>Steps, one per line</span>
+          <textarea {...field("steps")} rows={8} />
+        </label>
+        <div class="columns">
+          <label class="field">
+            <span>Makes</span>
+            <input {...field("servings")} maxLength={100} placeholder="4 servings" />
+          </label>
+          <label class="field">
+            <span>Prep, min</span>
+            <input {...field("prep")} type="number" inputMode="numeric" min="0" max="100000" />
+          </label>
+          <label class="field">
+            <span>Cooking, min</span>
+            <input {...field("cook")} type="number" inputMode="numeric" min="0" max="100000" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Tags, separated by commas</span>
+          <input {...field("tags")} autocapitalize="none" placeholder="weekday, vegetarian" />
+        </label>
+        <label class="field">
+          <span>Notes</span>
+          <textarea {...field("notes")} rows={3} maxLength={maxLength.recipe.notes} />
+        </label>
+        <label class="field">
+          <span>Web address</span>
+          <input {...field("sourceUrl")} type="url" maxLength={maxLength.recipe.sourceUrl} />
+        </label>
+        <button type="submit" class="primary wide">
+          Save recipe
+        </button>
+      </form>
+    </Screen>
+  );
+}

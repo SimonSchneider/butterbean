@@ -106,6 +106,56 @@ var Types = []Type{
 		{Name: "product", Kind: Ref},
 		{Name: "shop", Kind: Ref},
 	}},
+
+	// A recipe book, holding everything about its recipes.
+	{Name: "book", Root: true, Fields: []Field{
+		{Name: "name", Kind: String, Max: 100},
+	}},
+	{Name: "recipe", Fields: []Field{
+		{Name: "title", Kind: String, Max: 200},
+		{Name: "servings", Kind: Number},
+		{Name: "servingsUnit", Kind: String, Max: 100}, // what servings counts, such as "buns"; "" means servings
+		{Name: "prepMinutes", Kind: Number},
+		{Name: "cookMinutes", Kind: Number},
+		{Name: "notes", Kind: String, Max: 10000},
+		{Name: "nutrition", Kind: String, Max: 2000}, // as stated by the source
+		{Name: "sourceName", Kind: String, Max: 200},
+		{Name: "sourceUrl", Kind: String, Max: 2000},
+		{Name: "photoUrl", Kind: String, Max: 2000}, // where the source has its photo
+		{Name: "importId", Kind: String, Max: 100},  // recognizes a recipe that is imported again
+		{Name: "createdAt", Kind: Number},
+	}},
+	// One line of a recipe's ingredients. The text is what people write and
+	// see. The rest is worked out from it by web/src/recipes/ingredient.ts and
+	// always written together with it.
+	{Name: "ingredient", Fields: []Field{
+		{Name: "recipe", Kind: Ref},
+		{Name: "position", Kind: Number},
+		{Name: "text", Kind: String, Max: 500},
+		{Name: "heading", Kind: Bool}, // names the group of ingredients that follows
+		{Name: "quantity", Kind: Number},
+		{Name: "quantityMax", Kind: Number}, // the end of a range such as 2-3
+		{Name: "unit", Kind: String, Max: 20},
+		{Name: "name", Kind: String, Max: 200},
+		{Name: "note", Kind: String, Max: 500},
+	}},
+	{Name: "step", Fields: []Field{
+		{Name: "recipe", Kind: Ref},
+		{Name: "position", Kind: Number},
+		{Name: "text", Kind: String, Max: 5000},
+		{Name: "heading", Kind: Bool},
+	}},
+	{Name: "recipeTag", Fields: []Field{
+		{Name: "recipe", Kind: Ref},
+		{Name: "name", Kind: String, Max: 50},
+	}},
+	// One person's opinion of a recipe. Its id is made of the recipe's and the
+	// user's, so that nobody has two.
+	{Name: "rating", Fields: []Field{
+		{Name: "recipe", Kind: Ref},
+		{Name: "user", Kind: String, Max: 64},
+		{Name: "stars", Kind: Number}, // 1 to 5, null when taken back
+	}},
 }
 
 // Lookup finds a type by name.
