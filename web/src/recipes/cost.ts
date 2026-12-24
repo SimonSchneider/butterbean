@@ -1,6 +1,7 @@
 // Estimates what a recipe costs, from the prices that people entered, ordinary
 // prices, and the offers in the stores on their lists.
 import { hash, sameName } from "../lists.ts";
+import { covers, readName } from "../names.ts";
 import type { Found } from "../offers/offers.ts";
 import type { Product } from "../offers/regular.ts";
 import type { Row, Store } from "../sync/store.ts";
@@ -54,11 +55,11 @@ export function comparable(line: Pick<CostLine, "text" | "name">, quantity: numb
   return times(line.text, quantity, unit, findFood(line.name)) !== undefined;
 }
 
-/** The price of exactly this if there is one, or else of the same kind of food. */
+/** The price of exactly this if there is one, or else of the same thing, or of a similar food. */
 function findPrice(prices: Row<"price">[], book: string, name: string, food: Food | undefined): Row<"price"> | undefined {
   const here = (list: Row<"price">[]) => list.find((p) => p.scope === book) ?? list[0];
   const known = prices.filter((p) => p.kronor && p.quantity);
-  return here(known.filter((p) => sameName(p.name) === sameName(name))) ?? (food && food !== nothing ? here(known.filter((p) => findFood(p.name) === food)) : undefined);
+  return here(known.filter((p) => sameName(p.name) === sameName(name))) ?? here(known.filter((p) => covers(p.name, name) || covers(name, p.name))) ?? (food && food !== nothing ? here(known.filter((p) => findFood(p.name) === food)) : undefined);
 }
 
 /** What to look up the ordinary price of an ingredient under: one name for all that is much the same. */
@@ -69,7 +70,7 @@ export function priceName(name: string): string {
 export interface PriceSources {
   /** What people entered. */
   prices: Row<"price">[];
-  regular?: (name: string) => Product | undefined;
+  regular?: (name: string, variety: string[]) => Product | undefined;
   /** A package of about the size in g or ml, or of any size. */
   pack?: (name: string, size?: number) => Product | undefined;
   offersOn?: (name: string) => Found[];
@@ -106,7 +107,7 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
       usual = ordinary && middle(parsed)! * ordinary.pack!;
     }
     if (line.kronor === undefined && usual === undefined) {
-      ordinary = regular?.(priceName(name));
+      ordinary = regular?.(priceName(name), readName(name).variety);
       usual = ordinary && costs(ordinary);
     }
     if (usual !== undefined) {

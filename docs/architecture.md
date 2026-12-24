@@ -11,6 +11,7 @@ internal/offers     store chains' discounts, one source per chain
 internal/webimport  reads recipes from websites
 internal/server     HTTP API, live updates, static files
 web/src/sync        on-device database, merging, talking to the server
+web/src/names.ts    what an ingredient or item is, going by its name
 web/src/lists.ts    what shopping lists can do, for every screen that uses them
 web/src/plan.ts     what meal plans can do
 web/src/suggest.ts  which recipes to suggest, and why
@@ -66,6 +67,16 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 - **Stores** are `shop` entities, as "store" already means the on-device database. `chain` says which chain a shop belongs to. Its `branch` says which of the chain's real stores it is. Every list has shops of its own, and chain and branch are what connects them to the same offers.
 - An `aisle` moves a category for one shop, to match its layout.
 
+## Names
+
+"Stora fasta potatisar" and "Potatis Fast" are the same thing. [names.ts](../web/src/names.ts) reads a name as a **food** and, if it matters in the shop, a **variety**: potatis, fast. It drops the words that only say how to prepare it.
+
+- It goes by lists of words, so it works offline. To teach it something, add a line there and a test.
+- A word it doesn't know makes the name a food of its own. A wrong match puts the wrong thing in the basket, so it never goes by similar spelling.
+- Without a variety, any will do. Two different ones never match.
+- `covers` answers whether a name is a kind of another. Store the name and not what was read from it, as that changes when the lists do.
+- Estimates may be less strict: `findFood` in [energy.ts](../web/src/recipes/energy.ts) is content with a similar food.
+
 ## Recipes
 
 A recipe `book` is a root, so books are shared like lists. In a book's scope are its `recipe`s, and for each of them `ingredient`s, `step`s, `recipeTag`s and at most one `rating` per person. [recipes.ts](../web/src/recipes/recipes.ts) reads and writes them together.
@@ -78,7 +89,7 @@ An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](..
 
 [cost.ts](../web/src/recipes/cost.ts) does the same for the cost. A price that someone entered, a `price` in the recipe's book, goes before the ordinary price from [Primat](https://primat.nu). An offer in a store on the user's lists counts if it's cheaper. A price in one book is used for all recipes that the user can see, but the book's own price goes first. Until most prices are known, it only says how many are.
 
-Ordinary prices come from Primat's API, if there's a key. [regular.ts](../web/src/offers/regular.ts) asks our server, and [prices.go](../internal/offers/prices.go) asks Primat, once for each kind of food and then not for four months. It looks up at most 50 names a day, which leaves most of the free plan for offers. It goes by one Hemköp and one ICA store that people have chosen on their lists, or by every chain's cheapest store if there's none. What counts is the middle one of the matching products. Primat's terms want a credit wherever its prices or offers show (`Credit`), and forbid passing the data on as a data set.
+Ordinary prices come from Primat's API, if there's a key. [regular.ts](../web/src/offers/regular.ts) asks our server, and [prices.go](../internal/offers/prices.go) asks Primat, once for each kind of food and then not for four months. It looks up at most 50 names a day, which leaves most of the free plan for offers. It goes by one Hemköp and one ICA store that people have chosen on their lists, or by every chain's cheapest store if there's none. What counts is the middle one of the matching products, of the right variety if there are any. Primat's terms want a credit wherever its prices or offers show (`Credit`), and forbid passing the data on as a data set.
 
 **Skipping and replacing.** People can always skip an ingredient, or always use another instead. An `ingredientRule` is in a household's scope and goes for all its members, or in the scope of a person's own `tastes` root, which is never shared. A person's own rule goes first. Recipes keep their text: [rules.ts](../web/src/recipes/rules.ts) works out what's used each time. Whatever shows, counts or buys ingredients calls its `applyRules` first, so that cost, calories, offers and shopping go by the replacement. If a rule doesn't say how to convert an amount and it can't simply be kept, the replacement has none.
 
@@ -143,7 +154,7 @@ Imports, scraping and sharing are ordinary JSON endpoints, called through [api.t
 - So far there's [Coop](../internal/offers/coop.go), with offers per store, and [Lidl](../internal/offers/lidl.go), with the same ones everywhere.
 - Chains without a source don't exist for `/api/chains`, and the app then says nothing about offers. A source is added only after it has read the real website.
 - Offers aren't entities, as they would have to be copied into every list each week. [offers.ts](../web/src/offers/offers.ts) keeps the last ones on the device, so they show offline.
-- [match.ts](../web/src/offers/match.ts) finds offers by the name of an ingredient or item, in Swedish. Use its `OfferIndex` for anything that needs to know what's on offer, such as ranking recipes.
+- [match.ts](../web/src/offers/match.ts) finds offers by the name of an ingredient or item, in Swedish. An offer on another variety, such as mjölig potatis for fast, doesn't count. Use its `OfferIndex` for anything that needs to know what's on offer, such as ranking recipes.
 
 ## The app shell
 
