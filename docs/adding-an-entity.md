@@ -28,6 +28,7 @@ const recipe = store.get("recipe", id); // undefined once deleted or unshared
 store.all("recipe", book); // one book's recipes; without the book, all of them
 store.update(recipe, { servings: 4 }); // only name the fields that change
 store.remove(recipe);
+store.put("rating", `${book}-r-${userId}`, book, { stars: 4 }); // create or update, see below
 store.can("editor", book); // whether to offer editing at all
 ```
 
@@ -37,6 +38,7 @@ For a new root type, also let [Sharing.tsx](../web/src/screens/Sharing.tsx) and 
 
 - **Root or not?** Make it a root type if people will share it by itself. Otherwise put it in the scope whose members should see it.
 - **One field per thing people edit.** Fields merge separately, but within a field the last write wins. Anything list-like, such as ingredients, should be entities of its own, or two people's additions will overwrite each other.
+- **At most one of something?** Then derive its id from what makes it unique, starting with the scope's id, and write it with `store.put`. Two devices that create it offline end up with one entity instead of two. Ids have at most 64 characters, of which the scope's id takes 36.
 - **References** (`Ref`) are ids. The entity may be deleted, not have arrived yet, or be in a scope the user can't see, so always handle `undefined`.
 - **Every field can be missing.** Then it has its default: `""`, `false` or `null`.
 - **Never rename or remove a field or type, or change its kind.** Devices may hold offline edits from an older version, which would be rejected. Add a new field instead.

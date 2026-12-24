@@ -9,6 +9,7 @@ internal/store      SQLite: users, sessions, sharing, sync
 internal/auth       OIDC sign-in and session cookies
 internal/server     HTTP API, live updates, static files
 web/src/sync        on-device database, merging, talking to the server
+web/src/lists.ts    what shopping lists can do, for every screen that uses them
 web/src/screens     one file per screen
 e2e                 browser tests
 testdata            merge cases that the Go and TypeScript code must agree on
@@ -49,6 +50,15 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 **Live updates.** `GET /api/events` is a server-sent event stream that only says "sync now". It never carries data, so access is checked in one place. When several tabs are open, one visible tab syncs, and the others follow through the shared database.
 
 **Order of changes.** Every change to an entity takes the next number of one counter. Transactions take SQLite's write lock at the start, so numbers become visible in order and a cursor can't skip any.
+
+## Shopping lists
+
+[lists.ts](../web/src/lists.ts) is the way to read and change lists. Use its `addItem` wherever something is put on a list: it combines quantities and doesn't add things twice.
+
+- An **item** (`listItem`) is a line on the list. What's true of every "Oat milk" is kept in a **product** instead, whose id follows from the list and the item's name: its category, the stores that have it, and when it was last bought. So an item needs only a name, and is sorted correctly the next time too.
+- **Categories** come with the app. A list only stores a `category` entity for what was changed about one, or for one that people added. If nobody chose a category for a product, [guess.ts](../web/src/guess.ts) works it out from the name, in Swedish or English.
+- **Stores** are `shop` entities, as "store" already means the on-device database. `chain` says which chain a shop belongs to. Discounts and prices should be looked up by chain, because every list has shops of its own.
+- An `aisle` moves a category for one shop, to match its layout.
 
 ## Signing in
 

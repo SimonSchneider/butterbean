@@ -56,14 +56,14 @@ export class Store {
 
   get<T extends TypeName>(type: T, id: string): Row<T> | undefined {
     const row = this.view.get(id);
-    return row?.type === type ? (row as Row<T>) : undefined;
+    return row?.type === type ? (row as unknown as Row<T>) : undefined;
   }
 
   /** All entities of a type, optionally of one scope, in no particular order. */
   all<T extends TypeName>(type: T, scope?: string): Row<T>[] {
     const out: Row<T>[] = [];
     for (const row of this.view.values()) {
-      if (row.type === type && (scope === undefined || row.scope === scope)) out.push(row as Row<T>);
+      if (row.type === type && (scope === undefined || row.scope === scope)) out.push(row as unknown as Row<T>);
     }
     return out;
   }
@@ -100,6 +100,15 @@ export class Store {
     const id = crypto.randomUUID();
     this.edit({ type, id, scope, fields: fields as Fields });
     return id;
+  }
+
+  /**
+   * Creates or changes the entity with an id that follows from what it's
+   * about, so that devices which do this at the same time mean the same one.
+   * The id has to start with the scope's, to be unique.
+   */
+  put<T extends Exclude<TypeName, RootTypeName>>(type: T, id: string, scope: string, fields: Partial<Types[T]>): void {
+    this.edit({ type, id, scope, fields: { ...(fields as Fields), deleted: false } });
   }
 
   /** Creates a root entity along with its scope, optionally sharing it. */
