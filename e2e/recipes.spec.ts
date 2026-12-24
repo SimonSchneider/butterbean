@@ -70,10 +70,9 @@ test("ingredients go on a shopping list", async ({ browser }) => {
   await page.getByRole("dialog").getByText("4 morötter").click();
   await page.getByRole("button", { name: "Add 2 ingredients" }).click();
   await page.getByRole("button", { name: "Open" }).click();
-  const list = page.getByRole("list", { name: "To get" });
-  await expect(list.getByRole("listitem")).toHaveCount(2);
-  await expect(list).toContainText("röda linser");
-  await expect(list).toContainText("gul lök");
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  await expect(page.getByRole("checkbox", { name: /röda linser/ })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /gul lök/ })).toBeVisible();
 });
 
 test("a recipe is imported from a website", async ({ browser }) => {
