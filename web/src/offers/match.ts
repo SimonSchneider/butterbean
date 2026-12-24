@@ -1,7 +1,7 @@
 // Finds offers for things people cook with or put on a list. It works on
 // names alone, so it serves shopping lists, recipes and suggestions alike.
 import { guessCategory, type BuiltIn } from "../guess.ts";
-import { fits, readWords, stem } from "../names.ts";
+import { fits, fold, readWords, stem } from "../names.ts";
 
 export interface Named {
   name: string;
@@ -50,7 +50,7 @@ const flavoured = new Set<BuiltIn | undefined>(["snacks", "drinks", "cleaning", 
 // Compounds that aren't a kind of their last word.
 const different = new Set(["saltgurka", "ättiksgurka", "smörgurka", "bostongurka", "jordnötssmör", "kakaosmör", "kokosmjölk", "filmjölk", "chokladmjölk", "sötpotatis", "gris"].map(stem));
 
-const alsoCalled = new Map(Object.entries(synonyms).map(([word, others]) => [stem(word), others.map((o) => o.split(" ").map(stem))]));
+const alsoCalled = new Map(Object.entries(synonyms).map(([word, others]) => [stem(fold(word)), others.map((o) => fold(o).split(" ").map(stem))]));
 
 interface Words {
   stems: string[];
@@ -141,12 +141,12 @@ export class OfferIndex<T extends Named> {
 const blended = new Set(["raps", "gorgonzola", "chips", "dipp", "vegansk", "veganskt", "vegan", "vegetarisk", "vegetariskt", "växtbaserad", "växtbaserat"].map(stem));
 
 // Another product than the plain one, whatever it is: smoked salmon, truffle oil.
-const altered = new Set(["inlagd", "inlagt", "picklad", "syrad", "rökt", "kallrökt", "varmrökt", "gravad", "smaksatt", "kryddad", "marinerad", "marinerat", "panerad"].map(stem));
+const altered = new Set(["inlagd", "inlagt", "picklad", "syrad", "rökt", "kallrökt", "varmrökt", "varmr", "kallr", "gravad", "smaksatt", "kryddad", "marinerad", "marinerat", "panerad"].map(stem));
 // But these mostly come that way.
 const usuallySo = ["skinka", "korv", "fläsk", "sill", "makrill", "kassler", "bacon", "chorizo", "salami"].map(stem);
 
 // Made from it, though the name may put what it's made from last.
-const dishes = new Set(["potatissallad", "crostini", "krispig", "gratäng", "paj", "röra", "dressing", "biffar", "nuggets", "mayo", "majonnäs", "knäckebröd", "müsli", "granola", "kex", "carne", "salsiccia"].map(stem));
+const dishes = new Set(["potatissallad", "crostini", "krispig", "gratäng", "paj", "röra", "dressing", "biffar", "nuggets", "mayo", "majonnäs", "knäckebröd", "müsli", "granola", "kex", "carne", "salsiccia", "gröt"].map(stem));
 
 // Whatever starts with these is one, whether it's frozen or tastes of basil.
 const anyKind = new Set(["quorn", "tempeh", "pastasås", "pesto"].map(stem));

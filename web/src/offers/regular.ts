@@ -32,7 +32,10 @@ const MONTH = 30 * 24 * HOUR;
 const AT_ONCE = 50;
 
 // A search for the first gives soft drinks. The other one finds it.
-const foundUnder: Record<string, string> = { citronsaft: "citron", limejuice: "lime", "torkade kidneybönor": "kidneybönor" };
+const foundUnder: Record<string, string> = { citronsaft: "citron", limejuice: "lime", "torkade kidneybönor": "kidneybönor", "torkade svarta bönor": "svarta bönor", "frysta gröna ärtor": "ärtor", laxfilé: "lax" };
+
+/** Where else the products may be: shops have frozen peas among the peas. */
+const elsewhere = (name: string) => foundUnder[name] ?? name.replace(/^(?:fryst|frysta|frozen) /, "");
 
 export class RegularPrices {
   private readonly source: PriceSource;
@@ -60,7 +63,7 @@ export class RegularPrices {
   /** The typical price of a thing, if it's known on this device, and preferably of this variety. */
   of(name: string, variety: string[] = []): Product | undefined {
     const key = [name, ...variety].join("\n");
-    if (!this.typical.has(key)) this.typical.set(key, typicalPrice(name, this.known.get(name)?.products ?? [], variety) ?? typicalPrice(name, this.known.get(foundUnder[name] ?? "")?.products ?? [], variety));
+    if (!this.typical.has(key)) this.typical.set(key, typicalPrice(name, this.known.get(name)?.products ?? [], variety) ?? typicalPrice(name, this.known.get(elsewhere(name))?.products ?? [], variety));
     return this.typical.get(key);
   }
 
@@ -100,9 +103,14 @@ export class RegularPrices {
   }
 }
 
+/** Asked for instead of a variety, for a pot of oregano and not a jar. */
+export const fresh = "färsk";
+const jarred = /(?<!\p{L})(?:burk|torka[dt]e?|mal(?:en|et|da)|krydda|påse|refill)(?!\p{L})/iu;
+
 /** The one in the middle, as a single shop's cheapest or fanciest says little. */
 export function typicalPrice(name: string, products: Product[], variety: string[] = []): Product | undefined {
   const units = new Map<string, Product[]>();
+  if (variety.includes(fresh)) return typicalPrice(name, products.filter((p) => !jarred.test(p.name)), variety.filter((v) => v !== fresh));
   const all = new OfferIndex(products).closest(name);
   const exact = variety.length > 0 ? all.filter((p) => variety.every((v) => readWords(p.name).variety.includes(v))) : [];
   for (const p of exact.length > 0 ? exact : all) units.set(p.comparePer, [...(units.get(p.comparePer) ?? []), p]);

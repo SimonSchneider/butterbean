@@ -181,7 +181,8 @@ export const foods = `
 1162 106 - - kalkon, kalkonfilé, turkey
 1151 119 - 250 ankbröst, duck breast
 1474 292 - - leverpastej
-1255 210 - 125 lax, laxfilé, laxfiléer, laxsida, salmon
+1255 210 - 125 laxfilé, laxfiléer, salmon fillet
+1255 210 - 125 lax, laxsida, salmon
 1269 173 - - kallrökt lax, rökt lax, smoked salmon
 1288 220 - - varmrökt lax
 1285 166 - - gravad lax, gravlax
@@ -242,7 +243,7 @@ export const foods = `
 351 22 60 150 paprika, röd paprika, bell pepper, pepper red
 381 24 60 150 gul paprika
 350 18 60 150 grön paprika
-380 49 50 15 chili, röd chili, chilipeppar, chilifrukt, chilli, jalapeño, jalapeno
+380 49 50 15 chilipeppar, chili, röd chili, chilifrukt, chilli, jalapeño, jalapeno
 380 49 60 15 inlagd jalapeño, inlagd chili, picklad jalapeño, picklad chili
 362 14 - 250 zucchini, squash, courgette
 372 19 - 300 aubergine, eggplant
@@ -298,12 +299,14 @@ export const foods = `
 402 142 60 4 oliver, svarta oliver, kalamataoliver, olives
 401 128 60 4 gröna oliver
 3815 128 65 - kikärtor, kokta kikärtor, chickpeas
-877 326 85 - torkade kidneybönor, torkade röda bönor, torkade svarta bönor, dried black beans, dried kidney beans
+877 326 85 - torkade kidneybönor, torkade röda bönor, dried kidney beans
+877 326 85 - torkade svarta bönor, dried black beans
 879 319 85 - torkade vita bönor, dried white beans
 886 322 85 - mungbönor
 881 331 85 - torkade kikärtor, dried chickpeas
 3816 110 65 - kidneybönor, röda bönor, kidney beans
 3817 111 65 - svarta bönor, black beans
+492 52 65 - kronärtskockhjärtan, kronärtskockshjärtan, artichoke hearts
 3761 107 65 - vita bönor, stora vita bönor, cannellinibönor, bönor, white beans, beans
 884 339 85 - röda linser, linser, gröna linser, belugalinser, svarta linser, lentils, red lentils
 3823 89 65 - kokta linser, kokta gröna linser, kokta belugalinser, kokta svarta linser, kokta röda linser
@@ -360,7 +363,8 @@ export const foods = `
 2012 110 115 - teriyakisås, teriyaki
 2007 207 115 - sweet chilisås, sweet chili, sweet chili sauce
 1968 81 110 - chilisås
-1968 81 110 - currypasta, röd currypasta, grön currypasta, gul currypasta, harissa, gochujang, chilipasta, chipotlepasta
+1968 81 110 - chipotle, chipotlepasta, chipotle paste
+1968 81 110 - currypasta, röd currypasta, grön currypasta, gul currypasta, harissa, gochujang, chilipasta
 2012 110 115 - hoisinsås, ostronsås
 7032 60 100 - sriracha
 7032 60 100 - tabasco

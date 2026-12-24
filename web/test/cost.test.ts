@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Offer } from "../src/offers/offers.ts";
 import { RegularPrices, typicalPack, typicalPrice, type KnownPrices } from "../src/offers/regular.ts";
 import { comparable, comparison, estimateCost, formatShare, namesToPrice, priceName, roundCost, savings } from "../src/recipes/cost.ts";
+import { energyOf } from "../src/recipes/energy.ts";
 import { createRecipe } from "../src/recipes/recipes.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store, type Row } from "../src/sync/store.ts";
@@ -204,4 +205,27 @@ test("portions and bunches have a weight", () => {
   const cost = (text: string) => estimateCost(lines(text), "book", { prices: [], regular: () => ({ name: "x", compare: 40, comparePer: "kg" }) }).lines[0]!.kronor;
   assert.deepEqual([cost("4 port ris"), cost("0.5 knippe(n) Sparris"), cost("6-8 plommontomater"), cost("9 -10 dl rågflingor")], [12, 5, 16.8, 15.2]);
   for (const text of ["4 port äggnudlar", "0,25 silverlök", "2 dl grahamsmjöl"]) assert.ok(cost(text)! > 0, text);
+});
+
+test("a large number without a unit is grams", () => {
+  const regular = () => ({ name: "x", compare: 40, comparePer: "kg" });
+  const cost = (text: string) => estimateCost(lines(text), "book", { prices: [], regular }).lines[0]!.kronor;
+  assert.equal(cost("ca 220 avrunna kikärtor på tetra"), 8.8);
+  assert.equal(Math.round(energyOf("ca 220 avrunna kikärtor på tetra")!), 282);
+  assert.equal(cost("50 köttbullar"), 30); // people do count those
+  assert.equal(cost("50 kg potatis"), undefined);
+  assert.equal(energyOf("50 kg potatis"), undefined);
+});
+
+test("a pot of herbs isn't priced as a jar", () => {
+  const shelf = [{ name: "Oregano Burk", compare: 4400, comparePer: "kg" }, { name: "Oregano Burk", compare: 4300, comparePer: "kg" }, { name: "Oregano Klass 1", compare: 1000, comparePer: "kg" }];
+  const product = (text: string, products = shelf) => estimateCost(lines(text), "book", { prices: [], regular: (n, v) => typicalPrice(n, products, v) }).lines[0]!.regular?.name;
+  assert.deepEqual([product("1 kruka(or) Oregano"), product("2 msk färsk oregano"), product("1 tsk oregano")], ["Oregano Klass 1", "Oregano Klass 1", "Oregano Burk"]);
+  assert.equal(product("1 kruka oregano", shelf.slice(0, 2)), undefined);
+});
+
+test("frozen food is also found among the rest", async () => {
+  const known = { ärtor: { products: [{ name: "Ärtor Gröna Frysta", compare: 30, comparePer: "kg" }, { name: "Ärtor Gula", compare: 20, comparePer: "kg" }], fetchedAt: 1 }, "frysta ärtor": { products: [], fetchedAt: 1 } };
+  const prices = await RegularPrices.open({ prices: async () => ({}) }, { loadPrices: async () => known, savePrices: async () => {} });
+  for (const text of ["200 g frysta gröna ärtor", "200 g ärtor, frysta"]) assert.equal(estimateCost(lines(text), "book", { prices: [], regular: (n, v) => prices.of(n, v) }).lines[0]!.kronor, 6, text);
 });
