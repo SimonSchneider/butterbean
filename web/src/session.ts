@@ -18,5 +18,18 @@ export function saveUser(user: User): void {
 }
 
 export function forgetUser(): void {
-  localStorage.removeItem(KEY);
+  for (const key of Object.keys(localStorage)) if (key === KEY || key.startsWith(SHOP)) localStorage.removeItem(key);
+}
+
+// Which shop a list was last filtered by. That depends on where this device
+// is, so it isn't synced.
+const SHOP = "butterbean.shop.";
+
+export function savedShop(list: string): string | undefined {
+  return localStorage.getItem(SHOP + list) ?? undefined;
+}
+
+export function saveShop(list: string, shop: string | undefined): void {
+  if (shop) localStorage.setItem(SHOP + list, shop);
+  else localStorage.removeItem(SHOP + list);
 }

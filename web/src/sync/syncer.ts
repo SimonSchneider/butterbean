@@ -69,6 +69,8 @@ export class Syncer {
         this.retryDelay = FIRST_RETRY;
         this.setStatus("synced");
       } catch (err) {
+        // Asked again meanwhile, perhaps because the connection just came back.
+        if (this.wanted && !this.stopped && !(err instanceof HttpError)) continue;
         this.failed(err);
         return;
       }

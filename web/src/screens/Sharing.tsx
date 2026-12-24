@@ -1,11 +1,12 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, errorMessage, type Sharing as SharingInfo } from "../api.ts";
+import { categories, shops } from "../lists.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Role } from "../sync/protocol.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
-import { navigate } from "../ui/router.tsx";
-import { Confirm, NameField, Screen } from "../ui/widgets.tsx";
+import { Link, navigate } from "../ui/router.tsx";
+import { Confirm, count, Icon, NameField, Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 
 const roleNames: Record<Role, string> = { viewer: "Can view", editor: "Can edit", owner: "Owner" };
@@ -82,6 +83,33 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"household"> }) {
         disabled={!store.can("editor", root.id)}
         onSave={(name) => store.update(root as Row<"list">, { name })}
       />
+
+      {!isHousehold && (
+        <ul class="rows">
+          <li>
+            <Link href={`/lists/${root.id}/stores`} class="row-link">
+              <span>
+                Stores
+                <small>
+                  {shops(store, root.id)
+                    .map((s) => s.name)
+                    .join(", ") || "None yet"}
+                </small>
+              </span>
+              <Icon name="next" />
+            </Link>
+          </li>
+          <li>
+            <Link href={`/lists/${root.id}/categories`} class="row-link">
+              <span>
+                Categories
+                <small>{count(categories(store, root.id).length, "section")} in the order you choose</small>
+              </span>
+              <Icon name="next" />
+            </Link>
+          </li>
+        </ul>
+      )}
 
       <h2>People</h2>
       {error && <p class="hint">{error}</p>}

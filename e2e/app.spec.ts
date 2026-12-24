@@ -31,7 +31,7 @@ async function add(page: Page, ...items: string[]): Promise<void> {
   for (const item of items) {
     await page.getByLabel("Add an item").fill(item);
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("checkbox", { name: item })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: item.replace(/^2 l /, "") })).toBeVisible();
   }
 }
 
@@ -70,7 +70,8 @@ test("changes reach the user's other device right away", async ({ browser }) => 
   await laptop.getByText("Milk").click();
   await expect(phone.getByRole("checkbox", { name: "Milk" })).toBeChecked({ timeout: 2000 });
   await expect(phone.getByRole("list", { name: "In the basket" })).toContainText("Milk");
-  await phone.getByRole("button", { name: "Remove Eggs" }).click();
+  await phone.getByRole("button", { name: "Edit Eggs" }).click();
+  await phone.getByRole("button", { name: "Remove" }).click();
   await expect(laptop.getByText("Eggs")).toBeHidden({ timeout: 2000 });
   await phone.getByRole("button", { name: "Undo" }).click();
   await expect(laptop.getByText("Eggs")).toBeVisible({ timeout: 2000 });
@@ -184,6 +185,98 @@ test("a household shares its lists", async ({ browser }) => {
   await anna.getByRole("link", { name: "Sharing and settings" }).click();
   await anna.getByLabel("Everyone in Bean Street 4").uncheck();
   await expect(bert.getByText("isn’t shared with you")).toBeVisible();
+});
+
+test("a list is sorted by category and filtered by store", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newList(page, "Groceries");
+  await add(page, "Havremjölk", "Tomater", "Nails", "Rågbröd");
+  const sections = page.getByRole("main").getByRole("list");
+  const order = () => sections.evaluateAll((all) => all.map((l) => l.getAttribute("aria-label")));
+  expect(await order()).toEqual(["Fruit & veg", "Bakery", "Dairy", "Other"]);
+
+  await page.getByRole("link", { name: "Add your stores" }).click();
+  await page.getByRole("button", { name: "Hemköp" }).click();
+  await page.getByRole("button", { name: "Lidl" }).click();
+  await page.getByLabel("Add another store").fill("Ironmonger");
+  await page.keyboard.press("Enter");
+
+  // Lidl has its dairy first.
+  await page.getByRole("link", { name: "Lidl" }).click();
+  const handle = (await page.getByRole("button", { name: "Move Dairy" }).boundingBox())!;
+  const first = (await page.getByRole("button", { name: "Move Fruit & veg" }).boundingBox())!;
+  await page.mouse.move(handle.x + 20, handle.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 20, first.y + 10, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole("listitem").first()).toContainText("Dairy");
+  await page.getByRole("button", { name: "Move Bakery" }).press("ArrowUp");
+  await expect(page.getByRole("listitem").nth(1)).toContainText("Bakery");
+  await expect(page.getByRole("button", { name: "Move Bakery" })).toBeFocused();
+  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
+
+  await page.getByRole("button", { name: "Edit Nails" }).click();
+  await page.getByLabel("Quantity").fill("1 box");
+  await page.getByRole("dialog").getByText("Ironmonger").click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("checkbox", { name: "Nails 1 box Ironmonger" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Lidl" }).click();
+  await expect(page.getByText("Nails")).toBeHidden();
+  expect(await order()).toEqual(["Dairy", "Bakery", "Fruit & veg"]);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Lidl" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Show 1 item for other stores" }).click();
+  await expect(page.getByText("Nails")).toBeVisible();
+  expect(await order()).toEqual(["Fruit & veg", "Bakery", "Dairy", "Other"]);
+});
+
+test("a list remembers what was bought, and works offline", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newList(page, "Groceries");
+  await synced(page);
+  await page.context().setOffline(true);
+  await add(page, "2 l Oat drink");
+  await page.getByLabel("Add an item").fill("oat drink");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("already on the list")).toBeVisible();
+  await page.getByRole("button", { name: "Edit Oat drink" }).click();
+  await page.getByLabel("Category").selectOption("Dairy");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("list", { name: "Dairy" })).toContainText("Oat drink 2 l");
+
+  await page.getByText("Oat drink").click();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByText("The list is empty")).toBeVisible();
+  await page.getByLabel("Add an item").fill("oat");
+  await page.getByRole("button", { name: "Oat drink" }).click();
+  await expect(page.getByRole("list", { name: "Dairy" })).toContainText("Oat drink");
+  await page.context().setOffline(false);
+  await synced(page);
+});
+
+test("categories can be renamed, added and removed", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newList(page, "Groceries");
+  await add(page, "Milk");
+  await page.getByRole("link", { name: "Sharing and settings" }).click();
+  await page.getByRole("link", { name: "Categories" }).click();
+  await page.getByLabel("Add a category").fill("Garden");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listitem").last()).toContainText("Garden");
+  await page.getByRole("button", { name: "Dairy", exact: true }).click();
+  await page.getByLabel("Name").fill("Fridge");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page.getByRole("list", { name: "Fridge" })).toContainText("Milk");
+
+  await page.goBack();
+  await page.getByRole("button", { name: "Fridge", exact: true }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("Its items are under Other")).toBeVisible();
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page.getByRole("list", { name: "Other" })).toContainText("Milk");
 });
 
 test("tabs of one browser stay in step", async ({ browser }) => {

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, loginUrl, type User } from "./api.ts";
 import { Account } from "./screens/Account.tsx";
+import { Categories } from "./screens/Categories.tsx";
 import { Households } from "./screens/Households.tsx";
 import { Invite } from "./screens/Invite.tsx";
 import { List } from "./screens/List.tsx";
 import { Lists } from "./screens/Lists.tsx";
 import { Missing } from "./screens/Missing.tsx";
 import { Sharing } from "./screens/Sharing.tsx";
+import { Shop, Shops } from "./screens/Shops.tsx";
 import { forgetUser, saveUser } from "./session.ts";
 import { LiveSync } from "./sync/live.ts";
 import { databaseName, Storage } from "./sync/storage.ts";
@@ -95,6 +97,9 @@ function Screens(props: { onJoined: () => void }) {
   const path = usePath();
   let params: Record<string, string> | undefined;
   if ((params = match("/lists/:id", path))) return <List key={path} id={params["id"]!} />;
+  if ((params = match("/lists/:id/categories", path))) return <Categories list={params["id"]!} />;
+  if ((params = match("/lists/:id/stores", path))) return <Shops list={params["id"]!} />;
+  if ((params = match("/lists/:id/stores/:shop", path))) return <Shop key={path} list={params["id"]!} id={params["shop"]!} />;
   if ((params = match("/sharing/:id", path))) return <Sharing key={path} id={params["id"]!} />;
   if ((params = match("/invite/:token", path))) return <Invite token={params["token"]!} onAccepted={props.onJoined} />;
   return (

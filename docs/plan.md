@@ -15,7 +15,7 @@ Butterbean replaces AnyList: a recipe collector, meal planner and shopping list 
 ## Stages
 
 1. **Foundation** (built): login, sync, households and sharing, Docker, automated tests, and just enough of shopping lists to prove it all works.
-2. **Shopping lists:** several lists, categories, stores.
+2. **Shopping lists** (built): several lists, categories, stores.
 3. **Recipes:** recipe books, ratings, import from websites, adding ingredients to a list, importing existing AnyList data.
 4. **Planning:** a meal calendar and a queue.
 5. **Prices:** store discounts, estimated cost and calories per recipe, recipe suggestions based on discounts. Scrapers break when stores change their sites, so each store is a separate plug-in. The stores that matter, most important first: Hemköp, Coop, Lidl, ICA.

@@ -132,6 +132,42 @@ export function ToastView(props: { toast: Toast; onClose: () => void }) {
   );
 }
 
+/** A field at the bottom of the screen for adding things one after another. */
+export function AddBar(props: {
+  label: string;
+  maxLength: number;
+  onAdd: (text: string) => void;
+  /** Shown above the field, given what's in it and a way to empty it. */
+  children?: (text: string, clear: () => void) => ComponentChildren;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <form
+      class="add"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        props.onAdd(text.trim());
+        setText("");
+      }}
+    >
+      {props.children?.(text, () => setText(""))}
+      <input
+        value={text}
+        maxLength={props.maxLength}
+        placeholder={props.label}
+        aria-label={props.label}
+        enterKeyHint="done"
+        autocomplete="off"
+        onInput={(e) => setText(e.currentTarget.value)}
+      />
+      <button type="submit" class="primary" aria-label="Add">
+        <Icon name="plus" />
+      </button>
+    </form>
+  );
+}
+
 const icons = {
   back: "M15 5l-7 7 7 7",
   close: "M6 6l12 12M18 6L6 18",
@@ -140,6 +176,9 @@ const icons = {
   list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
   home: "M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z",
   account: "M12 12a4 4 0 100-8 4 4 0 000 8zM4.5 20.500c.5-4 3.5-6 7.5-6s7 2 7.5 6",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  handle: "M5 9h14M5 15h14",
+  next: "M9 5l7 7-7 7",
   check: "M5 12.500l4.5 4.500L19 7.5",
 };
 
