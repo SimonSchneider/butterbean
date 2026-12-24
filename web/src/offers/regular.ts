@@ -31,6 +31,9 @@ const HOUR = 3_600_000;
 const MONTH = 30 * 24 * HOUR;
 const AT_ONCE = 50;
 
+// A search for the first gives soft drinks. The other one finds it.
+const foundUnder: Record<string, string> = { citronsaft: "citron", limejuice: "lime" };
+
 export class RegularPrices {
   private readonly source: PriceSource;
   private readonly cache: PriceCache;
@@ -57,7 +60,7 @@ export class RegularPrices {
   /** The typical price of a thing, if it's known on this device, and preferably of this variety. */
   of(name: string, variety: string[] = []): Product | undefined {
     const key = [name, ...variety].join("\n");
-    if (!this.typical.has(key)) this.typical.set(key, typicalPrice(name, this.known.get(name)?.products ?? [], variety));
+    if (!this.typical.has(key)) this.typical.set(key, typicalPrice(name, this.known.get(name)?.products ?? [], variety) ?? typicalPrice(name, this.known.get(foundUnder[name] ?? "")?.products ?? [], variety));
     return this.typical.get(key);
   }
 
@@ -100,7 +103,7 @@ export class RegularPrices {
 /** The one in the middle, as a single shop's cheapest or fanciest says little. */
 export function typicalPrice(name: string, products: Product[], variety: string[] = []): Product | undefined {
   const units = new Map<string, Product[]>();
-  const all = new OfferIndex(products).find(name);
+  const all = new OfferIndex(products).closest(name);
   const exact = variety.length > 0 ? all.filter((p) => variety.every((v) => readWords(p.name).variety.includes(v))) : [];
   for (const p of exact.length > 0 ? exact : all) units.set(p.comparePer, [...(units.get(p.comparePer) ?? []), p]);
   const most = [...units.values()].sort((a, b) => b.length - a.length)[0];
@@ -112,6 +115,6 @@ export function typicalPrice(name: string, products: Product[], variety: string[
  * often give a tin's size without the liquid, such as 65 g for a tin of 100 g.
  */
 export function typicalPack(name: string, products: Product[], size?: number): Product | undefined {
-  const fits = new OfferIndex(products).find(name).filter((p) => p.pack && p.packSize && (!size || (p.packSize >= size * 0.6 && p.packSize <= size * 1.4)));
+  const fits = new OfferIndex(products).closest(name).filter((p) => p.pack && p.packSize && (!size || (p.packSize >= size * 0.6 && p.packSize <= size * 1.4)));
   return fits.sort((a, b) => a.pack! - b.pack!)[Math.floor((fits.length - 1) / 2)];
 }

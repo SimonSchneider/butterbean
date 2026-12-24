@@ -23,6 +23,19 @@ const synonyms: Record<string, string[]> = {
   färs: ["nötfärs", "blandfärs"],
   champinjon: ["svamp"],
   parmesan: ["parmigiano", "parmesanost"],
+  pistagenötter: ["pistaschnötter", "pistaschkärnor", "pistagekärnor"],
+  havremjölk: ["havredryck"],
+  mandelmjölk: ["mandeldryck"],
+  sojamjölk: ["sojadryck"],
+  maizena: ["majsstärkelse"],
+  äggula: ["ägg"],
+  äggvita: ["ägg"],
+  keso: ["cottage cheese"],
+  portabello: ["portobello", "portabellosvamp", "portobellosvamp"],
+  shiitake: ["shiitakesvamp"],
+  stjälkselleri: ["bladselleri", "blekselleri"],
+  citronsaft: ["citronjuice"],
+  limejuice: ["limesaft"],
 };
 
 // Nobody means these when they write an ingredient that's merely a flavour.
@@ -31,7 +44,7 @@ const flavoured = new Set<BuiltIn | undefined>(["snacks", "drinks", "cleaning", 
 // Compounds that aren't a kind of their last word.
 const different = new Set(["saltgurka", "ättiksgurka", "smörgurka", "bostongurka", "jordnötssmör", "kakaosmör", "kokosmjölk", "filmjölk", "chokladmjölk", "sötpotatis", "gris"].map(stem));
 
-const alsoCalled = new Map(Object.entries(synonyms).map(([word, others]) => [stem(word), others.map(stem)]));
+const alsoCalled = new Map(Object.entries(synonyms).map(([word, others]) => [stem(word), others.map((o) => o.split(" ").map(stem))]));
 
 interface Words {
   stems: string[];
@@ -56,7 +69,7 @@ interface Indexed<T> extends Words {
 /** Offers prepared for looking up many names. */
 export class OfferIndex<T extends Named> {
   private readonly all: Indexed<T>[];
-  private readonly found = new Map<string, T[]>();
+  private readonly found = new Map<string, { offer: T; rank: number }[]>();
 
   constructor(offers: T[]) {
     this.all = offers.map((offer) => {
@@ -67,6 +80,16 @@ export class OfferIndex<T extends Named> {
 
   /** The offers on what the name says, the closest first. None on another variety of it. */
   find(name: string): T[] {
+    return this.ranked(name).map((r) => r.offer);
+  }
+
+  /** Only those that are about as close as the closest: "Gurka Sverige" for gurka, and nothing with more to its name. */
+  closest(name: string): T[] {
+    const ranked = this.ranked(name);
+    return ranked.filter((r) => r.rank <= ranked[0]!.rank + 1).map((r) => r.offer);
+  }
+
+  private ranked(name: string): { offer: T; rank: number }[] {
     const key = name.trim().toLowerCase();
     let out = this.found.get(key);
     if (!out) this.found.set(key, (out = this.search(key)));
@@ -76,29 +99,30 @@ export class OfferIndex<T extends Named> {
   /** Whether another food in the offer's name says that it's a dish or a flavour: "Yoghurt jordgubb", "Nötkorv persilja & vitlök". */
   private tastesOf(wanted: string[], offered: string[], category: BuiltIn | undefined): boolean {
     return offered.some((o) => {
-      if (wanted.some((w) => o === w || o.endsWith(w) || w.endsWith(o) || (alsoCalled.get(w) ?? []).includes(o))) return false;
+      if (wanted.some((w) => o === w || o.endsWith(w) || w.endsWith(o) || w.startsWith(o) || alsoCalled.get(w)?.some((other) => other.includes(o)))) return false;
       const other = guessCategory(o);
       return other !== undefined && other !== category;
     });
   }
 
-  private search(text: string): T[] {
+  private search(text: string): { offer: T; rank: number }[] {
     const name = withoutExtras(text);
     const { stems: wanted, variety } = read(name);
     if (wanted.length === 0) return [];
     const category = guessCategory(name);
-    const ways = [wanted, ...wanted.flatMap((w, i) => (alsoCalled.get(w) ?? []).map((other) => wanted.with(i, other)))];
+    const ways = [wanted, ...wanted.flatMap((w, i) => (alsoCalled.get(w) ?? []).map((other) => wanted.toSpliced(i, 1, ...other)))];
     const ranked: { offer: T; rank: number }[] = [];
     for (const { offer, stems, variety: offered, category: other } of this.all) {
       if (!fits(variety, offered)) continue;
       if (category === "produce" && stems.some((s) => preserved.has(s) && !wanted.includes(s))) continue;
       if (stems.some((s) => altered.has(s) && !wanted.includes(s) && !wanted.some((w) => usuallySo.some((u) => w.endsWith(u))))) continue;
+      if (stems.some((s) => dishes.has(s) && !wanted.includes(s))) continue;
       if (this.tastesOf(wanted, stems, category)) continue;
       if (other !== category && (flavoured.has(other) || flavoured.has(category) || (other && category))) continue;
       const ranks = ways.map((way) => closeness(way, stems, variety.length === 0)).filter((r) => r !== undefined);
       if (ranks.length > 0) ranked.push({ offer, rank: Math.min(...ranks) + (variety.every((v) => offered.includes(v)) ? 0 : 0.5) });
     }
-    return ranked.sort((a, b) => a.rank - b.rank).map((r) => r.offer);
+    return ranked.sort((a, b) => a.rank - b.rank);
   }
 }
 
@@ -110,6 +134,9 @@ const altered = new Set(["inlagd", "inlagt", "picklad", "syrad", "rökt", "kallr
 // But these mostly come that way.
 const usuallySo = ["skinka", "korv", "fläsk", "sill", "makrill", "kassler", "bacon", "chorizo", "salami"].map(stem);
 
+// Made from it, though the name may put what it's made from last.
+const dishes = new Set(["potatissallad", "crostini", "krispig", "gratäng", "paj", "röra", "dressing", "biffar", "nuggets"].map(stem));
+
 // Not what a recipe means by a vegetable or a herb, unless it says so.
 const preserved = new Set(["malen", "torkad", "soltorkad"]);
 
@@ -119,6 +146,11 @@ function closeness(wanted: string[], offered: string[], compounds: boolean): num
   let rank = offered.length - wanted.length;
   for (const w of wanted) {
     if (offered.includes(w)) continue;
+    // Shops write "Sallad Isberg" and "Äppelcider Vinäger" for one word. A stem may lack the last letters, or there's an s between.
+    if (offered.some((end) => w.endsWith(end) && offered.some((start) => start.length > 2 && w.startsWith(start) && w.length - start.length - end.length <= 2 && w.length >= start.length + end.length))) {
+      rank--;
+      continue;
+    }
     // "Lök" is also "rödlök", but "rödlök" isn't just any "lök".
     // And neither is "gul lök".
     if (!compounds || w.length < 3 || !offered.some((o) => o.length > w.length + 1 && o.endsWith(w) && !different.has(o))) return undefined;
