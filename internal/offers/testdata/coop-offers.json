@@ -1,0 +1,282 @@
+{
+ "sortingGroups": [
+  {
+   "name": "Alla",
+   "id": "alla",
+   "offerAmount": 4,
+   "offers": [
+    {
+     "id": "1617-47034-1000636",
+     "weekNumber": 52,
+     "campaignStartDate": "2026-12-21T00:00:00",
+     "campaignEndDate": "2026-12-27T23:59:59",
+     "externalId": "7310865005168",
+     "viingxCampaignId": "76396c2c-90f4-4707-8452-39444dc2360c",
+     "storeLedgerAccountNumber": "242000",
+     "channelCodes": [
+      "DR",
+      "FS",
+      "TV"
+     ],
+     "roleDescriptions": [
+      "FS",
+      "MF",
+      "OF"
+     ],
+     "categoryTeam": {
+      "name": "Mejeri"
+     },
+     "categoryGroup": "Färsk",
+     "eagId": 47034,
+     "priceInformation": {
+      "discountValue": 45,
+      "isMemberPrice": true,
+      "isItemPriceDiscount": true,
+      "unit": "st",
+      "dealType": "styckpris",
+      "termStyle": "Discount Price",
+      "quantity": 1
+     },
+     "content": {
+      "title": "Svenskt smör",
+      "brand": "Sverige/Arla",
+      "description": "Välj mellan osaltat, normalsaltat och extrasaltat.",
+      "amountInformation": "500 g.",
+      "comparativePriceText": "90kr/kg.",
+      "formattedComparativePriceText": "90kr/kg.",
+      "limitations": [
+       "0"
+      ],
+      "dealOfferLimitText": "Max 2 st/hushåll.",
+      "enrichedComparisonPrice": "90kr/kg.",
+      "weightVolume": "500",
+      "netContentUnit": "Gram",
+      "onlineProductName": "Smör Normalsaltat",
+      "parentTitle": "Svenskt smör",
+      "parentAmountInformation": "500 g."
+     },
+     "clusterInteriorOffers": [],
+     "otherLogos": [],
+     "unifiedSplash": {
+      "value": "45:-",
+      "tag": "Medlemspris"
+     }
+    },
+    {
+     "id": "1617-37966-1150372",
+     "weekNumber": 52,
+     "campaignStartDate": "2026-12-21T00:00:00",
+     "campaignEndDate": "2026-12-27T23:59:59",
+     "externalId": "7316110000858",
+     "viingxCampaignId": "6928c05a-aff2-4ea0-82a2-cfbe3051123b",
+     "storeLedgerAccountNumber": "242000",
+     "channelCodes": [
+      "DR",
+      "FS",
+      "TV"
+     ],
+     "roleDescriptions": [
+      "FS",
+      "MF",
+      "MP"
+     ],
+     "categoryTeam": {
+      "name": "Färskt Protein"
+     },
+     "categoryGroup": "Färsk",
+     "eagId": 37966,
+     "priceInformation": {
+      "discountValue": 49,
+      "isMemberPrice": true,
+      "minimumAmount": 3,
+      "unit": "st",
+      "dealType": "pris",
+      "termStyle": "Discount Price",
+      "quantity": 3
+     },
+     "content": {
+      "title": "Sill i glas",
+      "brand": "Abba",
+      "description": "Välj mellan olika sorter.",
+      "amountInformation": "220-245 g.",
+      "comparativePriceText": "66,67-74,24/kg.",
+      "formattedComparativePriceText": "66,67-74,24/kg.",
+      "limitations": [
+       "0"
+      ],
+      "enrichedComparisonPrice": "66,67-74,24/kg.",
+      "weightVolume": "240",
+      "netContentUnit": "Gram",
+      "onlineProductName": "Löksill",
+      "parentTitle": "Sill i glas",
+      "parentAmountInformation": "220-245 g."
+     },
+     "clusterInteriorOffers": [],
+     "otherLogos": [],
+     "unifiedSplash": {
+      "prefix": "3 för",
+      "value": "49:-",
+      "tag": "Medlemspris"
+     }
+    },
+    {
+     "id": "1617-47398-1081363",
+     "weekNumber": 52,
+     "campaignStartDate": "2026-12-21T00:00:00",
+     "campaignEndDate": "2026-12-27T23:59:59",
+     "externalId": "2002305000004",
+     "viingxCampaignId": "cb9d2356-2351-4981-b157-1c9f16d40d6e",
+     "storeLedgerAccountNumber": "242000",
+     "channelCodes": [
+      "DR",
+      "IB"
+     ],
+     "roleDescriptions": [
+      "XP"
+     ],
+     "categoryTeam": {
+      "name": "Frukt/Grönt/Blommor"
+     },
+     "categoryGroup": "Färsk",
+     "eagId": 47398,
+     "priceInformation": {
+      "discountValue": 10,
+      "isItemPriceDiscount": true,
+      "unit": "kg",
+      "dealType": "styckpris",
+      "termStyle": "Discount Price",
+      "quantity": 1
+     },
+     "content": {
+      "title": "Vitkål",
+      "brand": "Sverige/Tyskland",
+      "description": "Klass 1.",
+      "limitations": [
+       "0"
+      ],
+      "weightVolume": "1",
+      "netContentUnit": "Kilogram",
+      "onlineProductName": "Vitkål",
+      "parentTitle": "Vitkål"
+     },
+     "clusterInteriorOffers": [],
+     "otherLogos": [],
+     "unifiedSplash": {
+      "value": "10",
+      "decimal": "00",
+      "unit": "kg"
+     }
+    },
+    {
+     "id": "1617-49920-1170464",
+     "weekNumber": 52,
+     "campaignStartDate": "2026-12-21T00:00:00",
+     "campaignEndDate": "2026-12-27T23:59:59",
+     "externalId": "7332844662148",
+     "viingxCampaignId": "a511da71-b7a2-42d5-bf31-12ffe2dd3f04",
+     "storeLedgerAccountNumber": "242000",
+     "channelCodes": [
+      "DR",
+      "IB"
+     ],
+     "roleDescriptions": [
+      "PIL",
+      "OP"
+     ],
+     "categoryTeam": {
+      "name": "Hemmet"
+     },
+     "categoryGroup": "Nonfood",
+     "eagId": 49920,
+     "priceInformation": {
+      "discountValue": 99,
+      "isItemPriceDiscount": true,
+      "unit": "st",
+      "dealType": "styckpris",
+      "termStyle": "Regular Price",
+      "quantity": 1
+     },
+     "content": {
+      "title": "Skärbräda rund",
+      "brand": "Senso Kitchen",
+      "description": "Av oljad akacia. Diameter 30 cm exkl handtag.",
+      "limitations": [
+       "0"
+      ],
+      "weightVolume": "1",
+      "netContentUnit": "Styck",
+      "onlineProductName": "SKÄRBRÄDA RUND 30 CM",
+      "parentTitle": "Skärbräda rund"
+     },
+     "clusterInteriorOffers": [],
+     "otherLogos": [],
+     "isPil": true
+    }
+   ]
+  },
+  {
+   "name": "Mejeri",
+   "id": "mejeri-agg",
+   "offerAmount": 1,
+   "offers": [
+    {
+     "id": "1617-47034-1000636",
+     "weekNumber": 52,
+     "campaignStartDate": "2026-12-21T00:00:00",
+     "campaignEndDate": "2026-12-27T23:59:59",
+     "externalId": "7310865005168",
+     "viingxCampaignId": "76396c2c-90f4-4707-8452-39444dc2360c",
+     "storeLedgerAccountNumber": "242000",
+     "channelCodes": [
+      "DR",
+      "FS",
+      "TV"
+     ],
+     "roleDescriptions": [
+      "FS",
+      "MF",
+      "OF"
+     ],
+     "categoryTeam": {
+      "name": "Mejeri"
+     },
+     "categoryGroup": "Färsk",
+     "eagId": 47034,
+     "priceInformation": {
+      "discountValue": 45,
+      "isMemberPrice": true,
+      "isItemPriceDiscount": true,
+      "unit": "st",
+      "dealType": "styckpris",
+      "termStyle": "Discount Price",
+      "quantity": 1
+     },
+     "content": {
+      "title": "Svenskt smör",
+      "brand": "Sverige/Arla",
+      "description": "Välj mellan osaltat, normalsaltat och extrasaltat.",
+      "amountInformation": "500 g.",
+      "comparativePriceText": "90kr/kg.",
+      "formattedComparativePriceText": "90kr/kg.",
+      "limitations": [
+       "0"
+      ],
+      "dealOfferLimitText": "Max 2 st/hushåll.",
+      "enrichedComparisonPrice": "90kr/kg.",
+      "weightVolume": "500",
+      "netContentUnit": "Gram",
+      "onlineProductName": "Smör Normalsaltat",
+      "parentTitle": "Svenskt smör",
+      "parentAmountInformation": "500 g."
+     },
+     "clusterInteriorOffers": [],
+     "otherLogos": [],
+     "unifiedSplash": {
+      "value": "45:-",
+      "tag": "Medlemspris"
+     }
+    }
+   ]
+  }
+ ]
+}

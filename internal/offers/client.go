@@ -60,8 +60,8 @@ func NewClient(transport http.RoundTripper) *Client {
 	}}
 }
 
-// Get fetches a page.
-func (c *Client) Get(ctx context.Context, address string) ([]byte, error) {
+// Get fetches a page, with any number of extra headers given as name, value.
+func (c *Client) Get(ctx context.Context, address string, headers ...string) ([]byte, error) {
 	u, err := url.Parse(address)
 	if err != nil {
 		return nil, err
@@ -90,7 +90,7 @@ func (c *Client) Get(ctx context.Context, address string) ([]byte, error) {
 	if !h.rules.open(time.Now()) {
 		return nil, ErrClosed
 	}
-	status, body, err := c.do(ctx, h, u.String())
+	status, body, err := c.do(ctx, h, u.String(), headers...)
 	switch {
 	case err != nil:
 		return nil, err
@@ -135,7 +135,7 @@ func (h *host) wait(ctx context.Context) error {
 	}
 }
 
-func (c *Client) do(ctx context.Context, h *host, address string) (int, []byte, error) {
+func (c *Client) do(ctx context.Context, h *host, address string, headers ...string) (int, []byte, error) {
 	defer func() { h.last = time.Now() }()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
@@ -143,6 +143,9 @@ func (c *Client) do(ctx context.Context, h *host, address string) (int, []byte, 
 	}
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept-Language", "sv")
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		return 0, nil, err

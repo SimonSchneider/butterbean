@@ -45,7 +45,7 @@ const words: Record<BuiltIn, string> = {
   pantry: `pasta, spagetti, spaghetti, makaroner, penne, lasagneplattor, nudlar, ris, bulgur, couscous, quinoa, linser, bönor, kikärtor, ärtor, majs, krossade tomater,
     passerade tomater, tomatpuré, tomatsås, konserv, tonfisk, oliver, olja, olivolja, rapsolja, vinäger, soja, sojasås, ketchup, senap, majonnäs, sås, pesto, buljong,
     fond, kokosmjölk, kokosgrädde, flingor, müsli, musli, granola, havregryn, gröt, sylt, marmelad, honung, jordnötssmör, nutella, knäckebröd, soppa,
-    tacosås, tacokrydda, tacoskal, tortillachips, pickles, kapris, taco, inlagd gurka, saltgurka, smörgåsgurka,
+    tacosås, tacokrydda, tacoskal, tortillachips, pickles, kapris, taco, inlagd gurka, saltgurka, ättiksgurka, smörgåsgurka,
     macaroni, noodle, rice, lentil, beans, bean, chickpea, chickpeas, peas, corn, sweetcorn, chopped tomatoes, crushed tomatoes, tinned tomatoes, canned tomatoes,
     tomato paste, passata, tuna, olive, oil, vinegar, soy sauce, mustard, mayonnaise, mayo, sauce, stock, broth, coconut milk, coconut cream, cereal, muesli, oats, oatmeal, porridge,
     jam, marmalade, honey, peanut butter, crispbread, soup, capers, tahini`,

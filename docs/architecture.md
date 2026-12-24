@@ -130,6 +130,7 @@ Imports, scraping and sharing are ordinary JSON endpoints, called through [api.t
 
 - Once a day the server reads the branches that some list's shops refer to, and no others. It stores the result as is in the table `feeds`. A failed attempt leaves the previous offers in place.
 - All requests go through [client.go](../internal/offers/client.go). It follows robots.txt, including delays and visiting hours, and backs off for a day when a site refuses. Don't work around bot protection or logins: a chain that needs that isn't supported.
+- So far there's [Coop](../internal/offers/coop.go), with offers per store, and [Lidl](../internal/offers/lidl.go), with the same ones everywhere.
 - Chains without a source don't exist for `/api/chains`, and the app then says nothing about offers. A source is added only after it has read the real website.
 - Offers aren't entities, as they would have to be copied into every list each week. [offers.ts](../web/src/offers/offers.ts) keeps the last ones on the device, so they show offline.
 - [match.ts](../web/src/offers/match.ts) finds offers by the name of an ingredient or item, in Swedish. Use its `OfferIndex` for anything that needs to know what's on offer, such as ranking recipes.

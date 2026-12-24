@@ -41,6 +41,7 @@ func main() {
 type config struct {
 	addr, db string
 	auth     auth.Config
+	chains   []offers.Source
 }
 
 func loadConfig() (config, error) {
@@ -75,6 +76,13 @@ func loadConfig() (config, error) {
 		}
 		c.auth.PublicURL = u
 	}
+	switch v := envOr("BUTTERBEAN_OFFERS", "on"); v {
+	case "on":
+		c.chains = offers.Chains()
+	case "off":
+	default:
+		errs = append(errs, fmt.Errorf("BUTTERBEAN_OFFERS must be on or off, got %q", v))
+	}
 	ttl, err := time.ParseDuration(envOr("BUTTERBEAN_SESSION_TTL", "2160h"))
 	if err != nil || ttl <= 0 {
 		errs = append(errs, errors.New("BUTTERBEAN_SESSION_TTL must be a duration such as 720h"))
@@ -105,7 +113,7 @@ func serve() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	of := offers.New(st, offers.NewClient(nil)) // no chains yet
+	of := offers.New(st, offers.NewClient(nil), cfg.chains...)
 	handler, err := server.New(ctx, st, auth.New(cfg.auth, st), of, cfg.auth.PublicURL, web.Files())
 	if err != nil {
 		return err

@@ -40,6 +40,7 @@ If you don't have PocketID yet, [compose.yaml](compose.yaml) runs the two togeth
 | `BUTTERBEAN_DB` | Database file | `butterbean.db`, in Docker `/data/butterbean.db` |
 | `BUTTERBEAN_ADDR` | Address to listen on | `:8080` |
 | `BUTTERBEAN_SESSION_TTL` | How long a device stays signed in | `2160h` (90 days) |
+| `BUTTERBEAN_OFFERS` | `off` to never read offers from store chains' websites. When `on`, that's only done for stores people choose. | `on` |
 
 Blocking someone in the login provider stops them from signing in again, but a device that is signed in stays so until its session ends. Remove them from your lists and households too.
 
