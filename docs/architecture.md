@@ -72,6 +72,16 @@ Adding ingredients to a shopping list goes through `addItem` of the list model, 
 
 Moving a recipe to another book gives it a new id, as entities can't change scope.
 
+## Photos
+
+A recipe's `photo` field holds the id of its photo, and syncs like any field. The photo itself never changes, so it needs no merging and stays out of sync: [photos.ts](../web/src/photos/photos.ts) moves photos separately, after each sync.
+
+- **Adding** makes the photo smaller (at most 1200 pixels, JPEG) and stores it on the device, so it works offline. It's uploaded to `PUT /api/photos/{id}` when there's a connection.
+- **Viewing** is always from the device. Photos of all recipes the user can see are downloaded ahead of time. If a recipe arrives before its photo, the server wakes the devices concerned once it has it.
+- **Importing** queues the addresses on the device that imports. The server fetches each one with the same guard as recipes, and passes it back to be made smaller and added like any other. A photo that someone chose is never replaced.
+
+On the server, photos are in the database, so a backup is one file. Anyone signed in can get a photo by its id, but ids are random and only found in recipes. The server deletes a photo when no recipe has had it for 30 days.
+
 ## Signing in
 
 The OIDC provider is only involved in signing in. After that the device has Butterbean's own session cookie, valid for 90 days by default. The app opens with the on-device data without asking the server at all. If the session has ended, the app keeps working and holds on to edits until the user signs in again.

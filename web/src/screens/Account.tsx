@@ -1,11 +1,13 @@
 import { useState } from "preact/hooks";
 import { errorMessage } from "../api.ts";
 import { useApp, useStore } from "../ui/context.tsx";
+import { useWaitingPhotos } from "../ui/photo.tsx";
 import { Confirm, count, Screen } from "../ui/widgets.tsx";
 
 export function Account() {
   const { user, status, signOut, toast } = useApp();
   const waiting = useStore().unsyncedCount;
+  const photos = useWaitingPhotos();
   const [confirming, setConfirming] = useState(false);
   const leave = () => signOut().catch((err) => toast({ text: errorMessage(err) }));
   return (
@@ -25,14 +27,20 @@ export function Account() {
               : { synced: "Up to date", syncing: "Syncing…", offline: "Offline", signedOut: "Signed out" }[status]}
           </span>
         </li>
+        {photos > 0 && (
+          <li>
+            <span>Photos</span>
+            <span class="hint">{count(photos, "photo")} waiting</span>
+          </li>
+        )}
       </ul>
-      <button type="button" class="wide" onClick={() => (waiting > 0 ? setConfirming(true) : void leave())}>
+      <button type="button" class="wide" onClick={() => (waiting + photos > 0 ? setConfirming(true) : void leave())}>
         Sign out
       </button>
       {confirming && (
         <Confirm
           title="Sign out now?"
-          text={`${count(waiting, "change")} on this device didn’t reach the server yet and will be lost.`}
+          text={`${[waiting > 0 && count(waiting, "change"), photos > 0 && count(photos, "photo")].filter(Boolean).join(" and ")} on this device didn’t reach the server yet and will be lost.`}
           action="Sign out anyway"
           onClose={() => setConfirming(false)}
           onConfirm={() => {

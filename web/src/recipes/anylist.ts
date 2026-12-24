@@ -2,13 +2,16 @@
 // with everything in an account, in the protobuf format. The field numbers
 // come from https://github.com/codetheweb/anylist.
 import { addItem, addShop, chooseShops, sameName } from "../lists.ts";
+import type { PhotoImport } from "../photos/storage.ts";
 import type { Store } from "../sync/store.ts";
 import { parseServings } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
-import { createRecipe, rate, type RecipeContent } from "./recipes.ts";
+import { createRecipe, rate, webAddress, type RecipeContent } from "./recipes.ts";
 
 export interface AnyListRecipe extends RecipeContent {
   stars: number;
+  /** Where its photo may be, the best first. */
+  photos: string[];
 }
 
 export interface AnyListItem {
@@ -139,6 +142,11 @@ function toRecipe(r: Message, tags: string[]): AnyListRecipe {
     ingredients: r.messages(8).map(toIngredient).filter((l) => l.text),
     steps: r.strings(9).flatMap(toSteps),
     tags,
+    // AnyList's own copy, and where it was imported from.
+    photos: [
+      ...r.strings(11).filter((id) => /^[\w-]+$/.test(id)).map((id) => `https://photos.anylist.com/${id}.jpg`),
+      ...r.strings(13).filter((url) => webAddress(url)),
+    ],
     stars: Math.min(5, Math.max(0, Math.round(r.number(15)))),
   };
 }
@@ -194,13 +202,15 @@ export function newLists(store: Store, lists: AnyListList[]): AnyListList[] {
   return lists.filter((l) => l.items.length > 0 && !known.has(sameName(l.name)));
 }
 
-export function importRecipes(store: Store, book: string, user: string, recipes: AnyListRecipe[]): void {
-  store.batch(() => {
-    for (const recipe of recipes) {
-      const id = createRecipe(store, book, recipe);
-      if (recipe.stars > 0) rate(store, { id, scope: book }, user, recipe.stars);
-    }
-  });
+/** Returns the photos that are still to be fetched. */
+export function importRecipes(store: Store, book: string, user: string, recipes: AnyListRecipe[]): PhotoImport[] {
+  return store.batch(() =>
+    recipes.map((r) => {
+      const recipe = createRecipe(store, book, r);
+      if (r.stars > 0) rate(store, { id: recipe, scope: book }, user, r.stars);
+      return { recipe, urls: r.photos };
+    }),
+  );
 }
 
 export function importList(store: Store, list: AnyListList, household?: string): void {

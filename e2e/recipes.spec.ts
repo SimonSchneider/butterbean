@@ -165,6 +165,73 @@ test("a shared recipe book is edited together", async ({ browser }) => {
   await expect(bert.getByText("was deleted, or isn’t shared with you")).toBeVisible();
 });
 
+const png = (color: string) => ({ name: "photo.png", mimeType: "image/png", buffer: Buffer.from(color, "base64") });
+const red = png("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC");
+
+/** Whether the picture on the screen really loaded. */
+async function expectPhoto(page: Page, name: string): Promise<void> {
+  const image = page.getByRole("img", { name });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+}
+
+test("a photo is added offline, and seen offline by others", async ({ browser }) => {
+  const user = unique("Anna");
+  const phone = await signIn(browser, user);
+  await newBook(phone, "Weekdays");
+  await synced(phone);
+  const laptop = await signIn(browser, user);
+  await phone.context().setOffline(true);
+  await phone.getByRole("link", { name: "Write a recipe" }).click();
+  await phone.getByLabel("Name").fill("Tomato soup");
+  await phone.getByLabel("Choose a photo").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await expect(phone.getByText("Couldn’t use that photo")).toBeVisible();
+  await phone.getByLabel("Choose a photo").setInputFiles(red);
+  await expectPhoto(phone, "The chosen photo");
+  await phone.getByRole("button", { name: "Save recipe" }).click();
+  await expectPhoto(phone, "Tomato soup");
+  await synced(phone, 1);
+  await phone.reload();
+  await expectPhoto(phone, "Tomato soup");
+
+  await phone.context().setOffline(false);
+  await laptop.goto("/recipes");
+  await expect(laptop.getByRole("link", { name: /Tomato soup/ }).locator("img")).toBeVisible();
+  await laptop.context().setOffline(true);
+  await laptop.reload();
+  await laptop.getByRole("link", { name: /Tomato soup/ }).click();
+  await expectPhoto(laptop, "Tomato soup");
+});
+
+test("an imported recipe gets its photo from the website", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newBook(page, "Weekdays");
+  await synced(page);
+  await page.route("/api/import", (route) =>
+    route.fulfill({
+      json: {
+        ...{ title: "Pannkakor", description: "", servings: "4", prepMinutes: 0, cookMinutes: 0, ingredients: ["3 ägg"], steps: [], tags: [] },
+        ...{ nutrition: "", sourceName: "", sourceUrl: "https://example.com/p", photoUrl: "https://example.com/p.png" },
+      },
+    }),
+  );
+  await page.route("/api/import/photo", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ url: "https://example.com/p.png" });
+    return route.fulfill({ contentType: "image/png", body: red.buffer });
+  });
+  await page.getByRole("link", { name: "From a website" }).click();
+  await page.getByLabel("Web address of the recipe").fill("example.com/p");
+  await page.getByRole("button", { name: "Get recipe" }).click();
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expectPhoto(page, "Pannkakor");
+
+  await page.getByRole("link", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Remove photo" }).click();
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("region", { name: "Ingredients" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Pannkakor" })).toBeHidden();
+});
+
 test("recipes come over from an AnyList export", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await page.getByRole("link", { name: "Recipes" }).click();

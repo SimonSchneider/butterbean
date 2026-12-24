@@ -122,6 +122,7 @@ var Types = []Type{
 		{Name: "sourceName", Kind: String, Max: 200},
 		{Name: "sourceUrl", Kind: String, Max: 2000},
 		{Name: "photoUrl", Kind: String, Max: 2000}, // where the source has its photo
+		{Name: "photo", Kind: String, Max: 64},      // id of our own copy, see docs/architecture.md
 		{Name: "importId", Kind: String, Max: 100},  // recognizes a recipe that is imported again
 		{Name: "createdAt", Kind: Number},
 	}},

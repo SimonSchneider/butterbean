@@ -120,6 +120,32 @@ func TestImport(t *testing.T) {
 	}
 }
 
+func TestPhoto(t *testing.T) {
+	files := map[string]string{
+		"/a.jpg":  "\xff\xd8\xff\xe0 jpeg",
+		"/a.webp": "RIFF\x00\x00\x00\x00WEBPVP8 ",
+		"/a.avif": "\x00\x00\x00\x20ftypavif",
+		"/a.svg":  "<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>",
+		"/page":   "<html>",
+		"/huge":   "\xff\xd8\xff" + strings.Repeat("x", maxPhoto),
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg") // whatever the server claims
+		w.Write([]byte(files[r.URL.Path]))
+	}))
+	defer srv.Close()
+	im := newImporter(func(netip.AddrPort) error { return nil })
+	for path, want := range map[string]string{"/a.jpg": "image/jpeg", "/a.webp": "image/webp", "/a.avif": "image/avif", "/a.svg": "", "/page": "", "/huge": ""} {
+		data, got, err := im.Photo(context.Background(), srv.URL+path)
+		if got != want || (want == "") != errors.Is(err, ErrNoPhoto) || want != "" && string(data) != files[path] {
+			t.Errorf("%s: %q %v", path, got, err)
+		}
+	}
+	if _, _, err := New().Photo(context.Background(), srv.URL+"/a.jpg"); !errors.Is(err, ErrUnreachable) {
+		t.Errorf("private address: %v", err)
+	}
+}
+
 func parsed(t *testing.T, page string) Recipe {
 	t.Helper()
 	u, _ := url.Parse("https://www.example.se/recept/bullar")

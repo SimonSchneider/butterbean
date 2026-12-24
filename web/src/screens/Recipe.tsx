@@ -5,6 +5,7 @@ import type { Line } from "../recipes/lines.ts";
 import { formatMinutes, rate, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
+import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
@@ -38,6 +39,7 @@ export function Recipe(props: { id: string }) {
         )
       }
     >
+      {recipe.photo && <Photo id={recipe.photo} class="photo" alt={recipe.title} />}
       {/* The header has room for one line only. */}
       {recipe.title.length > 24 && <p class="full-title">{recipe.title}</p>}
       {(source || recipe.sourceName) && (

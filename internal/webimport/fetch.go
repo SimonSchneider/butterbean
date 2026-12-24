@@ -27,12 +27,14 @@ var (
 	ErrAddress     = errors.New("That isn’t a web address.")
 	ErrUnreachable = errors.New("Couldn’t open that page. Check the address, or try again later.")
 	ErrRefused     = errors.New("That website doesn’t let Butterbean in. You can copy the recipe by hand instead.")
+	ErrNoPhoto     = errors.New("There’s no photo at that address.")
 	ErrNoRecipe    = errors.New("There’s no recipe on that page that Butterbean can read. You can copy it by hand instead.")
 )
 
 const (
 	timeout      = 15 * time.Second
 	maxPage      = 5 << 20
+	maxPhoto     = 15 << 20
 	maxRedirects = 5
 )
 
@@ -129,54 +131,89 @@ func (im *Importer) Import(ctx context.Context, address string) (Recipe, error) 
 	if !strings.Contains(address, "://") {
 		address = "https://" + address
 	}
-	u, err := url.Parse(address)
-	if err != nil {
-		return Recipe{}, ErrAddress
-	}
-	if err := checkURL(u); err != nil {
-		return Recipe{}, err
-	}
-	page, final, err := im.fetch(ctx, u)
+	res, err := im.get(ctx, address, "text/html,application/xhtml+xml")
 	if err != nil {
 		return Recipe{}, err
 	}
-	recipe, ok := parse(page, final)
+	defer res.Body.Close()
+	if t, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); t != "" && t != "text/html" && t != "application/xhtml+xml" {
+		return Recipe{}, ErrNoRecipe
+	}
+	// Recipes tend to be near the top, so a page that's cut off is still useful.
+	page, err := io.ReadAll(io.LimitReader(res.Body, maxPage))
+	if err != nil {
+		return Recipe{}, ErrUnreachable
+	}
+	recipe, ok := parse(page, res.Request.URL)
 	if !ok {
 		return Recipe{}, ErrNoRecipe
 	}
 	return recipe, nil
 }
 
-func (im *Importer) fetch(ctx context.Context, u *url.URL) (page []byte, final *url.URL, err error) {
+// Photo fetches an image, and returns it with its type.
+func (im *Importer) Photo(ctx context.Context, address string) (data []byte, contentType string, err error) {
+	res, err := im.get(ctx, address, "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.5")
+	if err != nil {
+		return nil, "", err
+	}
+	defer res.Body.Close()
+	data, err = io.ReadAll(io.LimitReader(res.Body, maxPhoto+1))
+	if err != nil {
+		return nil, "", ErrUnreachable
+	}
+	contentType = PhotoType(data)
+	if contentType == "" || len(data) > maxPhoto {
+		return nil, "", ErrNoPhoto
+	}
+	return data, contentType, nil
+}
+
+// PhotoType tells the type of an image by its contents, or "" if it's anything
+// but a plain picture. SVG isn't one, as it can hold scripts.
+func PhotoType(data []byte) string {
+	if len(data) >= 12 && string(data[4:12]) == "ftypavif" {
+		return "image/avif"
+	}
+	switch t := http.DetectContentType(data); t {
+	case "image/jpeg", "image/png", "image/webp", "image/gif":
+		return t
+	}
+	return ""
+}
+
+// get makes a request. The caller closes the body of the answer.
+func (im *Importer) get(ctx context.Context, address, accept string) (*http.Response, error) {
+	u, err := url.Parse(address)
+	if err != nil {
+		return nil, ErrAddress
+	}
+	if err := checkURL(u); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, nil, ErrAddress
+		return nil, ErrAddress
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; Butterbean recipe import)")
-	req.Header.Set("Accept", "text/html,application/xhtml+xml")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("Accept-Language", "sv, en;q=0.8, *;q=0.5")
 	res, err := im.client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, nil, ctx.Err()
+			return nil, ctx.Err()
 		}
-		slog.Info("recipe import failed", "host", u.Host, "err", err)
-		return nil, nil, ErrUnreachable
+		slog.Info("import failed", "host", u.Host, "err", err)
+		return nil, ErrUnreachable
 	}
-	defer res.Body.Close()
 	switch {
+	case res.StatusCode == http.StatusOK:
+		return res, nil
 	case res.StatusCode == http.StatusUnauthorized, res.StatusCode == http.StatusForbidden, res.StatusCode == http.StatusTooManyRequests:
-		return nil, nil, ErrRefused
-	case res.StatusCode != http.StatusOK:
-		return nil, nil, ErrUnreachable
+		err = ErrRefused
+	default:
+		err = ErrUnreachable
 	}
-	if t, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); t != "" && t != "text/html" && t != "application/xhtml+xml" {
-		return nil, nil, ErrNoRecipe
-	}
-	// Recipes tend to be near the top, so a page that's cut off is still useful.
-	page, err = io.ReadAll(io.LimitReader(res.Body, maxPage))
-	if err != nil {
-		return nil, nil, ErrUnreachable
-	}
-	return page, res.Request.URL, nil
+	res.Body.Close()
+	return nil, err
 }

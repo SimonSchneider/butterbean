@@ -1,6 +1,7 @@
 import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 import type { User } from "../api.ts";
+import type { Photos } from "../photos/photos.ts";
 import type { Store } from "../sync/store.ts";
 import type { SyncStatus } from "../sync/syncer.ts";
 
@@ -12,6 +13,7 @@ export interface Toast {
 export interface App {
   user: User;
   store: Store;
+  photos: Photos;
   status: SyncStatus;
   toast: (toast: Toast) => void;
   signOut: () => Promise<void>;
