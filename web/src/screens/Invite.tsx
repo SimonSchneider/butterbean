@@ -19,7 +19,7 @@ export function Invite(props: { token: string; onAccepted: () => void }) {
       {invite && !error && (
         <div class="empty">
           <p>
-            {invite.invitedBy} invited you to the {invite.type} <strong>{invite.name}</strong>.
+            {invite.invitedBy} invited you to the {invite.type === "book" ? "recipe book" : invite.type} <strong>{invite.name}</strong>.
           </p>
           <button
             type="button"
@@ -27,7 +27,7 @@ export function Invite(props: { token: string; onAccepted: () => void }) {
             onClick={() =>
               void api.acceptInvite(props.token).then(() => {
                 props.onAccepted();
-                navigate(invite.type === "list" ? `/lists/${invite.scope}` : "/households", { replace: true });
+                navigate({ list: `/lists/${invite.scope}`, book: `/books/${invite.scope}` }[invite.type] ?? "/households", { replace: true });
               }, failed)
             }
           >

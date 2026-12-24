@@ -60,6 +60,16 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 - **Stores** are `shop` entities, as "store" already means the on-device database. `chain` says which chain a shop belongs to. Discounts and prices should be looked up by chain, because every list has shops of its own.
 - An `aisle` moves a category for one shop, to match its layout.
 
+## Recipes
+
+A recipe `book` is a root, so books are shared like lists. In a book's scope are its `recipe`s, and for each of them `ingredient`s, `step`s, `recipeTag`s and at most one `rating` per person. [recipes.ts](../web/src/recipes/recipes.ts) reads and writes them together.
+
+People edit ingredients and steps as text, one per line. Saving compares the text with what the user started from ([lines.ts](../web/src/recipes/lines.ts)) and only writes the lines that changed, so two people can edit a recipe at the same time.
+
+An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](../web/src/recipes/ingredient.ts) works out `quantity`, `unit`, `name` and `note` from it, in Swedish and English, and they are always saved together. Units have one spelling, so "2 msk" and "2 tablespoons" both have the unit `tbsp`. Use these fields for calculations.
+
+Moving a recipe to another book gives it a new id, as entities can't change scope.
+
 ## Signing in
 
 The OIDC provider is only involved in signing in. After that the device has Butterbean's own session cookie, valid for 90 days by default. The app opens with the on-device data without asking the server at all. If the session has ended, the app keeps working and holds on to edits until the user signs in again.

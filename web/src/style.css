@@ -184,6 +184,7 @@ button,
 }
 
 input:not([type="checkbox"]),
+textarea,
 select {
   width: 100%;
   min-height: 2.75rem;
@@ -193,6 +194,13 @@ select {
   font: inherit;
   color: inherit;
   background: var(--card);
+}
+
+textarea {
+  padding: 0.625rem 0.75rem;
+  line-height: 1.5;
+  resize: vertical;
+  field-sizing: content;
 }
 
 .field {
@@ -402,7 +410,7 @@ button.row-link {
 .chips {
   display: flex;
   gap: 0.5rem;
-  margin: 0 -1rem;
+  margin: 0 -1rem 0.75rem;
   padding: 0.25rem 1rem;
   overflow-x: auto;
   scrollbar-width: none;
@@ -511,6 +519,7 @@ input:focus-visible + .bean {
 
 .add .chips {
   flex: 0 0 calc(100% + 2rem);
+  margin-bottom: 0;
 }
 
 .tabs {
@@ -531,6 +540,109 @@ input:focus-visible + .bean {
 .tabs a[aria-current] {
   font-weight: 600;
   color: var(--accent);
+}
+
+/* Recipes */
+
+.search {
+  margin-bottom: 0.75rem;
+}
+
+.chip .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.choices {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 0.625rem;
+}
+
+.columns .field {
+  align-content: end;
+  margin: 0;
+}
+
+.full-title {
+  margin-bottom: 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rating {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.25rem 0 0 -0.5rem;
+}
+
+.rating > div {
+  display: flex;
+}
+
+.rating > .hint:first-child {
+  margin-left: 0.5rem;
+}
+
+.star {
+  color: var(--muted);
+}
+
+.star.on {
+  color: var(--accent);
+}
+
+.star.on .icon {
+  fill: currentColor;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+.ingredients li {
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.ingredients .heading,
+h3 {
+  margin: 0;
+  padding: 1.125rem 0 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.steps {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+  padding-left: 1.625rem;
+}
+
+.steps li::marker {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.steps li,
+.prose {
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 /* Overlays */

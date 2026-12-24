@@ -7,6 +7,9 @@ import { Invite } from "./screens/Invite.tsx";
 import { List } from "./screens/List.tsx";
 import { Lists } from "./screens/Lists.tsx";
 import { Missing } from "./screens/Missing.tsx";
+import { EditRecipe, NewRecipe } from "./screens/EditRecipe.tsx";
+import { Recipe } from "./screens/Recipe.tsx";
+import { Book, Recipes } from "./screens/Recipes.tsx";
 import { Sharing } from "./screens/Sharing.tsx";
 import { Shop, Shops } from "./screens/Shops.tsx";
 import { forgetUser, saveUser } from "./session.ts";
@@ -100,13 +103,18 @@ function Screens(props: { onJoined: () => void }) {
   if ((params = match("/lists/:id/categories", path))) return <Categories list={params["id"]!} />;
   if ((params = match("/lists/:id/stores", path))) return <Shops list={params["id"]!} />;
   if ((params = match("/lists/:id/stores/:shop", path))) return <Shop key={path} list={params["id"]!} id={params["shop"]!} />;
+  if (path === "/recipes/new") return <NewRecipe />;
+  if ((params = match("/recipes/:id/edit", path))) return <EditRecipe key={path} id={params["id"]!} />;
+  if ((params = match("/recipes/:id", path))) return <Recipe key={path} id={params["id"]!} />;
+  if ((params = match("/books/:id", path))) return <Book key={path} id={params["id"]!} />;
   if ((params = match("/sharing/:id", path))) return <Sharing key={path} id={params["id"]!} />;
   if ((params = match("/invite/:token", path))) return <Invite token={params["token"]!} onAccepted={props.onJoined} />;
   return (
     <>
-      {path === "/" ? <Lists /> : path === "/households" ? <Households /> : path === "/account" ? <Account /> : <Missing what="page" back="/" />}
+      {path === "/" ? <Lists /> : path === "/recipes" ? <Recipes /> : path === "/households" ? <Households /> : path === "/account" ? <Account /> : <Missing what="page" back="/" />}
       <nav class="tabs">
         <Tab href="/" path={path} icon="list" label="Lists" />
+        <Tab href="/recipes" path={path} icon="recipe" label="Recipes" />
         <Tab href="/households" path={path} icon="home" label="Households" />
         <Tab href="/account" path={path} icon="account" label="Account" />
       </nav>
@@ -114,7 +122,7 @@ function Screens(props: { onJoined: () => void }) {
   );
 }
 
-function Tab(props: { href: string; path: string; icon: "list" | "home" | "account"; label: string }) {
+function Tab(props: { href: string; path: string; icon: "list" | "recipe" | "home" | "account"; label: string }) {
   return (
     <Link href={props.href} aria-current={props.href === props.path ? "page" : undefined}>
       <Icon name={props.icon} />

@@ -60,7 +60,7 @@ export function List(props: { id: string }) {
   const clearBasket = () => {
     const rows = done.map((i) => i.item);
     lists.removeItems(store, rows);
-    toast({ text: `Cleared ${count(rows.length, "item")}`, action: { label: "Undo", run: () => rows.forEach((r) => store.restore(r)) } });
+    toast({ text: `Cleared ${count(rows.length, "item")}`, action: { label: "Undo", run: () => store.batch(() => rows.forEach((r) => store.restore(r))) } });
   };
   const edited = editing && store.get("listItem", editing);
 

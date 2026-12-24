@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseIngredient, parseServings, scaleIngredient } from "../src/recipes/ingredient.ts";
+
+// line, quantity, most, unit, name, note
+const lines: [string, number | null, number | null, string, string, string][] = [
+  ["2 dl vispgrädde", 2, null, "dl", "vispgrädde", ""],
+  ["1,5 dl mjölk", 1.5, null, "dl", "mjölk", ""],
+  ["1.5 cups flour", 1.5, null, "cup", "flour", ""],
+  ["1 1/2 msk socker", 1.5, null, "tbsp", "socker", ""],
+  ["1½ tsk salt", 1.5, null, "tsp", "salt", ""],
+  ["½ krm cayennepeppar", 0.5, null, "krm", "cayennepeppar", ""],
+  ["1/2 citron", 0.5, null, "", "citron", ""],
+  ["2 ägg", 2, null, "", "ägg", ""],
+  ["500g köttfärs", 500, null, "g", "köttfärs", ""],
+  ["1 000 g potatis", 1000, null, "g", "potatis", ""],
+  ["ca 500 g laxfilé, i bitar", 500, null, "g", "laxfilé", "i bitar"],
+  ["2-3 klyftor vitlök", 2, 3, "clove", "vitlök", ""],
+  ["2 – 3 st morötter", 2, 3, "pcs", "morötter", ""],
+  ["2 till 3 tomater", 2, 3, "", "tomater", ""],
+  ["1 burk krossade tomater (400 g)", 1, null, "can", "krossade tomater", "400 g"],
+  ["2 x 400 g kikärtor", 800, null, "g", "kikärtor", ""],
+  ["1 gul lök, finhackad", 1, null, "", "gul lök", "finhackad"],
+  ["1 l vatten", 1, null, "l", "vatten", ""],
+  ["1 lök", 1, null, "", "lök", ""],
+  ["1 msk. olja", 1, null, "tbsp", "olja", ""],
+  ["en nypa salt", 1, null, "pinch", "salt", ""],
+  ["A pinch of salt", 1, null, "pinch", "salt", ""],
+  ["en god olivolja", null, null, "", "en god olivolja", ""],
+  ["en halv citron", 0.5, null, "", "citron", ""],
+  ["salt och peppar", null, null, "", "salt och peppar", ""],
+  ["smör till stekning", null, null, "", "smör till stekning", ""],
+  ["Smör, 50 g", 50, null, "g", "Smör", ""],
+  ["Vetemjöl 3-4 dl", 3, 4, "dl", "Vetemjöl", ""],
+  ["3 dl mjölk 1,5 %", 3, null, "dl", "mjölk 1,5 %", ""],
+  ["100 % kakao", null, null, "", "100 % kakao", ""],
+  ["1 förp. halloumi (à 200 g), skivad", 1, null, "package", "halloumi", "skivad, à 200 g"],
+  ["", null, null, "", "", ""],
+];
+
+for (const [line, quantity, quantityMax, unit, name, note] of lines) {
+  test(`reads "${line}"`, () => assert.deepEqual(parseIngredient(line), { quantity, quantityMax, unit, name, note }));
+}
+
+const scaled: [string, number, string][] = [
+  ["2 dl grädde, vispad", 2, "4 dl grädde, vispad"],
+  ["1 msk olja", 1.5, "1 ½ msk olja"],
+  ["1½ dl mjölk", 2, "3 dl mjölk"],
+  ["1 dl mjölk", 1 / 3, "⅓ dl mjölk"],
+  ["500g färs", 0.75, "375 g färs"],
+  ["1,5 kg fläsk", 0.5, "0,75 kg fläsk"],
+  ["1.5 l stock", 1.5, "2.3 l stock"],
+  ["2-3 morötter", 2, "4–6 morötter"],
+  ["2 x 400 g kikärtor", 2, "4 x 400 g kikärtor"],
+  ["1 burk tomater (400 g)", 2, "2 burk tomater (400 g)"],
+  ["en nypa salt", 2, "2 nypa salt"],
+  ["Smör, 50 g", 2, "Smör, 100 g"],
+  ["ca 2 dl ris", 2, "ca 4 dl ris"],
+  ["salt", 2, "salt"],
+];
+
+for (const [line, factor, want] of scaled) {
+  test(`scales "${line}" by ${factor.toFixed(2)}`, () => assert.equal(scaleIngredient(line, factor), want));
+}
+
+test("reads servings", () => {
+  assert.deepEqual(parseServings("4 portioner"), { servings: 4, servingsUnit: "" });
+  assert.deepEqual(parseServings("4-6 servings"), { servings: 4, servingsUnit: "" });
+  assert.deepEqual(parseServings("Serves 4"), { servings: 4, servingsUnit: "" });
+  assert.deepEqual(parseServings("ca 20 bullar"), { servings: 20, servingsUnit: "bullar" });
+  assert.deepEqual(parseServings("en stor sats"), { servings: null, servingsUnit: "en stor sats" });
+  assert.deepEqual(parseServings(""), { servings: null, servingsUnit: "" });
+});

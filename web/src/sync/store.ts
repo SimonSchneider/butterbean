@@ -36,6 +36,8 @@ export class Store {
   /** Edits that are only in memory so far. */
   private unsaved = new Set<string>();
   private listeners = new Set<() => void>();
+  /** Edits of the batch that is being made. */
+  private batched: Op[] | undefined;
   /** Database operations run one after another, in the order they're made. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -133,14 +135,38 @@ export class Store {
     this.edit({ type: row.type, id: row.id, scope: row.scope, fields: { deleted: false } });
   }
 
+  /**
+   * Makes all edits in f at once: they are saved together or not at all, and
+   * the app renders once. Reads inside f don't see the edits yet.
+   */
+  batch<T>(f: () => T): T {
+    if (this.batched) return f();
+    const ops: Op[] = (this.batched = []);
+    try {
+      const result = f();
+      this.batched = undefined;
+      if (ops.length > 0) this.commit(ops);
+      return result;
+    } finally {
+      this.batched = undefined;
+    }
+  }
+
   private edit(op: Omit<Op, "stamp">): void {
     const stamped: Op = { ...op, stamp: this.clock.next() };
-    this.outbox.set(stamped.stamp, stamped);
-    this.unsaved.add(stamped.stamp);
+    if (this.batched) this.batched.push(stamped);
+    else this.commit([stamped]);
+  }
+
+  private commit(ops: Op[]): void {
+    for (const op of ops) {
+      this.outbox.set(op.stamp, op);
+      this.unsaved.add(op.stamp);
+    }
     this.changed();
-    this.enqueue(() => this.storage.addOps([stamped])).then(
+    this.enqueue(() => this.storage.addOps(ops)).then(
       () => {
-        this.unsaved.delete(stamped.stamp);
+        for (const op of ops) this.unsaved.delete(op.stamp);
         this.channel?.postMessage("changed");
         this.onEdit();
       },

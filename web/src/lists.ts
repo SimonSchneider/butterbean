@@ -218,10 +218,12 @@ export function addItem(
 
 /** Takes items off the list, and remembers the ones that were bought. */
 export function removeItems(store: Store, rows: Row<"listItem">[]): void {
-  for (const item of rows) {
-    if (item.checked) store.put("product", productId(item.scope, item.name), item.scope, { name: item.name, boughtAt: Date.now() });
-    store.remove(item);
-  }
+  store.batch(() => {
+    for (const item of rows) {
+      if (item.checked) store.put("product", productId(item.scope, item.name), item.scope, { name: item.name, boughtAt: Date.now() });
+      store.remove(item);
+    }
+  });
 }
 
 /** Names bought before that contain the text and aren't on the list, the best match first. */
