@@ -33,6 +33,7 @@ const units: Record<string, string> = {
   stalk: "stjälk stjälkar stalk stalks",
   pinch: "nypa nypor pinch pinches",
   handful: "näve nävar handfull handful handfuls",
+  portion: "port portion portioner portions",
   drop: "droppe droppar drop drops",
 };
 const unitOf = new Map(Object.entries(units).flatMap(([unit, words]) => words.split(" ").map((w) => [w, unit] as const)));
@@ -63,6 +64,8 @@ interface Amount {
   quantity: number;
   quantityMax: number | null;
   unit: string;
+  /** The unit as written. */
+  unitText: string;
   /** The line without its amount. */
   rest: string;
   /** Where the number is in the line, and what it says there. */
@@ -85,18 +88,18 @@ function findAmount(line: string): Amount | undefined {
     const w = word.exec(after);
     const unit = w && unitOf.get(w[1]!.toLowerCase());
     const rest = unit ? after.slice(w[0].length) : after;
-    return { quantity: low * times, quantityMax: high === null ? null : high * times, unit: unit ?? "", rest, start, end, low, high };
+    return { quantity: low * times, quantityMax: high === null ? null : high * times, unit: unit ?? "", unitText: unit ? w![1]! : "", rest, start, end, low, high };
   }
   if ((m = oneOf.exec(line))) {
     const unit = unitOf.get(m[3]!.toLowerCase());
     if (unit) {
       const n = /halv/i.test(m[2]!) ? 0.5 : 1;
       const rest = line.slice(m[0].length + m[3]!.length).replace(/^\./, "");
-      return { quantity: n, quantityMax: null, unit, rest, start: m[1]!.length, end: m[1]!.length + m[2]!.length, low: n, high: null };
+      return { quantity: n, quantityMax: null, unit, unitText: m[3]!, rest, start: m[1]!.length, end: m[1]!.length + m[2]!.length, low: n, high: null };
     }
   }
   if ((m = half.exec(line))) {
-    return { quantity: 0.5, quantityMax: null, unit: "", rest: line.slice(m[0].length), start: m[1]!.length, end: m[1]!.length + m[2]!.length, low: 0.5, high: null };
+    return { quantity: 0.5, quantityMax: null, unit: "", unitText: "", rest: line.slice(m[0].length), start: m[1]!.length, end: m[1]!.length + m[2]!.length, low: 0.5, high: null };
   }
   if ((m = trailing.exec(line))) {
     const unit = unitOf.get(m[5]!.toLowerCase());
@@ -105,7 +108,7 @@ function findAmount(line: string): Amount | undefined {
       const high = m[4] ? toNumber(m[4]) : null;
       const start = line.indexOf(m[3]!, m[1]!.length + m[2]!.length);
       const end = m[4] ? line.indexOf(m[4], start + m[3]!.length) + m[4].length : start + m[3]!.length;
-      return { quantity: low, quantityMax: high, unit, rest: m[1]!, start, end, low, high };
+      return { quantity: low, quantityMax: high, unit, unitText: m[5]!, rest: m[1]!, start, end, low, high };
     }
   }
   return undefined;
@@ -147,6 +150,24 @@ export function scaleIngredient(line: string, factor: number): string {
   const after = line.slice(a.end);
   // "2st" scaled to "1 ½st" is hard to read.
   return line.slice(0, a.start) + amount + (/^\p{L}/u.test(after) ? " " : "") + after;
+}
+
+/**
+ * An ingredient the way it goes on a shopping list. The quantity is a plain
+ * decimal number, which lists know how to add up, and enough for the whole
+ * recipe. How to prepare the ingredient doesn't matter in the shop.
+ */
+export function toItem(line: string, factor: number): { name: string; quantity: string; note: string } {
+  const { quantity, quantityMax, name, note } = parseIngredient(line);
+  const most = quantityMax ?? quantity;
+  // Rounding away the noise of dividing servings, such as 0.30000000000000004.
+  const n = most === null ? "" : String(Number((most * factor).toFixed(most * factor < 10 ? 2 : 0)) || 0.01).replace(".", ",");
+  const size = note.split(", ").filter((part) => /\d/.test(part)); // "400 g", but not "chopped"
+  return {
+    name: name || line.trim(),
+    quantity: [n, findAmount(line)?.unitText].filter(Boolean).join(" "),
+    note: n ? size.join(", ") : "",
+  };
 }
 
 function formatAmount(n: number, metric: boolean, decimalMark: string): string {

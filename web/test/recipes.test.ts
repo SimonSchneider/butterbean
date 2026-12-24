@@ -14,6 +14,7 @@ import {
   webAddress,
   type RecipeContent,
 } from "../src/recipes/recipes.ts";
+import { addToList, isPantry } from "../src/recipes/shopping.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
 
@@ -170,6 +171,20 @@ test("deleting can be undone, and moving takes everything along", async () => {
   assert.deepEqual(ratings(store).get(moved), { average: 4.5, count: 2 });
   rate(store, after.recipe, "bert", null);
   assert.deepEqual(ratings(store).get(moved), { average: 4, count: 1 });
+});
+
+test("ingredients go on a list, combined with what's there", async () => {
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Home" });
+  const list = store.createRoot("list", { name: "Food" });
+  store.create("listItem", list, { name: "Onion", quantity: "1" });
+  const id = createRecipe(store, book, { ...stew, ingredients: parseIngredientLines("2 dl cream\n1 onion\n1 dl cream, whipped\nsalt") });
+  const { ingredients } = readRecipe(store, id)!;
+  addToList(store, list, ingredients.filter((i) => !isPantry(i.name)), 2);
+  assert.deepEqual(
+    store.all("listItem", list).map((i) => [i.name, i.quantity]).sort(),
+    [["Onion", "3"], ["cream", "6 dl"]],
+  );
 });
 
 test("only web addresses become links", () => {
