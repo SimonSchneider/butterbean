@@ -7,6 +7,9 @@ export interface Product extends Named {
   /** Kronor per kg, l or st. */
   compare: number;
   comparePer: string;
+  /** Kronor for a package, and its size in g or ml. */
+  pack?: number;
+  packSize?: number;
 }
 
 export interface KnownPrices {
@@ -56,6 +59,11 @@ export class RegularPrices {
     return this.typical.get(name);
   }
 
+  /** The typical package of a thing, about as big as the size in g or ml if there is one. */
+  pack(name: string, size?: number): Product | undefined {
+    return typicalPack(name, this.known.get(name)?.products ?? [], size);
+  }
+
   /**
    * Gets what isn't known here, or is old. Says how many the server doesn't
    * know yet: it reads those soon. Being offline is fine.
@@ -93,4 +101,13 @@ export function typicalPrice(name: string, products: Product[]): Product | undef
   for (const p of new OfferIndex(products).find(name)) units.set(p.comparePer, [...(units.get(p.comparePer) ?? []), p]);
   const most = [...units.values()].sort((a, b) => b.length - a.length)[0];
   return most?.sort((a, b) => a.compare - b.compare)[Math.floor((most.length - 1) / 2)];
+}
+
+/**
+ * The package with the price in the middle. Sizes needn't agree exactly: shops
+ * often give a tin's size without the liquid, such as 65 g for a tin of 100 g.
+ */
+export function typicalPack(name: string, products: Product[], size?: number): Product | undefined {
+  const fits = new OfferIndex(products).find(name).filter((p) => p.pack && p.packSize && (!size || (p.packSize >= size * 0.6 && p.packSize <= size * 1.4)));
+  return fits.sort((a, b) => a.pack! - b.pack!)[Math.floor((fits.length - 1) / 2)];
 }

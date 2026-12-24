@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Offer } from "../src/offers/offers.ts";
-import { RegularPrices, typicalPrice, type KnownPrices } from "../src/offers/regular.ts";
+import { RegularPrices, typicalPack, typicalPrice, type KnownPrices } from "../src/offers/regular.ts";
 import { comparable, estimateCost, priceName, roundCost } from "../src/recipes/cost.ts";
 import type { Row } from "../src/sync/store.ts";
 
@@ -76,6 +76,22 @@ test("ingredients the way recipes word them find an ordinary price", () => {
   }
   assert.equal(priceName("smör eller margarin"), "smör");
   assert.equal(priceName("röd eller gul lök"), "rödlök"); // not whatever else is red
+});
+
+test("tins are priced by the tin", () => {
+  // As Primat had them, with made-up sizes for those that only said what they cost per kilo.
+  const tin = (name: string, compare: number, packSize: number) => ({ name, compare, comparePer: "kg", packSize, pack: (compare * packSize) / 1000 });
+  const shelf = [
+    tin("Ansjovis 100g", 228.57, 100), tin("Ansjovis 125g", 272.12, 125), tin("Ansjovis 55g", 411.83, 55), tin("Ansjovisfiléer", 407.69, 65),
+    tin("Ansjovis Original", 411.39, 79), tin("Ansjovis Original", 430.38, 79), tin("Ansjovis Original", 630, 36), tin("Ansjovis Original", 691.67, 36),
+    tin("Ansjovis Original Benfri", 708.21, 39),
+  ];
+  const cost = (text: string) =>
+    estimateCost(lines(text), "book", { prices: [], regular: (n) => typicalPrice(n, shelf), pack: (n, size) => typicalPack(n, shelf, size) }).lines[0]!.kronor?.toFixed(2);
+  assert.equal(cost("3 burkar ansjovisfiléer (à 100 g + 1 dl spad, för 8 port)"), "97.50");
+  assert.equal(cost("1 burk ansjovis"), "24.90");
+  assert.equal(cost("1 burk ansjovis (1 kg)"), "411.83"); // no such tin, so by weight
+  assert.equal(cost("100 g ansjovis"), "41.18");
 });
 
 test("ordinary prices are asked for once, and kept", async () => {

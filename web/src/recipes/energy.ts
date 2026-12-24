@@ -86,7 +86,7 @@ function search(name: string): Food | undefined {
 export const grams: Record<string, number> = { g: 1, hg: 100, kg: 1000, oz: 28.35, lb: 453.6 };
 export const decilitres: Record<string, number> = { ml: 0.01, cl: 0.1, dl: 1, l: 10, krm: 0.01, tsp: 0.05, tbsp: 0.15, cup: 2.4 };
 const small: Record<string, number> = { pinch: 0.5, drop: 0.05, sprig: 2, handful: 30, bunch: 25, pot: 25 };
-const containers = new Set(["can", "jar", "bottle", "package", "bag"]);
+export const containers = new Set(["can", "jar", "bottle", "package", "bag"]);
 const size = /((?<!\p{L})(?:à|a|each)\s*)?(?:ca\.?\s*)?(\d+(?:[.,]\d+)?)\s*(kg|hg|g|ml|cl|dl|l)(?!\p{L})/iu;
 
 export function weigh(amount: number, unit: string, food: Food): number | undefined {
@@ -104,6 +104,18 @@ export function middle({ quantity, quantityMax }: Pick<Ingredient, "quantity" | 
   return quantity === null || quantityMax === null ? quantity : (quantity + quantityMax) / 2;
 }
 
+/** The size that the line states, such as "(à 400 g)". */
+function statedSize(line: string): { each: boolean; amount: number; unit: string } | undefined {
+  const m = size.exec(line.replace(/^\s*[\d.,/½¼¾⅓⅔–-]+\s*(?:kg|hg|g|ml|cl|dl|l)\s/iu, ""));
+  return m ? { each: Boolean(m[1]), amount: Number(m[2]!.replace(",", ".")), unit: m[3]!.toLowerCase() } : undefined;
+}
+
+/** The stated size of a package in g or ml, which are close enough to compare. */
+export function packSize(line: string): number | undefined {
+  const s = statedSize(line);
+  return s && s.amount * (grams[s.unit] ?? decilitres[s.unit]! * 100);
+}
+
 /** How many grams the line stands for, if that can be told. */
 export function weight(line: string, parsed: Ingredient, food: Food): number | undefined {
   const { unit } = parsed;
@@ -111,10 +123,10 @@ export function weight(line: string, parsed: Ingredient, food: Food): number | u
   if (amount === null) return undefined;
   if (!grams[unit]) {
     // "2 burkar (à 400 g)" is 800 g, but "4 potatisar (400 g)" is 400 g.
-    const stated = size.exec(line.replace(/^\s*[\d.,/½¼¾⅓⅔–-]+\s*(?:kg|hg|g|ml|cl|dl|l)\s/iu, ""));
+    const stated = statedSize(line);
     if (stated) {
-      const one = weigh(Number(stated[2]!.replace(",", ".")), stated[3]!.toLowerCase(), food);
-      if (one !== undefined) return stated[1] || containers.has(unit) ? amount * one : one;
+      const one = weigh(stated.amount, stated.unit, food);
+      if (one !== undefined) return stated.each || containers.has(unit) ? amount * one : one;
     }
   }
   return weigh(amount, unit, food);

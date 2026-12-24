@@ -19,6 +19,9 @@ type Product struct {
 	Name       string  `json:"name"`
 	Compare    float64 `json:"compare"`
 	ComparePer string  `json:"comparePer"`
+	// What one package costs, and its size in g or ml. Zero if that's unknown.
+	Pack     float64 `json:"pack,omitempty"`
+	PackSize float64 `json:"packSize,omitempty"`
 }
 
 // Prices is what is known about the prices of one name.
@@ -30,7 +33,7 @@ type Prices struct {
 const (
 	// pricesFeed is where prices are kept among the feeds, by name. It's no chain.
 	// The number goes up when the prices kept so far should be read again.
-	pricesFeed = "prices2"
+	pricesFeed = "prices3"
 	// Ordinary prices change slowly, and the free plan is small.
 	pricesLife = 120 * 24 * time.Hour
 	// Together these leave three quarters of the free plan's 2,000 rows a day

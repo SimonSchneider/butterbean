@@ -4,7 +4,7 @@ import { hash, sameName } from "../lists.ts";
 import type { Found } from "../offers/offers.ts";
 import type { Product } from "../offers/regular.ts";
 import type { Row, Store } from "../sync/store.ts";
-import { decilitres, findFood, firstChoice, grams, middle, nothing, weigh, weight, type Food } from "./energy.ts";
+import { containers, decilitres, findFood, firstChoice, grams, middle, nothing, packSize, weigh, weight, type Food } from "./energy.ts";
 import { parseIngredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
 import { isPantry } from "./shopping.ts";
@@ -70,14 +70,17 @@ export interface PriceSources {
   /** What people entered. */
   prices: Row<"price">[];
   regular?: (name: string) => Product | undefined;
+  /** A package of about the size in g or ml, or of any size. */
+  pack?: (name: string, size?: number) => Product | undefined;
   offersOn?: (name: string) => Found[];
 }
 
-export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book: string, { prices, regular, offersOn }: PriceSources): Cost {
+export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book: string, { prices, regular, pack, offersOn }: PriceSources): Cost {
   const out: Cost = { kronor: 0, known: 0, lines: [], skipped: [], unsure: false };
   for (const { text, heading } of ingredients) {
     if (heading || !text.trim()) continue;
-    const { name, quantity } = parseIngredient(text);
+    const parsed = parseIngredient(text);
+    const { name, quantity } = parsed;
     const food = findFood(name);
     const price = findPrice(prices, book, name, food);
     if (!name || isPantry(name) || (food === nothing && !price)) continue; // costs next to nothing
@@ -95,8 +98,17 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
       const n = compare ? times(text, 1, comparePer === "st" ? "" : (comparePer ?? ""), food) : undefined;
       return n === undefined ? undefined : n * compare!;
     };
-    const ordinary = line.kronor === undefined ? regular?.(priceName(name)) : undefined;
-    const usual = ordinary && costs(ordinary);
+    let ordinary: Product | undefined;
+    let usual: number | undefined;
+    if (line.kronor === undefined && containers.has(parsed.unit)) {
+      // Whoever needs three tins buys three tins, whatever they weigh.
+      ordinary = pack?.(priceName(name), packSize(text));
+      usual = ordinary && middle(parsed)! * ordinary.pack!;
+    }
+    if (line.kronor === undefined && usual === undefined) {
+      ordinary = regular?.(priceName(name));
+      usual = ordinary && costs(ordinary);
+    }
     if (usual !== undefined) {
       line.kronor = usual;
       line.regular = ordinary!;

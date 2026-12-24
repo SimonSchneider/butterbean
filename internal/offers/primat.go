@@ -198,45 +198,54 @@ func drained(name string, amount float64, unit string) float64 {
 	if m == nil {
 		return 1
 	}
-	stated, err := strconv.ParseFloat(strings.Replace(m[1], ",", ".", 1), 64)
+	n, err := strconv.ParseFloat(strings.Replace(m[1], ",", ".", 1), 64)
 	if err != nil {
 		return 1
 	}
-	// The dearer per kilo, the less there is in it.
-	inTin, per := perUnit(1, amount, unit)
-	onTin, statedPer := perUnit(1, stated, m[2])
-	if per != statedPer || inTin <= onTin || onTin/inTin < 0.4 {
+	inTin, per := inUnits(amount, unit)
+	onTin, statedPer := inUnits(n, m[2])
+	if per != statedPer || inTin >= onTin || inTin/onTin < 0.4 {
 		return 1
 	}
-	return onTin / inTin
+	return inTin / onTin
+}
+
+// inUnits converts an amount to kg, l or st. It returns "" for anything else.
+func inUnits(amount float64, unit string) (float64, string) {
+	if amount <= 0 {
+		return 0, ""
+	}
+	switch strings.ToLower(unit) {
+	case "g":
+		return amount / 1000, "kg"
+	case "hg":
+		return amount / 10, "kg"
+	case "kg":
+		return amount, "kg"
+	case "ml":
+		return amount / 1000, "l"
+	case "cl":
+		return amount / 100, "l"
+	case "dl":
+		return amount / 10, "l"
+	case "l":
+		return amount, "l"
+	case "st":
+		return amount, "st"
+	}
+	return 0, ""
 }
 
 // perUnit works out the price per kg, l or st.
 func perUnit(price, amount float64, unit string) (float64, string) {
-	scale, per := 0.0, ""
-	switch strings.ToLower(unit) {
-	case "g":
-		scale, per = 1000, "kg"
-	case "hg":
-		scale, per = 10, "kg"
-	case "kg":
-		scale, per = 1, "kg"
-	case "ml":
-		scale, per = 1000, "l"
-	case "cl":
-		scale, per = 100, "l"
-	case "dl":
-		scale, per = 10, "l"
-	case "l":
-		scale, per = 1, "l"
-	case "st":
-		scale, per = 1, "st"
-	}
-	if per == "" || amount <= 0 {
+	n, per := inUnits(amount, unit)
+	if per == "" {
 		return 0, ""
 	}
-	return math.Round(price/amount*scale*100) / 100, per
+	return toOre(price / n), per
 }
+
+func toOre(kronor float64) float64 { return math.Round(kronor*100) / 100 }
 
 // Products finds what is sold under a name, with ordinary prices. Without
 // stores, such as "hemkop:4256", each chain answers for its cheapest store in
@@ -247,7 +256,9 @@ func (p Primat) Products(ctx context.Context, c *Client, name string, stores []s
 			Name   string  `json:"name"`
 			Amount float64 `json:"amount"`
 			Unit   string  `json:"unit"`
-			Prices struct {
+			// Then prices are for about Amount.
+			ByWeight bool `json:"sold_by_weight"`
+			Prices   struct {
 				Regular    float64 `json:"regular"`
 				Comparison struct {
 					Price float64 `json:"price"`
@@ -268,7 +279,7 @@ func (p Primat) Products(ctx context.Context, c *Client, name string, stores []s
 	}
 	out, unsure := []Product{}, 0
 	for _, r := range got.Data {
-		price, per := r.Prices.Comparison.Price, r.Prices.Comparison.Unit
+		price, per, pack := r.Prices.Comparison.Price, r.Prices.Comparison.Unit, r.Prices.Regular
 		if r.Name == "" || price <= 0 || (per != "kg" && per != "l" && per != "st") {
 			continue
 		}
@@ -280,9 +291,14 @@ func (p Primat) Products(ctx context.Context, c *Client, name string, stores []s
 				continue
 			}
 			price *= max(offer.Normal/now, 1)
+			pack = max(offer.Normal, now)
 		}
-		price *= drained(r.Name, r.Amount, r.Unit)
-		out = append(out, Product{Name: r.Name, Compare: math.Round(price*100) / 100, ComparePer: per})
+		left := drained(r.Name, r.Amount, r.Unit)
+		p := Product{Name: r.Name, Compare: toOre(price * left), ComparePer: per}
+		if size, in := inUnits(r.Amount, r.Unit); pack > 0 && !r.ByWeight && (in == "kg" || in == "l") {
+			p.Pack, p.PackSize = toOre(pack), math.Round(size/left*1000)
+		}
+		out = append(out, p)
 	}
 	if len(out) == 0 && unsure > 0 {
 		return nil, errors.New("primat: only campaign prices right now")
