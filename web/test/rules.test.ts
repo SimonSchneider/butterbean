@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addItem, items } from "../src/lists.ts";
+import { addItem, chooseSameAs, items } from "../src/lists.ts";
 import { estimateCost } from "../src/recipes/cost.ts";
 import { estimateEnergy } from "../src/recipes/energy.ts";
 import { applyRules, isPersonal, replace, rules, saveRule } from "../src/recipes/rules.ts";
@@ -97,4 +97,13 @@ test("there's one rule for each ingredient, which can move and be renamed", asyn
   saveRule(store, "", { ingredient: "dill", replacement: "" }, rules(store)[0]);
   assert.deepEqual(rules(store).map((r) => r.ingredient), ["dill"]);
   assert.equal(store.all("tastes").length, 1);
+});
+
+test("rules follow what people said is the same", async () => {
+  const store = await newStore();
+  const list = store.createRoot("list", { name: "Food" });
+  saveRule(store, "", { ingredient: "1 chili", replacement: "1 tsk sambal oelek" });
+  assert.deepEqual(used(store, "2 bird's eye"), ["2 bird's eye"]);
+  chooseSameAs(store, list, "bird's eye", "chili");
+  assert.deepEqual(used(store, "2 bird's eye"), ["2 tsk sambal oelek"]);
 });

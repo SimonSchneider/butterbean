@@ -1,7 +1,7 @@
 // Standing rules about ingredients: always skip one, or always use another
 // instead. Recipes stay as they're written. Whatever shows or counts what's
 // really used goes through applyRules.
-import { hash, sameName } from "../lists.ts";
+import { hash, meaning, sameName } from "../lists.ts";
 import { covers, readName } from "../names.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Row, Store } from "../sync/store.ts";
@@ -40,14 +40,15 @@ const ruleId = (scope: string, ingredient: string) => `${scope}-i-${hash(sameNam
 /** The ingredients as they're used, in the same order. */
 export function applyRules<T extends Pick<Line, "text" | "heading">>(store: Store, ingredients: T[]): Ruled<T>[] {
   // What's about "röd chili" goes before what's about any chili.
+  const meant = (name: string) => meaning(store, name);
   const kinds = (name: string) => readName(name).variety.length;
   const all = rules(store)
-    .map((rule) => ({ rule, name: nameOf(rule), own: isPersonal(store, rule) }))
+    .map((rule) => ({ rule, name: meant(nameOf(rule)), own: isPersonal(store, rule) }))
     .sort((a, b) => Number(b.own) - Number(a.own) || kinds(b.name) - kinds(a.name));
   if (all.length === 0) return ingredients;
   const found = new Map<string, Rule | undefined>();
   const find = (name: string) => {
-    if (!found.has(name)) found.set(name, all.find((r) => covers(r.name, name))?.rule);
+    if (!found.has(name)) found.set(name, all.find((r) => covers(r.name, meant(name)))?.rule);
     return found.get(name);
   };
   return ingredients.map((i) => {
@@ -55,25 +56,26 @@ export function applyRules<T extends Pick<Line, "text" | "heading">>(store: Stor
     const rule = i.heading || !name ? undefined : find(name);
     if (!rule) return i;
     if (!rule.replacement) return { ...i, rule, skip: true };
-    const text = replace(i.text, rule).slice(0, maxLength.ingredient.text);
+    const text = replace(i.text, rule, meant).slice(0, maxLength.ingredient.text);
     return { ...i, ...parseIngredient(text), text, rule, was: i.text };
   });
 }
 
 /** What to use instead of a line, in the amount that comes to the same. */
-export function replace(line: string, rule: Pick<Rule, "ingredient" | "replacement">): string {
+export function replace(line: string, rule: Pick<Rule, "ingredient" | "replacement">, meant = (name: string) => name): string {
   const from = parseIngredient(rule.ingredient);
   const to = parseIngredient(rule.replacement);
   const { name, unit } = parseIngredient(line);
+  const food = findFood(meant(name));
   if (to.quantity !== null) {
     // "chili" is as good as "1 chili".
-    const n = times(line, from.quantity ?? 1, from.unit, findFood(name));
+    const n = times(line, from.quantity ?? 1, from.unit, food);
     return n === undefined ? to.name : scaleIngredient(rule.replacement, n);
   }
   // Without amounts in the rule, a decilitre stays a decilitre. A number of
   // pieces only stays if both come in pieces, or one chili would be "1 sambal oelek".
   const measured = grams[unit] !== undefined || decilitres[unit] !== undefined || containers.has(unit);
-  const counted = (unit === "" || unit === "pcs") && Boolean(findFood(name)?.piece && findFood(to.name)?.piece);
+  const counted = (unit === "" || unit === "pcs") && Boolean(food?.piece && findFood(meant(to.name))?.piece);
   return measured || counted ? renameIngredient(line, to.name) : to.name;
 }
 
