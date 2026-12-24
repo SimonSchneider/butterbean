@@ -93,6 +93,7 @@ export interface Types {
     servings: number | null;
     note: string;
     createdAt: number | null;
+    shoppedAt: number | null;
   };
   queued: {
     recipe: string | null;
@@ -122,7 +123,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   recipeTag: { recipe: null, name: "" },
   rating: { recipe: null, user: "", stars: null },
   plan: { name: "" },
-  meal: { date: "", slot: "", recipe: null, title: "", servings: null, note: "", createdAt: null },
+  meal: { date: "", slot: "", recipe: null, title: "", servings: null, note: "", createdAt: null, shoppedAt: null },
   queued: { recipe: null, title: "", addedAt: null },
 };
 

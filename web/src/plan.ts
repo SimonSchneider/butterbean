@@ -1,6 +1,7 @@
 // Everything the app does with meal plans, on top of the store.
 import { hash } from "./lists.ts";
 import { maxLength } from "./schema.gen.ts";
+import { readRecipe } from "./recipes/recipes.ts";
 import type { Row, Store } from "./sync/store.ts";
 
 /** The meals of a day, in order. "" is for whatever has no fixed time. */
@@ -125,6 +126,29 @@ export function postpone(store: Store, meal: Row<"meal">): void {
     if (meal.recipe) putQueued(store, meal.scope, meal.recipe, titleOf(store, meal));
     store.remove(meal);
   });
+}
+
+/** A planned meal with what it takes to cook it. */
+export interface MealToShop {
+  meal: Row<"meal">;
+  ingredients: Row<"ingredient">[];
+  /** How much of the recipe to make. */
+  factor: number;
+}
+
+/** The meals of these days that need shopping for, first to last. Days gone by don't. */
+export function mealsToShop(store: Store, plan: string, days: string[], now = today()): MealToShop[] {
+  const meals = mealsByDay(store, plan);
+  return days
+    .filter((day) => day >= now)
+    .flatMap((day) => meals.get(day) ?? [])
+    .flatMap((meal) => {
+      const full = meal.recipe ? readRecipe(store, meal.recipe) : undefined;
+      const ingredients = full?.ingredients.filter((i) => !i.heading) ?? [];
+      // Without a known number of servings, a recipe counts as one.
+      const usual = full?.recipe.servings || 1;
+      return ingredients.length > 0 ? [{ meal, ingredients, factor: (meal.servings ?? usual) / usual }] : [];
+    });
 }
 
 // The queue

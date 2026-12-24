@@ -174,6 +174,7 @@ var Types = []Type{
 		{Name: "servings", Kind: Number}, // null means as many as the recipe makes
 		{Name: "note", Kind: String},
 		{Name: "createdAt", Kind: Number},
+		{Name: "shoppedAt", Kind: Number}, // when its ingredients went on a shopping list
 	}},
 	// A recipe to cook some time. Its id is made of the recipe's, so that a
 	// recipe is in the queue once, whoever put it there.
