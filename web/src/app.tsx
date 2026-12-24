@@ -13,6 +13,7 @@ import { Lists } from "./screens/Lists.tsx";
 import { Missing } from "./screens/Missing.tsx";
 import { EditRecipe, NewRecipe } from "./screens/EditRecipe.tsx";
 import { Plan } from "./screens/Plan.tsx";
+import { Swipe } from "./screens/Swipe.tsx";
 import { Recipe } from "./screens/Recipe.tsx";
 import { Book, Recipes } from "./screens/Recipes.tsx";
 import { Sharing } from "./screens/Sharing.tsx";
@@ -123,6 +124,7 @@ function Screens(props: { onJoined: () => void }) {
   if ((params = match("/recipes/:id/edit", path))) return <EditRecipe key={path} id={params["id"]!} />;
   if ((params = match("/recipes/:id", path))) return <Recipe key={path} id={params["id"]!} />;
   if ((params = match("/books/:id", path))) return <Book key={path} id={params["id"]!} />;
+  if (path === "/plan/swipe") return <Swipe />;
   if ((params = match("/sharing/:id", path))) return <Sharing key={path} id={params["id"]!} />;
   if ((params = match("/invite/:token", path))) return <Invite token={params["token"]!} onAccepted={props.onJoined} />;
   return (

@@ -184,6 +184,7 @@ const icons = {
   more: "M5 12h.01M12 12h.01M19 12h.01",
   handle: "M5 9h14M5 15h14",
   next: "M9 5l7 7-7 7",
+  undo: "M9 5L4 10l5 5M4 10h10a5.500 5.500 0 010 11h-3",
   check: "M5 12.500l4.5 4.500L19 7.5",
 };
 

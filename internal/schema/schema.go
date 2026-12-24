@@ -183,6 +183,16 @@ var Types = []Type{
 		{Name: "title", Kind: String, Max: 200},
 		{Name: "addedAt", Kind: Number},
 	}},
+	// What a person answered when the plan suggested a recipe. Its id is made
+	// of the user's and the recipe's. web/src/suggest.ts explains the use.
+	{Name: "swipe", Fields: []Field{
+		{Name: "recipe", Kind: Ref},
+		{Name: "user", Kind: String, Max: 64},
+		{Name: "yes", Kind: Number},    // how many times, ever
+		{Name: "no", Kind: Number},     // how many times, ever
+		{Name: "passes", Kind: Number}, // how many times no since the last yes
+		{Name: "at", Kind: Number},     // when they answered last
+	}},
 }
 
 // Lookup finds a type by name.
