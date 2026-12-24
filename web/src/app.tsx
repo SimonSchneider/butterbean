@@ -160,7 +160,7 @@ export function Welcome(props: { offline: boolean }) {
     <main class="welcome">
       <img src="/icon.svg" alt="" width="96" height="96" />
       <h1>Butterbean</h1>
-      <p>{props.offline ? "Butterbean can’t reach its server. You need a connection to sign in the first time." : "Shopping lists that work anywhere in the shop."}</p>
+      <p>{props.offline ? "Butterbean can’t reach its server. You need a connection to sign in the first time." : "Recipes, meal plans and shopping lists for your household."}</p>
       {props.offline ? (
         <button type="button" class="primary" onClick={() => location.reload()}>
           Try again

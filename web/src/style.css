@@ -1023,6 +1023,7 @@ main:has(.swipe) {
 }
 
 .toast button {
+  flex: none;
   border: 0;
   color: inherit;
   background: none;
