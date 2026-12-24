@@ -4,9 +4,9 @@ import { guessCategory, type BuiltIn } from "../guess.ts";
 import { hash, meaning, sameName } from "../lists.ts";
 import { covers, readName } from "../names.ts";
 import type { Found } from "../offers/offers.ts";
-import type { Product } from "../offers/regular.ts";
+import { fresh, type Product } from "../offers/regular.ts";
 import type { Row, Store } from "../sync/store.ts";
-import { containers, decilitres, findFood, firstChoice, grams, middle, nothing, packSize, weigh, weight, withTin, type Food } from "./energy.ts";
+import { containers, decilitres, findFood, firstChoice, grams, herbs, inGrams, middle, nothing, packSize, small, weigh, weight, withTin, type Food } from "./energy.ts";
 import { lookupName, parseIngredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
 import { applyRules } from "./rules.ts";
@@ -45,7 +45,7 @@ export interface Cost {
 
 /** How many times the quantity goes into the line. Undefined if they can't be compared. */
 export function times(line: string, quantity: number, unit: string, food: Food | undefined): number | undefined {
-  const parsed = parseIngredient(line);
+  const parsed = inGrams(parseIngredient(line), food);
   const amount = middle(parsed);
   if (amount === null || !(quantity > 0)) return undefined;
   const single = (u: string) => (u === "pcs" ? "" : u);
@@ -85,10 +85,11 @@ export function priceName(name: string): string {
 // product: "pastasås basilika" at the price of basil. Spices, saffron and herbs
 // do cost that much, but nobody uses 100 g.
 const dearest: Partial<Record<BuiltIn, number>> = { meat: 900, dairy: 600, snacks: 600 };
-const total = 700;
+const most = 700;
+const mostOfAll = 1500;
 
 function plausible(kronor: number, grams: number | undefined, name: string): boolean {
-  if (kronor > total && !(grams && grams > 1000)) return false;
+  if (kronor > (grams && grams > 1000 ? mostOfAll : most)) return false;
   const category = guessCategory(name);
   return !grams || grams <= 100 || (kronor / grams) * 1000 <= (category ? (dearest[category] ?? 400) : 600);
 }
@@ -111,10 +112,11 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
   const out: Cost = { kronor: 0, known: 0, saved: 0, lines: [], skipped: [], unsure: false };
   for (const { text, heading } of ingredients) {
     if (heading || !text.trim()) continue;
-    const parsed = parseIngredient(text);
-    const { name, quantity } = parsed;
-    const meant = lookupName(parsed, meaning);
+    const read = parseIngredient(text);
+    const { name, quantity } = read;
+    const meant = lookupName(read, meaning);
     const food = findFood(meant);
+    const parsed = inGrams(read, food);
     const price = findPrice(prices, book, name, meant, food);
     if (!name || isPantry(meant) || (free(food) && !price)) continue; // costs next to nothing
     if (quantity === null) {
@@ -131,6 +133,7 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
       const n = compare ? times(text, 1, comparePer === "st" ? "" : (comparePer ?? ""), food) : undefined;
       return n === undefined ? undefined : n * compare!;
     };
+    const freshHerb = food && herbs.has(food.name) && (small[parsed.unit] !== undefined || /(?<!\p{L})(?:färska?|fresh)(?!\p{L})/iu.test(text));
     let ordinary: Product | undefined;
     let usual: number | undefined;
     if (line.kronor === undefined && containers.has(withTin(parsed, food).unit)) {
@@ -140,7 +143,7 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
       if (usual !== undefined && !plausible(usual, middle(parsed)! * ordinary!.packSize!, meant)) usual = undefined;
     }
     if (line.kronor === undefined && usual === undefined) {
-      ordinary = regular?.(priceName(meant), readName(meant).variety);
+      ordinary = regular?.(priceName(meant), [...readName(meant).variety, ...(freshHerb ? [fresh] : [])]);
       usual = ordinary && costs(ordinary);
       if (usual !== undefined && !plausible(usual, weight(text, withTin(parsed, food), food ?? nothing), meant)) usual = undefined;
     }

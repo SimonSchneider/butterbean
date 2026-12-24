@@ -94,7 +94,8 @@ function search(name: string): Food | undefined {
   return herbs.has(best.food.name) ? nothing : undefined;
 }
 
-const herbs = new Set(["persilja", "dill", "basilika", "koriander", "mynta", "timjan", "rosmarin", "oregano", "salvia", "dragon", "mejram", "körvel", "gräslök"]);
+/** Sold both in pots and dried in jars. */
+export const herbs = new Set(["persilja", "dill", "basilika", "koriander", "mynta", "timjan", "rosmarin", "oregano", "salvia", "dragon", "mejram", "körvel", "gräslök"]);
 
 export const grams: Record<string, number> = { g: 1, hg: 100, kg: 1000, oz: 28.35, lb: 453.6 };
 export const decilitres: Record<string, number> = { ml: 0.01, cl: 0.1, dl: 1, l: 10, krm: 0.01, tsp: 0.05, tbsp: 0.15, cup: 2.4 };
@@ -102,7 +103,7 @@ export const decilitres: Record<string, number> = { ml: 0.01, cl: 0.1, dl: 1, l:
 const bunches: Record<string, number> = { sparris: 250, rädisa: 150, salladslök: 100, morot: 500 };
 /** Grams on a plate, uncooked. */
 const portions: Record<string, number> = { ris: 75, basmatiris: 75, jasminris: 75, pasta: 90, fullkornspasta: 90, äggnudlar: 65, risnudlar: 65, bulgur: 75, couscous: 75, matvete: 75, quinoa: 75, potatis: 225 };
-const small: Record<string, number> = { pinch: 0.5, drop: 0.05, sprig: 2, handful: 30, bunch: 25, pot: 25 };
+export const small: Record<string, number> = { pinch: 0.5, drop: 0.05, sprig: 2, handful: 30, bunch: 25, pot: 25 };
 export const containers = new Set(["can", "jar", "bottle", "package", "bag"]);
 const size = /((?<!\p{L})(?:à|a|each)\s*)?(?:ca\.?\s*)?(\d+(?:[.,]\d+)?)\s*(kg|hg|g|ml|cl|dl|l)(?!\p{L})/iu;
 
@@ -171,6 +172,16 @@ function tinned(line: string, parsed: Ingredient, food: Food): number | undefine
 
 const tinnedWhole = new Set(["krossade tomater", "hela tomater", "kokosmjölk", "lätt kokosmjölk"]);
 
+/** "220 kikärtor" is grams: nobody counts them, nor 100 potatoes. */
+export function inGrams(parsed: Ingredient, food: Food | undefined): Ingredient {
+  const n = middle(parsed);
+  const many = food && n !== null && parsed.unit === "" && (food.piece === null ? n >= 50 : n >= 100 && n * food.piece > 5000);
+  return many ? { ...parsed, unit: "g" } : parsed;
+}
+
+/** Nobody puts more of one thing in a recipe, so it must have been misread. */
+const mostEnergy = 15_000;
+
 /** "1 krossade tomater" is a tin of them. */
 export function withTin(parsed: Ingredient, food: Food | undefined): Ingredient {
   const tin = food?.piece === null && (tinnedWhole.has(food.name) || tins[food.name]);
@@ -181,11 +192,12 @@ export function withTin(parsed: Ingredient, food: Food | undefined): Ingredient 
 export function energyOf(line: string, meaning = (name: string) => name): number | undefined {
   const read = parseIngredient(line);
   let food = findFood(lookupName(read, meaning));
-  const parsed = withTin(read, food);
+  const parsed = withTin(inGrams(read, food), food);
   if (food?.kcal === 0) return 0;
   if (parsed.unit === "can" && food?.name === "röda linser") food = findFood("kokta linser")!; // nobody sells dry ones in tins
   const g = food && tinned(line, parsed, food);
-  return g === undefined ? undefined : (g * food!.kcal) / 100;
+  const kcal = g === undefined ? undefined : (g * food!.kcal) / 100;
+  return kcal === undefined || kcal > mostEnergy ? undefined : kcal;
 }
 
 export function estimateEnergy(lines: Pick<Line, "text" | "heading">[], meaning?: (name: string) => string): Energy {
