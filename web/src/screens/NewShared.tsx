@@ -3,17 +3,19 @@ import { maxLength } from "../schema.gen.ts";
 import { useStore } from "../ui/context.tsx";
 import { Sheet } from "../ui/widgets.tsx";
 
-/** Names a new list or book, and offers to share it with a household. */
+/** Names a new list, book or plan, and offers to share it with a household. */
 export function NewShared(props: {
-  type: "list" | "book";
+  type: "list" | "book" | "plan";
   title: string;
   action: string;
+  /** What to call it, unless people change it. */
+  name?: string;
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
   const store = useStore();
   const households = store.all("household").filter((h) => store.can("editor", h.id));
-  const [name, setName] = useState("");
+  const [name, setName] = useState(props.name ?? "");
   const [household, setHousehold] = useState(households[0]?.id ?? "");
   return (
     <Sheet title={props.title} onClose={props.onClose}>

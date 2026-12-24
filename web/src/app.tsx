@@ -12,6 +12,7 @@ import { List } from "./screens/List.tsx";
 import { Lists } from "./screens/Lists.tsx";
 import { Missing } from "./screens/Missing.tsx";
 import { EditRecipe, NewRecipe } from "./screens/EditRecipe.tsx";
+import { Plan } from "./screens/Plan.tsx";
 import { Recipe } from "./screens/Recipe.tsx";
 import { Book, Recipes } from "./screens/Recipes.tsx";
 import { Sharing } from "./screens/Sharing.tsx";
@@ -126,10 +127,11 @@ function Screens(props: { onJoined: () => void }) {
   if ((params = match("/invite/:token", path))) return <Invite token={params["token"]!} onAccepted={props.onJoined} />;
   return (
     <>
-      {path === "/" ? <Lists /> : path === "/recipes" ? <Recipes /> : path === "/households" ? <Households /> : path === "/account" ? <Account /> : <Missing what="page" back="/" />}
+      {path === "/" ? <Lists /> : path === "/recipes" ? <Recipes /> : path === "/plan" ? <Plan view="calendar" /> : path === "/plan/queue" ? <Plan view="queue" /> : path === "/households" ? <Households /> : path === "/account" ? <Account /> : <Missing what="page" back="/" />}
       <nav class="tabs">
         <Tab href="/" path={path} icon="list" label="Lists" />
         <Tab href="/recipes" path={path} icon="recipe" label="Recipes" />
+        <Tab href="/plan" path={path === "/plan/queue" ? "/plan" : path} icon="plan" label="Plan" />
         <Tab href="/households" path={path} icon="home" label="Households" />
         <Tab href="/account" path={path} icon="account" label="Account" />
       </nav>
@@ -137,7 +139,7 @@ function Screens(props: { onJoined: () => void }) {
   );
 }
 
-function Tab(props: { href: string; path: string; icon: "list" | "recipe" | "home" | "account"; label: string }) {
+function Tab(props: { href: string; path: string; icon: "list" | "recipe" | "plan" | "home" | "account"; label: string }) {
   return (
     <Link href={props.href} aria-current={props.href === props.path ? "page" : undefined}>
       <Icon name={props.icon} />

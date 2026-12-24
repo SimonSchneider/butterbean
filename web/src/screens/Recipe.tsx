@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { formatDay, lastCooked, today } from "../plan.ts";
 import { scaleIngredient } from "../recipes/ingredient.ts";
 import { addToList, isPantry } from "../recipes/shopping.ts";
 import type { Line } from "../recipes/lines.ts";
@@ -9,12 +10,14 @@ import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
+import { PlanRecipe } from "./PlanRecipe.tsx";
 
 export function Recipe(props: { id: string }) {
   const store = useStore();
   const { toast } = useApp();
   const full = readRecipe(store, props.id);
-  const [wanted, setWanted] = useState<number>();
+  const [wanted, setWanted] = useState(plannedServings);
+  const [planning, setPlanning] = useState(false);
   const [shopping, setShopping] = useState(false);
   if (!full) return <Missing what="recipe" back="/recipes" />;
   const { recipe, ingredients, steps, tags } = full;
@@ -22,6 +25,7 @@ export function Recipe(props: { id: string }) {
   // Without a known number of servings, it scales by whole batches.
   const usual = recipe.servings ?? 1;
   const servings = wanted ?? usual;
+  const cooked = lastCooked(store).get(recipe.id);
   const source = webAddress(recipe.sourceUrl);
   const times = [
     recipe.prepMinutes && `${formatMinutes(recipe.prepMinutes)} preparation`,
@@ -56,7 +60,12 @@ export function Recipe(props: { id: string }) {
       )}
       {times.length > 0 && <p class="hint">{times.join(" · ")}</p>}
       {tags.length > 0 && <p class="hint">{tags.map((t) => t.name).join(" · ")}</p>}
+      {cooked && <p class="hint">{cooked === today() ? "On the menu today" : `Last cooked ${formatDay(cooked, "short")}`}</p>}
       <Rating recipe={recipe} canEdit={canEdit} />
+      <button type="button" class="wide shop" onClick={() => setPlanning(true)}>
+        <Icon name="plan" /> Plan
+      </button>
+      {planning && <PlanRecipe recipe={recipe} servings={wanted ?? null} onClose={() => setPlanning(false)} />}
 
       {ingredients.length > 0 && (
         <section aria-label="Ingredients">
@@ -136,6 +145,12 @@ export function Recipe(props: { id: string }) {
       )}
     </Screen>
   );
+}
+
+/** How many servings were planned, when coming from the calendar. */
+function plannedServings(): number | undefined {
+  const n = Number(new URLSearchParams(location.search).get("servings"));
+  return n > 0 && Number.isFinite(n) ? n : undefined;
 }
 
 const LAST_LIST = "butterbean.lastList";
