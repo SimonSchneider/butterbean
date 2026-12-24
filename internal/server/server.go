@@ -16,6 +16,7 @@ import (
 
 	"github.com/simonschneider/butterbean/internal/auth"
 	"github.com/simonschneider/butterbean/internal/store"
+	"github.com/simonschneider/butterbean/internal/webimport"
 )
 
 const (
@@ -28,13 +29,14 @@ type Server struct {
 	store *store.Store
 	auth  *auth.Auth
 	hub   *hub
+	web   *webimport.Importer
 	done  context.Context
 }
 
 // New builds the handler. Live update connections end when done is cancelled,
 // so that they don't hold up a shutdown.
 func New(done context.Context, st *store.Store, a *auth.Auth, publicURL *url.URL, webApp fs.FS) (http.Handler, error) {
-	s := &Server{store: st, auth: a, hub: newHub(), done: done}
+	s := &Server{store: st, auth: a, hub: newHub(), web: webimport.New(), done: done}
 	mux := http.NewServeMux()
 	a.Register(mux)
 	mux.HandleFunc("GET /healthz", s.health)
@@ -50,6 +52,7 @@ func New(done context.Context, st *store.Store, a *auth.Auth, publicURL *url.URL
 	mux.HandleFunc("DELETE /api/scopes/{scope}/households/{household}", s.signedIn(s.unshareWithHousehold))
 	mux.HandleFunc("GET /api/invites/{token}", s.signedIn(s.previewInvite))
 	mux.HandleFunc("POST /api/invites/{token}/accept", s.signedIn(s.acceptInvite))
+	mux.HandleFunc("POST /api/import", s.signedIn(s.importRecipe))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeError(w, store.ErrNotFound) })
 	mux.Handle("/", staticFiles(webApp))
 
@@ -247,6 +250,29 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request, session au
 	}
 	s.hub.notify(affected, "")
 	writeJSON(w, http.StatusOK, p)
+	return nil
+}
+
+// importRecipe reads a recipe from a website. It saves nothing: the web app
+// does that, like with every other recipe.
+func (s *Server) importRecipe(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	var req struct {
+		URL string `json:"url"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		return err
+	}
+	recipe, err := s.web.Import(r.Context(), req.URL)
+	for _, expected := range []error{webimport.ErrAddress, webimport.ErrUnreachable, webimport.ErrRefused, webimport.ErrNoRecipe} {
+		if errors.Is(err, expected) {
+			writeJSON(w, http.StatusUnprocessableEntity, apiError{err.Error()})
+			return nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, recipe)
 	return nil
 }
 

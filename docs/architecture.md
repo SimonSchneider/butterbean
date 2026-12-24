@@ -82,6 +82,8 @@ Each user has a separate on-device database. The device names its user in every 
 
 Imports, scraping and sharing are ordinary JSON endpoints, called through [api.ts](../web/src/api.ts). If the result should be available offline, write it as entities. When the server itself changes entities, it has to go through the store's merging with a stamp from its own clock, and then notify the users concerned, as `Sync` does. Nothing needs this yet.
 
+**Importing from websites.** `POST /api/import` fetches a page and answers with the recipe in it, from the schema.org data that sites publish for search engines. It saves nothing: the app shows the result in its recipe form and saves it like any other. The address comes from a user, and the server is often inside a home network, so [fetch.go](../internal/webimport/fetch.go) only connects to public addresses on ports 80 and 443. It checks the address of each connection as it's made, which covers redirects and names that resolve to something private. Keep it that way for anything else that fetches what users ask for.
+
 ## The app shell
 
 [sw.ts](../web/src/sw.ts) caches the app's own files, never data. A new version is fetched in the background and used the next time the app opens.

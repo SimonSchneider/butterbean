@@ -3,6 +3,7 @@ import { api, loginUrl, type User } from "./api.ts";
 import { Account } from "./screens/Account.tsx";
 import { Categories } from "./screens/Categories.tsx";
 import { Households } from "./screens/Households.tsx";
+import { ImportRecipe } from "./screens/ImportRecipe.tsx";
 import { Invite } from "./screens/Invite.tsx";
 import { List } from "./screens/List.tsx";
 import { Lists } from "./screens/Lists.tsx";
@@ -104,6 +105,7 @@ function Screens(props: { onJoined: () => void }) {
   if ((params = match("/lists/:id/stores", path))) return <Shops list={params["id"]!} />;
   if ((params = match("/lists/:id/stores/:shop", path))) return <Shop key={path} list={params["id"]!} id={params["shop"]!} />;
   if (path === "/recipes/new") return <NewRecipe />;
+  if (path === "/recipes/import") return <ImportRecipe />;
   if ((params = match("/recipes/:id/edit", path))) return <EditRecipe key={path} id={params["id"]!} />;
   if ((params = match("/recipes/:id", path))) return <Recipe key={path} id={params["id"]!} />;
   if ((params = match("/books/:id", path))) return <Book key={path} id={params["id"]!} />;

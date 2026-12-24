@@ -20,6 +20,7 @@ import (
 	"github.com/simonschneider/butterbean/internal/auth"
 	"github.com/simonschneider/butterbean/internal/oidctest"
 	"github.com/simonschneider/butterbean/internal/store"
+	"github.com/simonschneider/butterbean/internal/webimport"
 )
 
 type env struct {
@@ -320,6 +321,17 @@ func TestSharingEndToEnd(t *testing.T) {
 	// Live connections end when the server shuts down.
 	e.stop()
 	for range bert {
+	}
+}
+
+func TestImportStaysOutOfTheServersNetwork(t *testing.T) {
+	e := newEnv(t)
+	body := map[string]string{"url": e.url + "/healthz"}
+	e.anonymous().call("POST", "/api/import", body, 401, nil)
+	var res apiError
+	e.login("anna").call("POST", "/api/import", body, 422, &res)
+	if res.Error != webimport.ErrUnreachable.Error() {
+		t.Error(res.Error)
 	}
 }
 

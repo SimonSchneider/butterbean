@@ -22,6 +22,22 @@ export interface InvitePreview {
   invitedBy: string;
 }
 
+/** A recipe as a website describes it. */
+export interface WebRecipe {
+  title: string;
+  description: string;
+  servings: string;
+  prepMinutes: number;
+  cookMinutes: number;
+  ingredients: string[];
+  steps: { text: string; heading: boolean }[];
+  tags: string[];
+  nutrition: string;
+  sourceName: string;
+  sourceUrl: string;
+  photoUrl: string;
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, signal: AbortSignal.timeout(30_000) };
   if (body !== undefined) {
@@ -56,6 +72,8 @@ export const api = {
   unshareWithHousehold: (scope: string, household: string) =>
     call<void>("DELETE", `/api/scopes/${id(scope)}/households/${id(household)}`),
 
+  importRecipe: (url: string) => call<WebRecipe>("POST", "/api/import", { url }),
+
   previewInvite: (token: string) => call<InvitePreview>("GET", `/api/invites/${id(token)}`),
   acceptInvite: (token: string) => call<InvitePreview>("POST", `/api/invites/${id(token)}/accept`),
 };
@@ -67,6 +85,7 @@ export function errorMessage(err: unknown): string {
     if (err.status === 403) return "Only owners can do this.";
     if (err.status === 404) return "This no longer exists, or you no longer have access.";
     if (err.status === 409) return "There has to be at least one owner.";
+    if (err.status === 422) return err.message; // written for the user
     return "Something went wrong on the server. Try again in a moment.";
   }
   return "This needs a connection to the server. Try again when you’re online.";
