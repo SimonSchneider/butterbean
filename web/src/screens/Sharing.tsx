@@ -25,6 +25,8 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"household"> }) {
   const [info, setInfo] = useState<SharingInfo>();
   const [error, setError] = useState<string>();
   const [link, setLink] = useState<string>();
+  // Switches people flipped, until the server's answer has come through.
+  const [flipped, setFlipped] = useState<Record<string, boolean>>({});
   const [confirming, setConfirming] = useState<"delete" | "leave">();
 
   const isHousehold = root.type === "household";
@@ -47,6 +49,8 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"household"> }) {
     if (scope.cursor > 0) void load();
     else if (status === "offline" || status === "signedOut") setError(errorMessage(undefined));
   }, [scope.cursor, scope.members, scope.households.join(), scope.role, status]);
+
+  useEffect(() => setFlipped({}), [scope.households.join()]);
 
   const change = (action: Promise<unknown>) => action.then(load, (err) => toast({ text: errorMessage(err) }));
 
@@ -186,15 +190,15 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"household"> }) {
                   <span>Everyone in {h.name}</span>
                   <input
                     type="checkbox"
-                    checked={scope.households.includes(h.id)}
+                    checked={flipped[h.id] ?? scope.households.includes(h.id)}
                     disabled={!info}
-                    onChange={(e) =>
-                      void change(
-                        e.currentTarget.checked
-                          ? api.shareWithHousehold(root.id, h.id, "editor")
-                          : api.unshareWithHousehold(root.id, h.id),
-                      )
-                    }
+                    onChange={(e) => {
+                      const on = e.currentTarget.checked;
+                      setFlipped({ ...flipped, [h.id]: on });
+                      const action = on ? api.shareWithHousehold(root.id, h.id, "editor") : api.unshareWithHousehold(root.id, h.id);
+                      action.catch(() => setFlipped({}));
+                      void change(action);
+                    }}
                   />
                 </label>
               </li>
