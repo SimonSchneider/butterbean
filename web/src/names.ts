@@ -184,6 +184,12 @@ const kinds = new Map(Object.entries(varieties).map(([food, all]) => [form(food)
 const prepared = new Set(preparation.split(/\s+/).map(form));
 const kept = new Map(Object.entries(soldAs).map(([word, foods]) => [form(word), new Set(list(foods))]));
 
+/** Whether the words only say what to do with a thing, such as "finely chopped". */
+export function isPreparation(text: string): boolean {
+  const all = tokens(text);
+  return all.length > 0 && all.every((w) => prepared.has(w));
+}
+
 /** Replaces other names for a thing by the first one, the longest first. */
 function unify(all: string[]): string[] {
   const out: string[] = [];

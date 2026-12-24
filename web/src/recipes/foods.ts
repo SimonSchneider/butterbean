@@ -18,27 +18,38 @@ export const foods = `
 40 884 90 - solrosolja, sunflower oil
 38 884 90 - sesamolja, sesame oil
 6165 881 90 - kokosolja, kokosfett, coconut oil
+53 323 95 - lätt majonnäs, lättmajonnäs
 50 666 95 - majonnäs, mayonnaise, mayo
 5758 762 95 - aioli
 123 60 103 - mjölk, standardmjölk, milk, whole milk, helmjölk
 150 47 103 - mellanmjölk
 151 39 103 - lättmjölk
 1715 374 100 - vispgrädde, grädde, vispad grädde, heavy cream, whipping cream, double cream, cream
+1712 145 100 - havregrädde, havrebaserad matlagningsgrädde, imat
 1717 162 100 - matlagningsgrädde, matgrädde, cooking cream, single cream
 1714 137 100 - kaffegrädde
 1713 128 100 - gräddfil, sour cream, soured cream
+7139 138 100 - lätt crème fraiche, lätt creme fraiche, lätt fraiche, lättfraiche
 1719 323 100 - crème fraiche, creme fraiche, créme fraiche, fraiche
 114 57 103 - filmjölk, fil, buttermilk, kärnmjölk
 124 56 103 - yoghurt, naturell yoghurt, yogurt, natural yoghurt, plain yogurt
-6113 109 103 - turkisk yoghurt, grekisk yoghurt, greek yogurt, greek yoghurt, matlagningsyoghurt
+6113 109 103 - turkisk yoghurt, grekisk yoghurt, greek yogurt, greek yoghurt, matlagningsyoghurt, matyoghurt
 3243 64 100 - kvarg, kesella, quark
+700 48 103 - havremjölk, havredryck, havredryck naturell, oat milk
+5150 26 103 - mandelmjölk, mandeldryck
+6902 33 103 - sojamjölk, sojadryck, soy milk
+101 343 100 - mascarpone, mascarponeost
 70 100 100 - keso, cottage cheese
 107 276 100 - färskost, philadelphiaost, philadelphia, cream cheese
 7022 146 100 - ricotta
 116 358 130 - kondenserad mjölk, sötad kondenserad mjölk, condensed milk
-96 358 40 - ost, hårdost, riven ost, prästost, herrgårdsost, gouda, cheddar, gratängost, cheddarost, västerbottensost, västerbottenost, cheese
+96 358 40 - ost, hårdost, riven ost, prästost, herrgårdsost, gouda, gratängost, cheese, svecia, grevéost, grevé, edamer
+96 358 40 - cheddar, cheddarost
+96 358 40 - västerbottensost, västerbottenost
+96 358 40 - gruyère, gruyere, emmentaler
 103 428 40 - parmesan, parmesanost, parmigiano, grana padano, pecorino
 2255 214 45 125 mozzarella, buffelmozzarella
+2255 214 45 125 burrata
 94 272 60 - fetaost, salladsost, feta, feta cheese
 100 292 - 200 halloumi, grillost
 82 336 60 - ädelost, gorgonzola, blue cheese, grönmögelost
@@ -63,7 +74,16 @@ export const foods = `
 828 351 80 - mannagryn, semolina
 6872 345 75 - polenta, polentagryn, majsmjöl
 829 353 80 - bulgur
-831 361 80 - couscous
+831 361 80 - couscous, pärlcouscous, fullkornscouscous, israelisk couscous
+832 108 65 - kokt couscous
+3136 128 65 - kokt bulgur
+829 353 80 - matvete, havreris, matkorn
+3518 140 70 - kokt quinoa
+2515 113 65 - kokt ris, kokt basmatiris, kokt jasminris
+846 128 60 - kokt pasta, kokt spaghetti, kokta makaroner
+852 132 - - gnocchi
+852 132 50 - färsk pasta, färsk tagliatelle, färsk fettuccine
+872 186 - - tortellini, färsk tortellini, ravioli, färsk ravioli
 7025 356 80 - quinoa
 2475 359 85 - basmatiris
 2477 354 85 - jasminris
@@ -74,6 +94,7 @@ export const foods = `
 845 358 40 - pasta, spaghetti, spagetti, makaroner, penne, tagliatelle, fusilli, linguine, rigatoni, lasagneplattor, macaroni, farfalle, orzo, fettuccine
 848 345 40 - fullkornspasta
 870 377 - 65 äggnudlar, nudlar, noodles, egg noodles, ramennudlar
+2079 130 - 200 udonnudlar, kokta nudlar
 4447 360 - 65 risnudlar, rice noodles
 819 350 - 50 glasnudlar, glass noodles
 1892 405 90 - socker, strösocker, sugar, caster sugar, granulated sugar, råsocker, pärlsocker
@@ -106,8 +127,9 @@ export const foods = `
 1567 522 65 - linfrön, linfrö, flax seeds
 6157 448 70 - chiafrön, chia seeds
 1565 352 - 400 kokosnöt
+1564 690 35 - kokosflingor, riven kokos, kokos, desiccated coconut
 1590 239 100 - kokosmjölk, coconut milk
-1566 80 100 - lätt kokosmjölk, light coconut milk
+1566 80 100 - lätt kokosmjölk, coconut milk light
 1590 239 100 - kokosgrädde, coconut cream
 951 182 - - nötfärs, köttfärs, ground beef, minced beef, beef mince
 2499 213 - - blandfärs
@@ -140,6 +162,7 @@ export const foods = `
 1516 268 - 12 prinskorv
 1518 270 - 100 salsiccia, färskkorv, sausage
 2238 160 - 100 chorizo
+1514 372 - 90 kabanoss, cabanossi
 1498 430 - 5 salami
 1102 217 - 15 köttbullar, meatballs
 924 108 - - lammstek, lammkött, lamb
@@ -162,8 +185,11 @@ export const foods = `
 1258 56 - 125 rödspätta
 1243 108 - 30 strömming
 4608 235 - - inlagd sill, sill
+1275 189 - - tonfisk i olja
 1278 106 - - tonfisk, tonfisk i vatten, tuna
+1271 284 - 20 sardiner, sardiner i olja, sardines
 1395 77 - 8 räkor, räka, shrimp, prawns
+6168 71 - - kräftstjärtar, kräftor
 1390 108 - - musslor, blåmusslor, mussels
 1397 125 - - krabba, crab
 1265 215 - 5 ansjovis, ansjovisfiléer
@@ -196,23 +222,28 @@ export const foods = `
 4937 25 60 12 körsbärstomater, cocktailtomater, småtomater, cherry tomato
 422 22 100 - krossade tomater, passerade tomater, finkrossade tomater, crushed tomatoes, chopped tomatoes, passata
 407 25 100 - hela tomater, konserverade tomater, tinned tomatoes
+408 18 103 - tomatjuice
 410 84 110 - tomatpuré, tomatpure, tomato paste, tomato puree
 365 190 55 8 soltorkade tomater, sun-dried tomatoes
 339 13 60 350 gurka, slanggurka, cucumber
-487 59 60 - inlagd gurka
+487 59 60 - inlagd gurka, pressgurka
+420 83 60 110 inlagd rödlök, picklad rödlök, picklad lök, syltlök, inlagd lök
+2058 607 25 - rostad lök, friterad lök
 489 9 60 30 saltgurka, cornichons, smörgurka, ättiksgurka
 488 78 100 - bostongurka
 351 22 60 150 paprika, röd paprika, bell pepper, pepper red
 381 24 60 150 gul paprika
 350 18 60 150 grön paprika
 380 49 50 15 chili, röd chili, chilipeppar, chilifrukt, chilli, jalapeño, jalapeno
+380 49 60 15 inlagd jalapeño, inlagd chili, picklad jalapeño, picklad chili
 362 14 - 250 zucchini, squash, courgette
 372 19 - 300 aubergine, eggplant
 353 26 - 1000 pumpa, butternutpumpa, butternutsquash, pumpkin
 325 36 - 300 broccoli, broccolibuketter
 322 25 - 600 blomkål, blomkålshuvud, cauliflower
 327 44 - 15 brysselkål, brussels sprouts
-370 32 35 1000 vitkål, cabbage, spetskål
+370 32 35 1000 vitkål, cabbage
+370 32 35 700 spetskål
 355 31 35 1000 rödkål, red cabbage
 337 40 20 - grönkål, svartkål, kale
 358 21 - 600 salladskål, kinakål
@@ -222,6 +253,7 @@ export const foods = `
 5861 22 - 20 sparris, grön sparris, asparagus
 331 27 50 - haricots verts, gröna bönor, green beans
 359 37 50 - sockerärtor, sugar snaps
+5860 130 65 - edamamebönor, edamame, sojabönor
 374 69 60 - ärtor, gröna ärtor, peas
 400 80 65 - majs, majskorn, corn, sweetcorn
 345 125 - 200 majskolv, majskolvar
@@ -238,22 +270,33 @@ export const foods = `
 7027 207 - - tempeh
 905 70 - - tofu
 538 99 - - quorn, quornfärs, quornbitar
+538 99 - - quornfilé
+6264 161 - - sojabitar
 2068 167 - - sojafärs, vegofärs, vegetarisk färs
-352 78 15 - persilja, bladpersilja, parsley, kruspersilja
-377 58 15 - dill
-379 25 15 - basilika, basil
-7193 37 15 - koriander, färsk koriander, cilantro, coriander
-7194 46 15 - mynta, mint
-379 25 15 - timjan, rosmarin, oregano, salvia, dragon, thyme, rosemary, sage, tarragon, mejram, körvel
+352 78 15 25 persilja, bladpersilja, parsley, kruspersilja
+377 58 15 25 dill
+379 25 15 25 basilika, basil
+7193 37 15 25 koriander, färsk koriander, cilantro, coriander
+7194 46 15 25 mynta, mint
+379 25 15 25 timjan, thyme, citrontimjan
+379 25 15 25 rosmarin, rosemary
+379 25 15 25 oregano
+379 25 15 25 salvia, sage
+379 25 15 25 dragon, tarragon
+379 25 15 25 mejram
+379 25 15 25 körvel
 402 142 60 4 oliver, svarta oliver, kalamataoliver, olives
 401 128 60 4 gröna oliver
 3815 128 65 - kikärtor, kokta kikärtor, chickpeas
+877 326 85 - torkade kidneybönor, torkade röda bönor, torkade svarta bönor, dried black beans, dried kidney beans
+879 319 85 - torkade vita bönor, dried white beans
+886 322 85 - mungbönor
 881 331 85 - torkade kikärtor, dried chickpeas
 3816 110 65 - kidneybönor, röda bönor, kidney beans
 3817 111 65 - svarta bönor, black beans
 3761 107 65 - vita bönor, stora vita bönor, cannellinibönor, bönor, white beans, beans
 884 339 85 - röda linser, linser, gröna linser, belugalinser, svarta linser, lentils, red lentils
-3823 89 65 - kokta linser
+3823 89 65 - kokta linser, kokta gröna linser, kokta belugalinser, kokta svarta linser, kokta röda linser
 901 95 100 - vita bönor i tomatsås, baked beans
 891 317 85 - gula ärtor
 875 317 85 - bruna bönor
@@ -278,6 +321,12 @@ export const foods = `
 523 34 50 - hallon, raspberry, raspberries
 573 56 55 - lingon
 584 46 50 - tranbär, cranberries
+4049 309 60 - torkade tranbär, dried cranberries
+601 303 60 - torkade blåbär
+604 269 60 20 torkade fikon, dried figs
+561 80 - 50 fikon, färska fikon
+6994 296 50 - torkad mango
+612 266 50 - torkade äpplen, torkade äppelringar, torkad frukt
 587 70 65 6 vindruvor, druvor, grapes
 520 67 60 250 granatäpple, granatäppelkärnor, pomegranate
 548 12 50 80 rabarber, rhubarb
@@ -295,14 +344,18 @@ export const foods = `
 1972 173 105 - senap, mustard
 1973 93 105 - dijonsenap, fransk senap, grovkornig senap, dijon mustard, dijon
 1966 30 100 - vinäger, vitvinsvinäger, rödvinsvinäger, risvinäger, vinegar, rice vinegar, white wine vinegar, red wine vinegar
+1966 30 100 - balsamvinäger, balsamico, balsamicovinäger, balsamic vinegar
 1967 30 100 - äppelcidervinäger, cider vinegar
 909 57 115 - soja, sojasås, soy sauce, japansk soja, kinesisk soja, kikkoman, mörk soja, ljus soja
 2012 110 115 - teriyakisås, teriyaki
 2007 207 115 - sweet chilisås, sweet chili, sweet chili sauce
 1968 81 110 - chilisås
-7032 60 100 - sriracha, tabasco
+1968 81 110 - currypasta, röd currypasta, grön currypasta, gul currypasta, harissa, gochujang, chilipasta, chipotlepasta
+2012 110 115 - hoisinsås, ostronsås
+7032 60 100 - sriracha
+7032 60 100 - tabasco
 908 208 110 - miso, misopasta
-2004 581 100 - pesto, grön pesto
+2004 581 100 - pesto, grön pesto, röd pesto
 417 70 100 - ajvar, ajvar relish
 462 25 100 - tomatsalsa, salsa
 5916 32 100 - tacosås
@@ -317,6 +370,7 @@ export const foods = `
 194 285 - 35 korvbröd
 194 285 - 60 hamburgerbröd, briochebröd, burger buns
 5974 306 - 45 tortilla, tortillabröd, vetetortilla, tortillas
+1581 461 25 - tortillachips, nachochips, nachos
 2557 481 - 12 tacoskal
 1686 476 - 14 digestivekex, digestive
 1641 395 - 85 smördeg, smördegsplattor, puff pastry
@@ -339,5 +393,6 @@ fänkålsfrö, senapsfrö, tacokrydda, kryddor, örtsalt, herbamare, bikarbonat,
 vanilla, buljong, buljongtärning, grönsaksbuljong, hönsbuljong, kycklingbuljong, köttbuljong, fiskbuljong, oxbuljong, svampbuljong, buljongpulver, köttbuljongtärning, grönsaksbuljongtärning,
 hönsbuljongtärning, kycklingbuljongtärning, sambal oelek, stock,
 stock cube, chicken stock, vegetable stock, beef stock, broth, kalvfond, fond, hönsfond, kycklingfond, grönsaksfond, kantarellfond, viltfond, oxfond,
+kapris, capers, worcestershiresås, worcestersås, worcestershire sauce,
 gelatinblad, gelatin, ättika, ättiksprit, citrongräs, lemongrass, karamellfärg, hushållsfärg
 `;

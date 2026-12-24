@@ -66,6 +66,22 @@ func (p Primat) get(ctx context.Context, c *Client, path string, query url.Value
 	return nil
 }
 
+// RowsLeft says how many rows the key may still read today. Asking is free.
+func (p Primat) RowsLeft(ctx context.Context, c *Client) (int, error) {
+	var got struct {
+		Plan struct {
+			Left *int `json:"rows_left_today"`
+		} `json:"plan"`
+	}
+	if err := p.get(ctx, c, "/me", nil, &got); err != nil {
+		return 0, err
+	}
+	if got.Plan.Left == nil {
+		return math.MaxInt32, nil // a plan without a daily limit
+	}
+	return *got.Plan.Left, nil
+}
+
 func (p Primat) Branches(ctx context.Context, c *Client) ([]Branch, error) {
 	var got struct {
 		Data []struct {

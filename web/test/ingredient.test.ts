@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countsServings, parseIngredient, parseServings, scaleIngredient, toItem } from "../src/recipes/ingredient.ts";
+import { countsServings, lookupName, servingOf, parseIngredient, parseServings, scaleIngredient, toItem } from "../src/recipes/ingredient.ts";
 
 // line, quantity, most, unit, name, note
 const lines: [string, number | null, number | null, string, string, string][] = [
@@ -36,6 +36,7 @@ const lines: [string, number | null, number | null, string, string, string][] = 
   ["3 dl mjölk 1,5 %", 3, null, "dl", "mjölk 1,5 %", ""],
   ["100 % kakao", null, null, "", "100 % kakao", ""],
   ["1 förp. halloumi (à 200 g), skivad", 1, null, "package", "halloumi", "skivad, à 200 g"],
+  ["2 burkar, avrunna, Svarta bönor", 2, null, "can", "Svarta bönor", "avrunna"],
   ["", null, null, "", "", ""],
 ];
 
@@ -89,4 +90,17 @@ test("reads servings", () => {
   for (const unit of ["bullar", "portionsbitar", "bullar till 4 personer", "l"]) assert.ok(!countsServings(unit), unit);
   assert.deepEqual(parseServings("en stor sats"), { servings: null, servingsUnit: "en stor sats" });
   assert.deepEqual(parseServings(""), { servings: null, servingsUnit: "" });
+});
+
+test("a kind after the comma is part of the name to look up", () => {
+  const expected = { "2 dl Kokosmjölk, lätt": "lätt Kokosmjölk", "1 lök, röd": "röd lök", "2 dl grädde, vispad": "grädde", "1 msk timjan, torkad, eller färsk": "torkad timjan" };
+  for (const [line, name] of Object.entries(expected)) assert.equal(lookupName(parseIngredient(line)), name);
+  assert.equal(lookupName(parseIngredient("2 dl Kokosmjölk, lätt"), () => "grädde"), "grädde");
+});
+
+test("what a recipe makes is counted in its own unit", () => {
+  const per = (text: string) => servingOf(parseServings(text));
+  const expected = { "4 portioner": "per serving", "20 bullar": "each", "5 dl": "per dl", "5 dl sås": "per dl", "2 kg": "per kg", "1 sats": undefined, "en sats": undefined };
+  for (const [text, want] of Object.entries(expected)) assert.equal(per(text)?.per, want, text);
+  assert.deepEqual(per("500 g"), { share: 0.2, per: "per 100 g" });
 });

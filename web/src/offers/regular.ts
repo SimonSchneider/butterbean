@@ -75,7 +75,6 @@ export class RegularPrices {
     let waiting = 0;
     for (let i = 0; i < due.length; i += AT_ONCE) {
       const some = due.slice(i, i + AT_ONCE);
-      for (const n of some) this.askedAt.set(n, now);
       let got: Record<string, KnownPrices>;
       try {
         got = await this.source.prices(some);
@@ -84,7 +83,8 @@ export class RegularPrices {
       }
       const unknown = some.filter((n) => !got[n]);
       waiting += unknown.length;
-      for (const n of unknown) this.askedAt.delete(n); // the server is looking them up
+      // What's missing is being looked up by the server, so that's asked for again.
+      for (const n of some) if (got[n]) this.askedAt.set(n, now);
       if (Object.keys(got).length === 0) continue;
       for (const [name, prices] of Object.entries(got)) {
         this.known.set(name, prices);

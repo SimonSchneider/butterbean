@@ -22,6 +22,7 @@ import { Shop, Shops } from "./screens/Shops.tsx";
 import { Offers } from "./offers/offers.ts";
 import { RegularPrices } from "./offers/regular.ts";
 import { Offers as OffersScreen } from "./screens/Offers.tsx";
+import { namesToPrice } from "./recipes/cost.ts";
 import { forgetUser, saveUser } from "./session.ts";
 import { LiveSync } from "./sync/live.ts";
 import { databaseName, Storage } from "./sync/storage.ts";
@@ -65,6 +66,7 @@ export async function openSession(user: User): Promise<Session> {
         session.onStatus(status);
         // Recipes come before their photos, in both directions.
         if (status === "synced" && document.visibilityState === "visible") void photos.sync();
+        if (status === "synced") priceRecipes(session);
       },
       onRejected: (r) => session.onToast({ text: `${count(r.length, "change")} couldn’t be saved, probably because your access changed.` }),
       onWrongUser: () => void switchUser(),
@@ -75,6 +77,17 @@ export async function openSession(user: User): Promise<Session> {
   store.onSaveError = () => session.onToast({ text: "This device is out of storage, so your last change won’t be kept." });
   channel.addEventListener("message", (e) => e.data === "signed out" && location.reload());
   return session;
+}
+
+let pricedAt = 0;
+
+/** Has the server look up what the ingredients of all recipes cost, a bit every day, before anyone opens them. */
+function priceRecipes({ store, regularPrices }: Session): void {
+  if (document.visibilityState !== "visible" || Date.now() - pricedAt < 3_600_000) return;
+  const names = namesToPrice(store);
+  if (names.length === 0) return;
+  pricedAt = Date.now();
+  void regularPrices.refresh(names);
 }
 
 /** Someone else signed in. Starts over with their data. */

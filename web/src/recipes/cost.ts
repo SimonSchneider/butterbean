@@ -1,13 +1,14 @@
 // Estimates what a recipe costs, from the prices that people entered, ordinary
 // prices, and the offers in the stores on their lists.
-import { hash, sameName } from "../lists.ts";
+import { hash, meaning, sameName } from "../lists.ts";
 import { covers, readName } from "../names.ts";
 import type { Found } from "../offers/offers.ts";
 import type { Product } from "../offers/regular.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { containers, decilitres, findFood, firstChoice, grams, middle, nothing, packSize, weigh, weight, type Food } from "./energy.ts";
-import { parseIngredient } from "./ingredient.ts";
+import { lookupName, parseIngredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
+import { applyRules } from "./rules.ts";
 import { isPantry } from "./shopping.ts";
 
 export interface CostLine {
@@ -72,7 +73,11 @@ function findPrice(prices: Row<"price">[], book: string, name: string, meant: st
 
 /** What to look up the ordinary price of an ingredient under: one name for all that is much the same. */
 export function priceName(name: string): string {
-  return findFood(name)?.name || sameName(name);
+  const food = findFood(name);
+  // Frozen raspberries have few more calories than fresh ones, but another price.
+  const treated = sameName(name).split(" ").find((word) => /^(?:torka|inlag|pickla|frys|frozen|(?:kall|varm)?rökt)/.test(word));
+  const same = !treated || food?.name.includes(treated.slice(0, 4)) || (treated.startsWith("torka") && (food?.kcal ?? 0) >= 250);
+  return (same && food?.name) || sameName(name);
 }
 
 export interface PriceSources {
@@ -92,7 +97,7 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
     if (heading || !text.trim()) continue;
     const parsed = parseIngredient(text);
     const { name, quantity } = parsed;
-    const meant = meaning?.(name) ?? name;
+    const meant = lookupName(parsed, meaning);
     const food = findFood(meant);
     const price = findPrice(prices, book, name, meant, food);
     if (!name || isPantry(meant) || (food === nothing && !price)) continue; // costs next to nothing
@@ -128,7 +133,7 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
     const before = line.kronor;
     for (const found of offersOn?.(firstChoice(meant)) ?? []) {
       line.offered = true;
-      const kronor = costs(found.offer);
+      const kronor = costs(comparison(found.offer));
       if (kronor !== undefined) line.saving = 0;
       if (kronor === undefined || (line.kronor !== undefined && line.kronor <= kronor)) continue;
       line.kronor = kronor;
@@ -147,6 +152,19 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
   }
   out.unsure = out.known === 0 || (out.lines.length - out.known) * 4 > out.lines.length;
   return out;
+}
+
+/** The comparison price. Stores leave it out when it's the price itself, for a litre, a kilo or one of a thing. */
+export function comparison({ compare, comparePer, price, count, unit, size }: Found["offer"]): { compare?: number; comparePer?: string } {
+  if (compare && comparePer) return { compare, comparePer };
+  if (!price) return {};
+  const each = price / (count || 1);
+  if (unit === "kg" || (unit === "st" && !size)) return { compare: each, comparePer: unit };
+  const m = /^(\d+(?:,\d+)?)\s*(kg|g|l|dl|cl|ml)$/.exec(size ?? "");
+  if (unit !== "st" || !m) return {}; // "200-275 g" is several products
+  const amount = Number(m[1]!.replace(",", "."));
+  const part = grams[m[2]!] ? grams[m[2]!]! / 1000 : decilitres[m[2]!]! / 10;
+  return amount > 0 ? { compare: each / (amount * part), comparePer: grams[m[2]!] ? "kg" : "l" } : {};
 }
 
 /**
@@ -184,6 +202,22 @@ export function formatShare(share: number): string {
   if (percent === 0) return "0%";
   if (percent < 0.1) return "<0.1%";
   return `${Number(percent.toFixed(percent < 9.95 ? 1 : 0))}%`;
+}
+
+/** What to look up for the costs of all recipes, starting with what most of them use. */
+export function namesToPrice(store: Store): string[] {
+  const meant = (name: string) => meaning(store, name);
+  const priced = new Set(store.all("price").filter((p) => p.kronor && p.quantity).map((p) => sameName(p.name)));
+  const recipes = new Map<string, Set<string>>();
+  for (const { recipe, text, heading, skip } of applyRules(store, store.all("ingredient"))) {
+    if (!recipe || heading || skip) continue;
+    const parsed = parseIngredient(text);
+    const name = lookupName(parsed, meant);
+    if (!parsed.name || parsed.quantity === null || isPantry(name) || priced.has(sameName(parsed.name)) || findFood(name) === nothing) continue;
+    const key = priceName(name);
+    recipes.set(key, (recipes.get(key) ?? new Set()).add(recipe));
+  }
+  return [...recipes].sort(([a, x], [b, y]) => y.size - x.size || (a < b ? -1 : 1)).map(([name]) => name);
 }
 
 export function savePrice(store: Store, book: string, price: { name: string; kronor: number; quantity: number; unit: string }): void {

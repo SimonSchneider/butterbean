@@ -1,9 +1,12 @@
+import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Offer } from "../src/offers/offers.ts";
 import { RegularPrices, typicalPack, typicalPrice, type KnownPrices } from "../src/offers/regular.ts";
-import { comparable, estimateCost, formatShare, priceName, roundCost, savings } from "../src/recipes/cost.ts";
-import type { Row } from "../src/sync/store.ts";
+import { comparable, comparison, estimateCost, formatShare, namesToPrice, priceName, roundCost, savings } from "../src/recipes/cost.ts";
+import { createRecipe } from "../src/recipes/recipes.ts";
+import { Storage } from "../src/sync/storage.ts";
+import { Store, type Row } from "../src/sync/store.ts";
 
 const price = (name: string, kronor: number, quantity: number, unit: string, scope = "book") => ({ id: name + scope, scope, name, kronor, quantity, unit }) as Row<"price">;
 const lines = (...texts: string[]) => texts.map((text) => ({ text, heading: false }));
@@ -140,4 +143,39 @@ test("what offers save is a share of the whole recipe", () => {
 
 test("shares are written the way people read them", () => {
   assert.deepEqual([0, 0.0004, 0.005, 0.034, 0.0997, 0.126].map(formatShare), ["0%", "<0.1%", "0.5%", "3.4%", "10%", "13%"]);
+});
+
+test("a store's price for one, or for a whole litre, can be compared too", () => {
+  const offer = (fields: Partial<Offer>) => ({ id: "1", name: "x", deal: "", count: 1, unit: "st", ...fields }) as Offer;
+  const cases: [Partial<Offer>, number | undefined, string | undefined][] = [
+    [{ price: 16.9, size: "1 l" }, 16.9, "l"], [{ price: 2.9 }, 2.9, "st"], [{ price: 30, count: 2, size: "500 g" }, 30, "kg"], [{ price: 25, unit: "kg" }, 25, "kg"],
+    [{ price: 45, size: "200-275 g" }, undefined, undefined], [{ price: 45, size: "460 g, 400 ml" }, undefined, undefined], [{ price: 20, compare: 80, comparePer: "kg" }, 80, "kg"],
+  ];
+  for (const [fields, compare, per] of cases) {
+    const got = comparison(offer(fields));
+    assert.deepEqual([got.compare, got.comparePer], [compare, per], JSON.stringify(fields));
+  }
+});
+
+test("frozen, pickled and dried food has a price of its own", () => {
+  const expected = { "frysta hallon": "frysta hallon", "inlagd jalapeño": "inlagd jalapeño", "torkade tranbär": "torkade tranbär", "torkade linser": "röda linser", "lätt kokosmjölk": "lätt kokosmjölk", oregano: "oregano" };
+  for (const [name, want] of Object.entries(expected)) assert.equal(priceName(name), want);
+});
+
+test("a sausage with parsley doesn't give parsley its price", () => {
+  const shelf = [["Nötkorv Persilja & Vitlök", 120, "kg"], ["Persilja Kruka", 25, "st"]].map(([name, compare, comparePer]) => ({ name, compare, comparePer }) as never);
+  const cost = estimateCost(lines("2 dl hackad färsk persilja"), "book", { prices: [], regular: (n) => typicalPrice(n, shelf) }).lines[0]!;
+  assert.deepEqual([cost.kronor, cost.regular?.name], [30, "Persilja Kruka"]);
+});
+
+test("the prices that most recipes need are looked up first", async () => {
+  const store = await Store.open("anna", await Storage.open("cost-anna"));
+  const book = store.createRoot("book", { name: "Weekdays" });
+  const add = (...texts: string[]) => createRecipe(store, book, { fields: { title: "x" }, ingredients: lines(...texts), steps: [], tags: [] });
+  add("1 lök", "1 lök till", "2 dl grädde", "salt", "1 tsk salt", "500 g lax");
+  add("2 dl grädde", "1 rödlök", "smör till stekning");
+  add("3 dl grädde", "1 lax", "1 rödlök");
+  store.put("price", "p", book, { name: "lax", kronor: 100, quantity: 1, unit: "kg" });
+  assert.deepEqual(namesToPrice(store).slice(0, 2), ["vispgrädde", "rödlök"]);
+  assert.ok(!namesToPrice(store).some((n) => ["lax", "salt", "smör", ""].includes(n)));
 });

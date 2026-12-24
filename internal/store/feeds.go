@@ -67,10 +67,3 @@ func (s *Store) ChosenBranches(ctx context.Context, chain string) ([]string, err
 	})
 	return out, err
 }
-
-// CountFeeds counts how many of a chain's feeds were read since a time.
-func (s *Store) CountFeeds(ctx context.Context, chain string, since time.Time) (int, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM feeds WHERE chain = ? AND fetched_at >= ?`, chain, since.UnixMilli()).Scan(&n)
-	return n, err
-}

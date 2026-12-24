@@ -24,7 +24,7 @@ export type BuiltIn = keyof typeof builtIn;
 // "havremjölk", and exceptions like "kokosmjölk" are listed where they belong.
 const words: Record<BuiltIn, string> = {
   produce: `frukt, grönsak, grönsaker, äpple, äpplen, päron, banan, apelsin, clementin, citron, lime, vindruvor, druvor, melon, ananas, mango,
-    kiwi, avokado, persika, nektarin, plommon, bär, jordgubbar, blåbär, hallon, tomat, gurka, sallad, sallat, ruccola, rucola, spenat, lök, purjo,
+    kiwi, avokado, persika, nektarin, plommon, bär, jordgubbar, jordgubb, smultron, körsbär, blåbär, hallon, tomat, gurka, sallad, sallat, ruccola, rucola, spenat, lök, purjo,
     vitlök, potatis, sötpotatis, morot, morötter, palsternacka, rödbeta, rotselleri, selleri, paprika, chili, chilipeppar, broccoli, blomkål, kål, zucchini,
     aubergine, squash, pumpa, svamp, champinjon, champinjoner, kantarell, ingefära, majskolv, sparris, färska örter, basilika, persilja, koriander,
     dill, gräslök, mynta, rosmarin, timjan, rädisa, fänkål, sockerärtor, haricots verts, avocado, granatäpple, groddar,

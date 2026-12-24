@@ -99,6 +99,8 @@ type Service struct {
 	primat     *Primat
 	wakePrices chan struct{}
 	names      []string // asked for, with mu held
+	rows       int      // of the day's rows, what prices may still use for sure
+	rowsDay    time.Time
 }
 
 // New returns a service that reads nothing until Run.

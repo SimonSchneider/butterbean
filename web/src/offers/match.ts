@@ -29,7 +29,7 @@ const synonyms: Record<string, string[]> = {
 const flavoured = new Set<BuiltIn | undefined>(["snacks", "drinks", "cleaning", "care", "baby", "pets"]);
 
 // Compounds that aren't a kind of their last word.
-const different = new Set(["saltgurka", "ättiksgurka", "smörgurka", "bostongurka", "jordnötssmör", "kakaosmör", "kokosmjölk", "filmjölk", "chokladmjölk", "sötpotatis"].map(stem));
+const different = new Set(["saltgurka", "ättiksgurka", "smörgurka", "bostongurka", "jordnötssmör", "kakaosmör", "kokosmjölk", "filmjölk", "chokladmjölk", "sötpotatis", "gris"].map(stem));
 
 const alsoCalled = new Map(Object.entries(synonyms).map(([word, others]) => [stem(word), others.map(stem)]));
 
@@ -60,7 +60,7 @@ export class OfferIndex<T extends Named> {
 
   constructor(offers: T[]) {
     this.all = offers.map((offer) => {
-      const name = withoutExtras(offer.name);
+      const name = withoutExtras(offer.name).split(/\sav\s(?!(?:fast|mjölig)\s)/i)[0]!; // "Julskinka av rapsgris" isn't "ris"
       return { offer, ...read(name), category: guessCategory(name) };
     });
   }
@@ -73,6 +73,15 @@ export class OfferIndex<T extends Named> {
     return out;
   }
 
+  /** Whether another food in the offer's name says that it's a dish or a flavour: "Yoghurt jordgubb", "Nötkorv persilja & vitlök". */
+  private tastesOf(wanted: string[], offered: string[], category: BuiltIn | undefined): boolean {
+    return offered.some((o) => {
+      if (wanted.some((w) => o === w || o.endsWith(w) || w.endsWith(o) || (alsoCalled.get(w) ?? []).includes(o))) return false;
+      const other = guessCategory(o);
+      return other !== undefined && other !== category;
+    });
+  }
+
   private search(text: string): T[] {
     const name = withoutExtras(text);
     const { stems: wanted, variety } = read(name);
@@ -83,6 +92,8 @@ export class OfferIndex<T extends Named> {
     for (const { offer, stems, variety: offered, category: other } of this.all) {
       if (!fits(variety, offered)) continue;
       if (category === "produce" && stems.some((s) => preserved.has(s) && !wanted.includes(s))) continue;
+      if (stems.some((s) => altered.has(s) && !wanted.includes(s) && !wanted.some((w) => usuallySo.some((u) => w.endsWith(u))))) continue;
+      if (this.tastesOf(wanted, stems, category)) continue;
       if (other !== category && (flavoured.has(other) || flavoured.has(category) || (other && category))) continue;
       const ranks = ways.map((way) => closeness(way, stems, variety.length === 0)).filter((r) => r !== undefined);
       if (ranks.length > 0) ranked.push({ offer, rank: Math.min(...ranks) + (variety.every((v) => offered.includes(v)) ? 0 : 0.5) });
@@ -92,7 +103,12 @@ export class OfferIndex<T extends Named> {
 }
 
 // Words that make it something else than what it's named after: "Smör & Raps" is a spread, "Chips Onion" a snack.
-const blended = new Set(["raps", "chips", "dipp", "vegansk", "veganskt", "vegan", "vegetarisk", "vegetariskt", "växtbaserad", "växtbaserat"].map(stem));
+const blended = new Set(["raps", "gorgonzola", "chips", "dipp", "vegansk", "veganskt", "vegan", "vegetarisk", "vegetariskt", "växtbaserad", "växtbaserat"].map(stem));
+
+// Another product than the plain one, whatever it is: smoked salmon, truffle oil.
+const altered = new Set(["inlagd", "inlagt", "picklad", "syrad", "rökt", "kallrökt", "varmrökt", "gravad", "smaksatt", "kryddad", "marinerad", "marinerat", "panerad"].map(stem));
+// But these mostly come that way.
+const usuallySo = ["skinka", "korv", "fläsk", "sill", "makrill", "kassler", "bacon", "chorizo", "salami"].map(stem);
 
 // Not what a recipe means by a vegetable or a herb, unless it says so.
 const preserved = new Set(["malen", "torkad", "soltorkad"]);
