@@ -88,3 +88,40 @@ test("recipes are swiped into the queue offline", async ({ browser }) => {
   await expect(queued.getByRole("listitem")).toHaveCount(2);
   for (const title of [first, third]) await expect(queued.getByRole("link", { name: title })).toBeVisible();
 });
+
+test("recipes with ingredients on offer say so", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  // Made up, in the style of a real store.
+  const offers = [{ id: "a", name: "Rödlök", deal: "10 kr/kg", to: "2099-01-01" }];
+  await page.context().route("**/api/chains/hemkop/branches", (r) => r.fulfill({ json: [{ id: "2", name: "Hemköp Hamnen", place: "Malmö" }] }));
+  await page.context().route("**/api/chains/hemkop/branches/2/offers", (r) => r.fulfill({ json: { offers, fetchedAt: 1, failing: false } }));
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Create list" }).click();
+  await page.getByRole("link", { name: "Add your stores" }).click();
+  await page.getByRole("button", { name: "Hemköp" }).click();
+  await page.getByRole("link", { name: "Hemköp" }).click();
+  await page.getByRole("button", { name: "Show Hemköp’s offers" }).click();
+  await expect(page.getByText("Offers are from Hemköp Hamnen, Malmö.")).toBeVisible();
+  await synced(page);
+
+  await page.goto("/recipes");
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "New recipe book" }).click();
+  await page.getByLabel("Name").fill("Weekdays");
+  await page.getByRole("button", { name: "Create book" }).click();
+  await expect(page.getByRole("heading", { name: "Weekdays" })).toBeVisible();
+  await synced(page);
+  await page.goto("/recipes/new");
+  await page.getByLabel("Name").fill("Linssoppa");
+  await page.getByLabel(/^Ingredients/).fill("3 dl linser\n1 rödlök");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await synced(page);
+  await page.goto("/plan");
+  await page.getByRole("button", { name: "Start a meal plan" }).click();
+  await page.getByRole("button", { name: "Create plan" }).click();
+  await page.getByRole("link", { name: "Swipe" }).click();
+  await expect(page.getByRole("list", { name: "Why this one" })).toContainText("On offer: rödlök");
+  await page.getByRole("button", { name: "See what’s in it" }).click();
+  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["3 dl linser", "1 rödlökHemköp · Rödlök · 10 kr/kg"]);
+});
