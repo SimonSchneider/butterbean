@@ -8,7 +8,7 @@ import type { Row } from "../sync/store.ts";
 import { useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
-import { count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
+import { count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 
 const PATH = "/plan/swipe";
@@ -281,6 +281,7 @@ function Look(props: { recipe: string; onClose: () => void }) {
             </li>
           ))}
         </ul>
+        {shops.some((s) => offers.status(s)?.credit) && <Credit />}
       </div>
       <div class="buttons">
         <button

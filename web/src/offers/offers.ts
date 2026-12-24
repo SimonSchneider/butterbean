@@ -36,6 +36,8 @@ export interface BranchOffers {
   fetchedAt: number | null;
   /** The server couldn't read the website last time. */
   failing: boolean;
+  /** "primat" if they come from there, which has to show. */
+  credit?: string;
 }
 
 export interface Source {

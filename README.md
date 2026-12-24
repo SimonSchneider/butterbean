@@ -41,6 +41,8 @@ If you don't have PocketID yet, [compose.yaml](compose.yaml) runs the two togeth
 | `BUTTERBEAN_ADDR` | Address to listen on | `:8080` |
 | `BUTTERBEAN_SESSION_TTL` | How long a device stays signed in | `2160h` (90 days) |
 | `BUTTERBEAN_OFFERS` | `off` to never read offers from store chains' websites. When `on`, that's only done for stores people choose. | `on` |
+| `BUTTERBEAN_PRIMAT_KEY` | API key from [Primat](https://primat.nu/data), for offers at Hemköp and ICA and for ordinary prices in recipe costs. The free plan is enough for a household. Ingredient names are sent to Primat, but nothing about people. | |
+| `BUTTERBEAN_PRIMAT_KEY_FILE` | File to read the key from instead | |
 
 Blocking someone in the login provider stops them from signing in again, but a device that is signed in stays so until its session ends. Remove them from your lists and households too.
 

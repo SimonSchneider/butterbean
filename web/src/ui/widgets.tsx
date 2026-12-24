@@ -207,3 +207,15 @@ export function Icon(props: { name: keyof typeof icons }) {
 export function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
+
+/** Primat's terms ask for this wherever its prices show. */
+export function Credit() {
+  return (
+    <p class="hint credit">
+      Prisdata från{" "}
+      <a href="https://primat.nu" target="_blank" rel="noreferrer">
+        primat.nu
+      </a>
+    </p>
+  );
+}

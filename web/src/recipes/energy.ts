@@ -6,6 +6,8 @@ import { parseIngredient, type Ingredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
 
 export interface Food {
+  /** What it's called first in foods.ts. */
+  name: string;
   /** Per 100 g. */
   kcal: number;
   /** Grams per dl, and apiece. */
@@ -24,7 +26,7 @@ export interface Energy {
 }
 
 /** Goes for whatever has no energy worth counting, such as salt and spices. */
-export const nothing: Food = { kcal: 0, dl: null, piece: null };
+export const nothing: Food = { name: "", kcal: 0, dl: null, piece: null };
 
 /** Foods by the words of a name, in alphabetical order. */
 const byName = new Map<string, Food>();
@@ -47,7 +49,7 @@ function load(): void {
   const number = (s: string) => (s === "-" ? null : Number(s));
   for (const line of foods.trim().split("\n")) {
     const [, kcal, dl, piece, ...names] = line.split(" ");
-    add(names.join(" "), { kcal: Number(kcal), dl: number(dl!), piece: number(piece!) });
+    add(names.join(" "), { name: names.join(" ").split(",")[0]!, kcal: Number(kcal), dl: number(dl!), piece: number(piece!) });
   }
   add(negligible, nothing);
 }

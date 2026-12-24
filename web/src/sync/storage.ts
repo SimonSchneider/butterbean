@@ -1,4 +1,5 @@
 import type { BranchOffers } from "../offers/offers.ts";
+import type { KnownPrices } from "../offers/regular.ts";
 import type { Entity, Op, Scope } from "./protocol.ts";
 
 export interface Snapshot {
@@ -109,6 +110,18 @@ export class Storage {
   async saveOffers(offers: Record<string, BranchOffers>): Promise<void> {
     const tx = this.db.transaction("meta", "readwrite");
     tx.objectStore("meta").put(offers, "offers");
+    await finished(tx);
+  }
+
+  /** Ordinary prices by name, not synced either. */
+  async loadPrices(): Promise<Record<string, KnownPrices>> {
+    const saved = await result(this.db.transaction("meta").objectStore("meta").get("prices"));
+    return (saved as Record<string, KnownPrices> | undefined) ?? {};
+  }
+
+  async savePrices(prices: Record<string, KnownPrices>): Promise<void> {
+    const tx = this.db.transaction("meta", "readwrite");
+    tx.objectStore("meta").put(prices, "prices");
     await finished(tx);
   }
 

@@ -4,7 +4,7 @@ import * as lists from "../lists.ts";
 import { OfferIndex } from "../offers/match.ts";
 import type { Offer } from "../offers/offers.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
-import { Icon, Screen } from "../ui/widgets.tsx";
+import { Credit, Icon, Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 
 /** What's on offer in one store. What's on the list comes first. */
@@ -90,6 +90,7 @@ export function Offers(props: { list: string; shop: string }) {
             </section>
           ),
       )}
+      {all.length > 0 && status?.credit && <Credit />}
     </Screen>
   );
 }

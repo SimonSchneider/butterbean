@@ -6,7 +6,7 @@ import { savedShop, saveShop } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
 import { Link } from "../ui/router.tsx";
-import { AddBar, count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
+import { AddBar, count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 
 type Item = Row<"listItem">;
@@ -166,6 +166,7 @@ export function List(props: { id: string }) {
           </ul>
         </>
       )}
+      {shops.some((s) => offers.status(s)?.credit) && <Credit />}
       {edited && <EditItem key={edited.id} item={edited} onClose={() => setEditing(undefined)} />}
     </Screen>
   );

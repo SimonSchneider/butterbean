@@ -1,5 +1,6 @@
 // The parts of the server's API that need a connection.
 import type { Branch, BranchOffers } from "./offers/offers.ts";
+import type { KnownPrices } from "./offers/regular.ts";
 import type { Role, SyncRequest, SyncResponse } from "./sync/protocol.ts";
 import { HttpError } from "./sync/syncer.ts";
 
@@ -85,6 +86,7 @@ export const api = {
   /** Refused with 404 for chains whose offers the server can't read. */
   branches: (chain: string) => call<Branch[]>("GET", `/api/chains/${id(chain)}/branches`),
   branchOffers: (chain: string, branch: string) => call<BranchOffers>("GET", `/api/chains/${id(chain)}/branches/${id(branch)}/offers`),
+  prices: (names: string[]) => call<Record<string, KnownPrices>>("GET", `/api/prices?${new URLSearchParams(names.map((n) => ["name", n]))}`),
   getPhoto: (photo: string) => callPhoto("GET", `/api/photos/${id(photo)}`),
   putPhoto: async (photo: string, data: Blob) => void (await callPhoto("PUT", `/api/photos/${id(photo)}`, data, data.type)),
   importPhoto: (url: string) => callPhoto("POST", "/api/import/photo", JSON.stringify({ url }), "application/json"),

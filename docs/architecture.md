@@ -76,7 +76,9 @@ An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](..
 
 [energy.ts](../web/src/recipes/energy.ts) estimates the calories from the ingredients, on the device. The values are from the Swedish Food Agency's food database, copied into [foods.ts](../web/src/recipes/foods.ts) for common ingredients, together with our own rough weights for spoons and pieces. To cover another ingredient, add a line there. The estimate says what it leaves out, and isn't shown when too much is unknown or when the recipe states its calories itself.
 
-[cost.ts](../web/src/recipes/cost.ts) does the same for the cost. Nobody publishes what everything costs, so a price is either one that someone entered, as a `price` in the recipe's book, or an offer in a store on the user's lists. The cheaper one counts. A price in one book is used for all recipes that the user can see, but the book's own price goes first. Until most prices are known, it only says how many are.
+[cost.ts](../web/src/recipes/cost.ts) does the same for the cost. A price that someone entered, a `price` in the recipe's book, goes before the ordinary price from [Primat](https://primat.nu). An offer in a store on the user's lists counts if it's cheaper. A price in one book is used for all recipes that the user can see, but the book's own price goes first. Until most prices are known, it only says how many are.
+
+Ordinary prices come from Primat's API, if there's a key. [regular.ts](../web/src/offers/regular.ts) asks our server, and [prices.go](../internal/offers/prices.go) asks Primat, once for each kind of food and then not for four months. It looks up at most 50 names a day, which leaves most of the free plan for offers. What counts is the middle one of the matching products, at whatever chain. Primat's terms want a credit wherever its prices or offers show (`Credit`), and forbid passing the data on as a data set.
 
 Adding ingredients to a shopping list goes through `addItem` of the list model, which combines quantities. [shopping.ts](../web/src/recipes/shopping.ts) leaves out what people have at home, such as water and salt, unless they tick it.
 

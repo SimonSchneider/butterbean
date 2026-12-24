@@ -42,6 +42,7 @@ type config struct {
 	addr, db string
 	auth     auth.Config
 	chains   []offers.Source
+	primat   string // API key
 }
 
 func loadConfig() (config, error) {
@@ -54,20 +55,23 @@ func loadConfig() (config, error) {
 		return v
 	}
 	c := config{
-		addr: envOr("BUTTERBEAN_ADDR", ":8080"),
-		db:   databasePath(),
+		addr:   envOr("BUTTERBEAN_ADDR", ":8080"),
+		db:     databasePath(),
+		primat: os.Getenv("BUTTERBEAN_PRIMAT_KEY"),
 		auth: auth.Config{
 			Issuer:       required("BUTTERBEAN_OIDC_ISSUER"),
 			ClientID:     required("BUTTERBEAN_OIDC_CLIENT_ID"),
 			ClientSecret: os.Getenv("BUTTERBEAN_OIDC_CLIENT_SECRET"),
 		},
 	}
-	if file := os.Getenv("BUTTERBEAN_OIDC_CLIENT_SECRET_FILE"); file != "" {
-		b, err := os.ReadFile(file)
-		if err != nil {
-			errs = append(errs, err)
+	for name, into := range map[string]*string{"BUTTERBEAN_OIDC_CLIENT_SECRET_FILE": &c.auth.ClientSecret, "BUTTERBEAN_PRIMAT_KEY_FILE": &c.primat} {
+		if file := os.Getenv(name); file != "" {
+			b, err := os.ReadFile(file)
+			if err != nil {
+				errs = append(errs, err)
+			}
+			*into = strings.TrimSpace(string(b))
 		}
-		c.auth.ClientSecret = strings.TrimSpace(string(b))
 	}
 	if raw := required("BUTTERBEAN_URL"); raw != "" {
 		u, err := url.Parse(raw)
@@ -79,7 +83,11 @@ func loadConfig() (config, error) {
 	switch v := envOr("BUTTERBEAN_OFFERS", "on"); v {
 	case "on":
 		c.chains = offers.Chains()
+		if c.primat != "" {
+			c.chains = append(c.chains, offers.PrimatChains(c.primat)...)
+		}
 	case "off":
+		c.primat = ""
 	default:
 		errs = append(errs, fmt.Errorf("BUTTERBEAN_OFFERS must be on or off, got %q", v))
 	}
@@ -114,6 +122,9 @@ func serve() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	of := offers.New(st, offers.NewClient(nil), cfg.chains...)
+	if cfg.primat != "" {
+		of.ReadPrices(cfg.primat)
+	}
 	handler, err := server.New(ctx, st, auth.New(cfg.auth, st), of, cfg.auth.PublicURL, web.Files())
 	if err != nil {
 		return err
