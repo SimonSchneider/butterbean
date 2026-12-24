@@ -133,7 +133,16 @@ export function addShop(store: Store, list: string, name: string): string {
 }
 
 export function renameShop(store: Store, shop: Row<"shop">, name: string): void {
-  store.update(shop, { name, chain: chainOf(name) });
+  const chain = chainOf(name);
+  // Once it's known which real store this is, it can have any name, unless
+  // that's another chain's.
+  if (shop.branch && (!chain || chain === shop.chain)) store.update(shop, { name });
+  else store.update(shop, { name, chain, ...(shop.branch && { branch: "" }) });
+}
+
+/** Says which of the chain's stores it is, which decides what offers it has. */
+export function chooseBranch(store: Store, shop: Row<"shop">, branch: string): void {
+  if (shop.branch !== branch) store.update(shop, { branch });
 }
 
 export function moveShop(store: Store, list: string, from: number, to: number): void {
@@ -197,7 +206,8 @@ export function addItem(
   const name = item.name.trim().slice(0, maxLength.listItem.name);
   const quantity = (item.quantity ?? "").trim().slice(0, maxLength.listItem.quantity);
   const note = (item.note ?? "").trim().slice(0, maxLength.listItem.note);
-  const same = store.all("listItem", list).filter((i) => sameName(i.name) === sameName(name));
+  const all = store.all("listItem", list);
+  const same = all.filter((i) => sameName(i.name) === sameName(name));
   const open = same.find((i) => !i.checked);
   if (open) {
     const combined = {
@@ -208,7 +218,11 @@ export function addItem(
     store.update(open, combined);
     return { id: open.id, result: "combined" };
   }
-  const fields = { name, quantity, note, checked: false, createdAt: Date.now() };
+  // Things added in the same millisecond, as from a recipe, keep their order.
+  const last = Math.max(0, ...all.map((i) => i.createdAt ?? 0));
+  const now = Date.now();
+  const createdAt = last >= now && last < now + 1000 ? last + 1 : now;
+  const fields = { name, quantity, note, checked: false, createdAt };
   if (same[0]) {
     store.update(same[0], fields);
     return { id: same[0].id, result: "added" };

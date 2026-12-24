@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/simonschneider/butterbean/internal/auth"
+	"github.com/simonschneider/butterbean/internal/offers"
 	"github.com/simonschneider/butterbean/internal/store"
 	"github.com/simonschneider/butterbean/internal/webimport"
 )
@@ -28,17 +29,18 @@ const (
 
 // Server handles all requests.
 type Server struct {
-	store *store.Store
-	auth  *auth.Auth
-	hub   *hub
-	web   *webimport.Importer
-	done  context.Context
+	store  *store.Store
+	auth   *auth.Auth
+	offers *offers.Service
+	hub    *hub
+	web    *webimport.Importer
+	done   context.Context
 }
 
 // New builds the handler. Live update connections end when done is cancelled,
 // so that they don't hold up a shutdown.
-func New(done context.Context, st *store.Store, a *auth.Auth, publicURL *url.URL, webApp fs.FS) (http.Handler, error) {
-	s := &Server{store: st, auth: a, hub: newHub(), web: webimport.New(), done: done}
+func New(done context.Context, st *store.Store, a *auth.Auth, of *offers.Service, publicURL *url.URL, webApp fs.FS) (http.Handler, error) {
+	s := &Server{store: st, auth: a, offers: of, hub: newHub(), web: webimport.New(), done: done}
 	mux := http.NewServeMux()
 	a.Register(mux)
 	mux.HandleFunc("GET /healthz", s.health)
@@ -57,6 +59,8 @@ func New(done context.Context, st *store.Store, a *auth.Auth, publicURL *url.URL
 	mux.HandleFunc("GET /api/photos/{id}", s.signedIn(s.photo))
 	mux.HandleFunc("PUT /api/photos/{id}", s.signedIn(s.addPhoto))
 	mux.HandleFunc("POST /api/import", s.signedIn(s.importRecipe))
+	mux.HandleFunc("GET /api/chains/{chain}/branches", s.signedIn(s.branches))
+	mux.HandleFunc("GET /api/chains/{chain}/branches/{branch}/offers", s.signedIn(s.branchOffers))
 	mux.HandleFunc("POST /api/import/photo", s.signedIn(s.importPhoto))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeError(w, store.ErrNotFound) })
 	mux.Handle("/", staticFiles(webApp))
@@ -333,6 +337,24 @@ func importFailed(w http.ResponseWriter, err error) error {
 		}
 	}
 	return err
+}
+
+func (s *Server) branches(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	out, err := s.offers.Branches(r.Context(), r.PathValue("chain"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+func (s *Server) branchOffers(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	out, err := s.offers.Offers(r.Context(), r.PathValue("chain"), r.PathValue("branch"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
 }
 
 type apiError struct {

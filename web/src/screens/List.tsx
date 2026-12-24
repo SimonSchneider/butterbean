@@ -1,9 +1,10 @@
 import { useState } from "preact/hooks";
 import * as lists from "../lists.ts";
 import { maxLength } from "../schema.gen.ts";
+import { offersOn, type Found } from "../offers/offers.ts";
 import { savedShop, saveShop } from "../session.ts";
 import type { Row } from "../sync/store.ts";
-import { useApp, useStore } from "../ui/context.tsx";
+import { useApp, useOffers, useStore } from "../ui/context.tsx";
 import { Link } from "../ui/router.tsx";
 import { AddBar, count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
@@ -13,6 +14,7 @@ type Item = Row<"listItem">;
 export function List(props: { id: string }) {
   const store = useStore();
   const { toast } = useApp();
+  const offers = useOffers();
   const [chosen, setChosen] = useState(() => savedShop(props.id));
   const [editing, setEditing] = useState<string>();
   const list = store.get("list", props.id);
@@ -45,6 +47,8 @@ export function List(props: { id: string }) {
       item={item}
       canEdit={canEdit}
       details={[item.note, !shop && !item.checked && at.map((s) => s.name).join(", ")].filter(Boolean).join(" · ")}
+      offers={item.checked ? [] : offersOn(offers, item.name, shop ? [shop] : at.length > 0 ? at : shops)}
+      showShop={!shop}
       onEdit={() => setEditing(item.id)}
     />
   );
@@ -124,6 +128,12 @@ export function List(props: { id: string }) {
           )}
         </div>
       )}
+      {shop?.branch && (
+        <Link href={`/lists/${list.id}/stores/${shop.id}/offers`} class="row-link offers-link">
+          Offers at {shop.name}
+          <Icon name="next" />
+        </Link>
+      )}
       {items.length === 0 && <p class="empty">{canEdit ? "The list is empty. Add something below." : "The list is empty."}</p>}
       {items.length > 0 && here.length === 0 && <p class="empty">{shop && elsewhere > 0 ? `Nothing to get at ${shop.name}.` : "You’ve got everything."}</p>}
       {filled.map((s) => (
@@ -161,7 +171,7 @@ export function List(props: { id: string }) {
   );
 }
 
-function ItemRow({ item, ...props }: { item: Item; canEdit: boolean; details: string; onEdit: () => void }) {
+function ItemRow({ item, ...props }: { item: Item; canEdit: boolean; details: string; offers: Found[]; showShop: boolean; onEdit: () => void }) {
   const store = useStore();
   return (
     <li>
@@ -179,6 +189,11 @@ function ItemRow({ item, ...props }: { item: Item; canEdit: boolean; details: st
           <span>{item.name}</span>
           {item.quantity && <span class="quantity"> {item.quantity}</span>}
           {props.details && <small>{props.details}</small>}
+          {props.offers.map(({ offer, shop }) => (
+            <small key={shop.id} class="deal">
+              {[props.showShop && shop.name, offer.name, offer.deal, offer.member && "members"].filter(Boolean).join(" · ")}
+            </small>
+          ))}
         </span>
       </label>
       {props.canEdit && (

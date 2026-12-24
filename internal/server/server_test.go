@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/simonschneider/butterbean/internal/auth"
+	"github.com/simonschneider/butterbean/internal/offers"
 	"github.com/simonschneider/butterbean/internal/oidctest"
 	"github.com/simonschneider/butterbean/internal/store"
 	"github.com/simonschneider/butterbean/internal/webimport"
@@ -44,7 +45,7 @@ func newEnv(t *testing.T) *env {
 	public, _ := url.Parse(srv.URL)
 	ctx, stop := context.WithCancel(t.Context())
 	a := auth.New(auth.Config{PublicURL: public, Issuer: idp.URL, ClientID: "butterbean", ClientSecret: "s3cret", SessionTTL: time.Hour}, st)
-	app, err = New(ctx, st, a, public, fstest.MapFS{
+	app, err = New(ctx, st, a, offers.New(st, offers.NewClient(nil)), public, fstest.MapFS{
 		"index.html":           {Data: []byte("<title>app</title>")},
 		"assets/app-1.js":      {Data: []byte("js")},
 		"manifest.webmanifest": {Data: []byte("{}")},

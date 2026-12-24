@@ -1,3 +1,4 @@
+import type { BranchOffers } from "../offers/offers.ts";
 import type { Entity, Op, Scope } from "./protocol.ts";
 
 export interface Snapshot {
@@ -68,6 +69,18 @@ export class Storage {
   async addOps(ops: Op[]): Promise<void> {
     const tx = this.db.transaction("outbox", "readwrite", { durability: "strict" });
     for (const op of ops) tx.objectStore("outbox").put(op);
+    await finished(tx);
+  }
+
+  /** The last offers seen, by chain and branch. They aren't synced. */
+  async loadOffers(): Promise<Record<string, BranchOffers>> {
+    const saved = await result(this.db.transaction("meta").objectStore("meta").get("offers"));
+    return (saved as Record<string, BranchOffers> | undefined) ?? {};
+  }
+
+  async saveOffers(offers: Record<string, BranchOffers>): Promise<void> {
+    const tx = this.db.transaction("meta", "readwrite");
+    tx.objectStore("meta").put(offers, "offers");
     await finished(tx);
   }
 

@@ -81,7 +81,8 @@ var Types = []Type{
 	// A place to buy things. The app calls it a store.
 	{Name: "shop", Fields: []Field{
 		{Name: "name", Kind: String, Max: 100},
-		{Name: "chain", Kind: String, Max: 50}, // "hemkop", "coop", "lidl", "ica" or ""
+		{Name: "chain", Kind: String, Max: 50},  // "hemkop", "coop", "lidl", "ica" or ""
+		{Name: "branch", Kind: String, Max: 50}, // which of the chain's stores, by the chain's id for it
 		{Name: "position", Kind: Number},
 	}},
 	{Name: "category", Fields: []Field{

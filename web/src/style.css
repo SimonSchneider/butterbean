@@ -1052,3 +1052,55 @@ main:has(.swipe) {
     border-radius: 1.25rem;
   }
 }
+
+.deal {
+  color: var(--accent);
+}
+
+.offers-link {
+  min-height: 2.75rem;
+}
+
+.branches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.branches li {
+  border-bottom: 1px solid var(--line);
+}
+
+.branches .row-link {
+  width: 100%;
+  min-height: 3.25rem;
+}
+
+.offers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.offers li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.offers li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.branch {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.branch > * {
+  margin: 0;
+}

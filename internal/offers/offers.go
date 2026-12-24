@@ -1,0 +1,267 @@
+// Package offers reads the current discounts of store chains from their
+// websites. Each chain is a Source; everything else is shared.
+package offers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/simonschneider/butterbean/internal/store"
+)
+
+// Source reads the website of one chain. Sources only fetch through the
+// client, and return an error rather than guess when a page isn't as expected.
+type Source interface {
+	// Chain is a key of chains in web/src/lists.ts.
+	Chain() string
+	// Branches lists the chain's stores. A chain with the same offers
+	// everywhere has just one.
+	Branches(context.Context, *Client) ([]Branch, error)
+	// Offers lists what is on offer in one of the branches.
+	Offers(ctx context.Context, c *Client, branch string) ([]Offer, error)
+}
+
+// Branch is a store in the real world.
+type Branch struct {
+	ID    string `json:"id"` // the chain's own, at most 50 characters
+	Name  string `json:"name"`
+	Place string `json:"place"` // town or address, to tell branches apart
+}
+
+// Offer is one discount. Apart from ID, Name and Deal, sources leave out what
+// the website doesn't say.
+type Offer struct {
+	ID    string `json:"id"` // unique in the branch
+	Name  string `json:"name"`
+	Brand string `json:"brand,omitempty"`
+	Size  string `json:"size,omitempty"` // as published, such as "500 g"
+	Deal  string `json:"deal"`           // as people read it, such as "2 för 45 kr"
+
+	// The same in numbers: Price kronor for Count of Unit, "st" or "kg".
+	Price float64 `json:"price,omitempty"`
+	Count int     `json:"count,omitempty"`
+	Unit  string  `json:"unit,omitempty"`
+
+	// The comparison price: kronor per ComparePer, "kg", "l" or "st".
+	Compare    float64 `json:"compare,omitempty"`
+	ComparePer string  `json:"comparePer,omitempty"`
+
+	Regular float64 `json:"regular,omitempty"` // what one costs otherwise
+	Member  bool    `json:"member,omitempty"`  // only for the chain's members
+	Limit   string  `json:"limit,omitempty"`   // such as "Max 2 köp per hushåll"
+
+	// First and last day, such as "2026-12-24".
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
+}
+
+const (
+	branchesLife = 30 * 24 * time.Hour
+	offersLife   = 20 * time.Hour // so that it's read daily, a bit earlier every time if need be
+	checkEvery   = 15 * time.Minute
+
+	retryFailed  = 6 * time.Hour
+	retryRefused = 24 * time.Hour
+)
+
+// Service keeps the offers of every branch that somebody's list uses.
+type Service struct {
+	store   *store.Store
+	client  *Client
+	sources []Source
+
+	wake   chan struct{}
+	mu     sync.Mutex
+	wanted map[[2]string]bool // asked for, in case the list hasn't synced yet
+}
+
+// New returns a service that reads nothing until Run.
+func New(st *store.Store, client *Client, sources ...Source) *Service {
+	return &Service{store: st, client: client, sources: sources, wake: make(chan struct{}, 1), wanted: map[[2]string]bool{}}
+}
+
+// Run keeps everything up to date until the context ends.
+func (s *Service) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wakes := make([]chan struct{}, len(s.sources))
+	for i, src := range s.sources {
+		// Chains don't wait for each other's delays.
+		wakes[i] = make(chan struct{}, 1)
+		wg.Go(func() {
+			for {
+				if err := s.refresh(ctx, src); err != nil && ctx.Err() == nil {
+					slog.Error("offers", "chain", src.Chain(), "err", err)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-wakes[i]:
+				case <-time.After(checkEvery):
+				}
+			}
+		})
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.wake:
+			for _, w := range wakes {
+				poke(w)
+			}
+		}
+	}
+}
+
+func poke(c chan struct{}) {
+	select {
+	case c <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Service) source(chain string) (Source, error) {
+	for _, src := range s.sources {
+		if src.Chain() == chain {
+			return src, nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+
+// Branches returns a chain's branches, or none if they haven't been read yet.
+// Chains without a source are ErrNotFound.
+func (s *Service) Branches(ctx context.Context, chain string) ([]Branch, error) {
+	if _, err := s.source(chain); err != nil {
+		return nil, err
+	}
+	return s.branches(ctx, chain)
+}
+
+func (s *Service) branches(ctx context.Context, chain string) ([]Branch, error) {
+	feed, err := s.store.Feed(ctx, chain, "")
+	out := []Branch{}
+	if err != nil || feed.Data == nil {
+		return out, err
+	}
+	return out, json.Unmarshal(feed.Data, &out)
+}
+
+// Current is what is known about a branch's offers.
+type Current struct {
+	Offers    []Offer `json:"offers"`
+	FetchedAt *int64  `json:"fetchedAt"` // null until they have been read
+	Failing   bool    `json:"failing"`   // the last attempt failed, so they may be outdated
+}
+
+// Offers returns what was last read, and has it read soon if that's needed.
+func (s *Service) Offers(ctx context.Context, chain, branch string) (Current, error) {
+	out := Current{Offers: []Offer{}}
+	known, err := s.Branches(ctx, chain)
+	if err != nil {
+		return out, err
+	}
+	if !slices.ContainsFunc(known, func(b Branch) bool { return b.ID == branch }) {
+		return out, store.ErrNotFound
+	}
+	feed, err := s.store.Feed(ctx, chain, branch)
+	if err != nil {
+		return out, err
+	}
+	out.Failing = !feed.RetryAt.IsZero()
+	if feed.Data != nil {
+		at := feed.FetchedAt.UnixMilli()
+		out.FetchedAt = &at
+		return out, json.Unmarshal(feed.Data, &out.Offers)
+	}
+	s.mu.Lock()
+	s.wanted[[2]string{chain, branch}] = true
+	s.mu.Unlock()
+	poke(s.wake)
+	return out, nil
+}
+
+// refresh reads what is due from one chain.
+func (s *Service) refresh(ctx context.Context, src Source) error {
+	chain := src.Chain()
+	err := s.read(ctx, chain, "", branchesLife, func() (any, int, error) {
+		b, err := src.Branches(ctx, s.client)
+		return b, len(b), err
+	})
+	if err != nil {
+		return err
+	}
+	branches, err := s.store.ChosenBranches(ctx, chain)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	for w := range s.wanted {
+		if w[0] == chain && !slices.Contains(branches, w[1]) {
+			branches = append(branches, w[1])
+		}
+	}
+	s.mu.Unlock()
+	known, err := s.branches(ctx, chain)
+	if err != nil {
+		return err
+	}
+	for _, id := range branches {
+		if !slices.ContainsFunc(known, func(b Branch) bool { return b.ID == id }) {
+			continue // an id from a user mustn't end up in a request
+		}
+		err := s.read(ctx, chain, id, offersLife, func() (any, int, error) {
+			o, err := src.Offers(ctx, s.client, id)
+			return o, len(o), err
+		})
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		delete(s.wanted, [2]string{chain, id})
+		s.mu.Unlock()
+	}
+	return nil
+}
+
+// read fetches one feed if it's due. Problems with the website are logged and
+// tried again later; the error is for problems of our own.
+func (s *Service) read(ctx context.Context, chain, branch string, life time.Duration, fetch func() (any, int, error)) error {
+	feed, err := s.store.Feed(ctx, chain, branch)
+	now := time.Now()
+	if err != nil || now.Before(feed.RetryAt) || now.Before(feed.FetchedAt.Add(life)) {
+		return err
+	}
+	found, n, err := fetch()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if errors.Is(err, ErrClosed) {
+		return nil // the next check may be at the right time
+	}
+	if err == nil && n == 0 {
+		// More likely a changed website than a store without any offers.
+		err = errors.New("found nothing")
+	}
+	if err != nil {
+		retry := retryFailed
+		if errors.Is(err, ErrRefused) {
+			retry = retryRefused
+		}
+		slog.Warn("couldn't read offers", "chain", chain, "branch", branch, "retry", retry, "err", err)
+		return s.store.FailFeed(ctx, chain, branch, time.Now().Add(retry))
+	}
+	data, err := json.Marshal(found)
+	if err != nil {
+		return fmt.Errorf("encode %s offers: %w", chain, err)
+	}
+	slog.Info("read offers", "chain", chain, "branch", branch, "count", n)
+	return s.store.SaveFeed(ctx, chain, branch, data, time.Now())
+}

@@ -118,3 +118,10 @@ test("moving works in every direction, however often", () => {
   for (let from = 0; from < 4; from++) for (let to = 0; to < 4; to++) apply(from, to);
   for (let i = 0; i < 200; i++) apply(3, 1);
 });
+
+test("items keep the order they were added in", async () => {
+  const { store, list } = await newList();
+  const names = Array.from({ length: 50 }, (_, i) => `Item ${i}`);
+  for (const name of names) lists.addItem(store, list, { name });
+  assert.deepEqual(lists.items(store, list).map((i) => i.name), names);
+});
