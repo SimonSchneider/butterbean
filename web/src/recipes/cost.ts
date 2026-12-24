@@ -19,6 +19,10 @@ export interface CostLine {
   kronor?: number;
   /** The offer, if that's what the cost is based on. */
   offer?: Found;
+  /** Whether anything like it is on offer, even if that's no cheaper. */
+  offered?: boolean;
+  /** What offers take off the line. Undefined if it can't be told, for want of a usual price or a comparable amount. */
+  saving?: number;
   /** The ordinary price, if that's what the cost is based on. */
   regular?: Product;
   /** What someone entered. */
@@ -28,6 +32,8 @@ export interface CostLine {
 export interface Cost {
   kronor: number;
   known: number;
+  /** What offers take off, as far as that's known. The sum is after it. */
+  saved: number;
   lines: CostLine[];
   /** Lines that don't say how much, such as "oil for frying". */
   skipped: string[];
@@ -81,7 +87,7 @@ export interface PriceSources {
 }
 
 export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book: string, { prices, regular, pack, offersOn, meaning }: PriceSources): Cost {
-  const out: Cost = { kronor: 0, known: 0, lines: [], skipped: [], unsure: false };
+  const out: Cost = { kronor: 0, known: 0, saved: 0, lines: [], skipped: [], unsure: false };
   for (const { text, heading } of ingredients) {
     if (heading || !text.trim()) continue;
     const parsed = parseIngredient(text);
@@ -119,12 +125,20 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
       line.kronor = usual;
       line.regular = ordinary!;
     }
+    const before = line.kronor;
     for (const found of offersOn?.(firstChoice(meant)) ?? []) {
+      line.offered = true;
       const kronor = costs(found.offer);
+      if (kronor !== undefined) line.saving = 0;
       if (kronor === undefined || (line.kronor !== undefined && line.kronor <= kronor)) continue;
       line.kronor = kronor;
       line.offer = found;
       delete line.regular;
+    }
+    if (line.offer) {
+      const usual = usualCost(line.kronor!, line.offer.offer, before);
+      if (usual === undefined) delete line.saving;
+      else out.saved += line.saving = usual - line.kronor!;
     }
     out.lines.push(line);
     if (line.kronor === undefined) continue;
@@ -133,6 +147,43 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
   }
   out.unsure = out.known === 0 || (out.lines.length - out.known) * 4 > out.lines.length;
   return out;
+}
+
+/**
+ * What a line on offer costs otherwise. Of the store's own regular price and
+ * the price people usually pay, the lower one counts, so as not to promise more
+ * than the offer gives.
+ */
+function usualCost(kronor: number, { price, count, regular }: Found["offer"], before: number | undefined): number | undefined {
+  const each = price && price / (count || 1);
+  const own = each && regular && regular > each ? (kronor * regular) / each : undefined;
+  return own === undefined || before === undefined ? (own ?? before) : Math.min(own, before);
+}
+
+export interface Savings {
+  kronor: number;
+  /** Of what the recipe costs without offers, from 0 to 1. Undefined if too many prices are missing to tell. */
+  share?: number;
+  /** How many ingredients are on offer without a way to tell what that saves. */
+  unknown: number;
+  /** Nothing is known about what any of the offers save. */
+  unsure: boolean;
+}
+
+/** What offers do to the cost of the whole recipe. Undefined if nothing is on offer. */
+export function savings({ kronor, saved, lines, unsure }: Cost): Savings | undefined {
+  const offered = lines.filter((l) => l.offered);
+  if (offered.length === 0) return undefined;
+  const unknown = offered.filter((l) => l.saving === undefined).length;
+  return { kronor: saved, unknown, unsure: unknown === offered.length, ...(!unsure && { share: saved / (kronor + saved) }) };
+}
+
+/** Half a percent matters here: it says that an offer hardly makes a difference. */
+export function formatShare(share: number): string {
+  const percent = share * 100;
+  if (percent === 0) return "0%";
+  if (percent < 0.1) return "<0.1%";
+  return `${Number(percent.toFixed(percent < 9.95 ? 1 : 0))}%`;
 }
 
 export function savePrice(store: Store, book: string, price: { name: string; kronor: number; quantity: number; unit: string }): void {

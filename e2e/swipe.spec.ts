@@ -65,7 +65,8 @@ test("recipes are swiped into the queue offline", async ({ browser }) => {
 
   // Looking closer and coming back keeps the place.
   expect(await topCard(page)).toBe(second);
-  await page.getByRole("article", { name: second }).getByRole("button", { name: "See what’s in it" }).click();
+  await expect(page.getByRole("article", { name: second }).getByRole("list", { name: "Ingredients" }).getByRole("listitem")).toHaveText(["2 dl beans", "1 onion"]);
+  await page.getByRole("article", { name: second }).getByRole("button", { name: "Details" }).click();
   await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["2 dl beans", "1 onion"]);
   await page.getByRole("button", { name: "Open the recipe" }).click();
   await expect(page.getByRole("region", { name: "Ingredients" })).toBeVisible();
@@ -92,7 +93,7 @@ test("recipes are swiped into the queue offline", async ({ browser }) => {
 test("recipes with ingredients on offer say so", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   // Made up, in the style of a real store.
-  const offers = [{ id: "a", name: "Rödlök", deal: "10 kr/kg", to: "2099-01-01" }];
+  const offers = [{ id: "a", name: "Rödlök", deal: "10 kr/kg", price: 10, count: 1, unit: "kg", compare: 10, comparePer: "kg", regular: 20, to: "2099-01-01" }];
   await page.context().route("**/api/chains/hemkop/branches", (r) => r.fulfill({ json: [{ id: "2", name: "Hemköp Hamnen", place: "Malmö" }] }));
   await page.context().route("**/api/chains/hemkop/branches/2/offers", (r) => r.fulfill({ json: { offers, fetchedAt: 1, failing: false } }));
   await page.getByRole("button", { name: "New list" }).click();
@@ -112,6 +113,9 @@ test("recipes with ingredients on offer say so", async ({ browser }) => {
   await page.getByRole("button", { name: "Create book" }).click();
   await expect(page.getByRole("heading", { name: "Weekdays" })).toBeVisible();
   await synced(page);
+  // The rest of the cost is an ordinary price, so that the offer's part in it can be told.
+  const prices = { "röda linser": { products: [{ name: "Röda linser", compare: 30, comparePer: "kg" }], fetchedAt: Date.now() } };
+  await page.context().route("**/api/prices?**", (r) => r.fulfill({ json: prices }));
   await page.goto("/recipes/new");
   await page.getByLabel("Name").fill("Linssoppa");
   await page.getByLabel(/^Ingredients/).fill("3 dl linser\n1 rödlök");
@@ -122,7 +126,10 @@ test("recipes with ingredients on offer say so", async ({ browser }) => {
   await page.getByRole("button", { name: "Create plan" }).click();
   await page.getByRole("link", { name: "Swipe" }).click();
   await expect(page.getByRole("list", { name: "Why this one" })).toContainText("On offer: rödlök");
-  await page.getByRole("button", { name: "See what’s in it" }).click();
+  const card = page.getByRole("article", { name: "Linssoppa" });
+  await expect(card.getByRole("listitem").filter({ hasText: "1 rödlök" })).toContainText(/On offer, .* kr off/);
+  await expect(card.locator(".facts")).toContainText(/Offers−\d+% .* kr in all/);
+  await page.getByRole("button", { name: "Details" }).click();
   await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["3 dl linser", "1 rödlökHemköp · Rödlök · 10 kr/kg"]);
 });
 
