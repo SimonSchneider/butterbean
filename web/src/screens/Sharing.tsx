@@ -6,7 +6,7 @@ import type { Role } from "../sync/protocol.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Link, navigate } from "../ui/router.tsx";
-import { Confirm, count, Icon, NameField, Screen } from "../ui/widgets.tsx";
+import { Confirm, count, Icon, NameField, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 
 const roleNames: Record<Role, string> = { viewer: "Can view", editor: "Can edit", owner: "Owner" };
@@ -66,9 +66,11 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"plan"> | R
     }
   };
 
-  const leave = async () => {
+  /** Leaves, and first takes these away from the household. If that fails, the user is still in it. */
+  const leave = async (unshare: { id: string }[] = []) => {
     setConfirming(undefined);
     try {
+      for (const { id } of unshare) await api.unshareWithHousehold(id, root.id);
       await api.removeMember(root.id, user.id);
       navigate(home);
     } catch (err) {
@@ -76,6 +78,8 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"plan"> | R
     }
   };
 
+  /** What the household would keep using, or lose, if the user left it. */
+  const lent = isHousehold ? sharedByMe(store, root.id) : [];
   const direct = info?.members.some((m) => m.id === user.id);
   const mine = store.all("household").sort((a, b) => a.name.localeCompare(b.name));
   // Also those the user isn't in, or has left: they have access all the same.
@@ -243,14 +247,40 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"plan"> | R
           }}
         />
       )}
-      {confirming === "leave" && (
+      {confirming === "leave" && lent.length === 0 && (
         <Confirm
           title={`Leave ${root.name}?`}
-          text={`You need a new invitation to come back.${isHousehold && sharedByMe(store, root.id) ? " What you own stays shared with the household until you stop that. You can do so above, or later in the settings of each list, book or plan." : ""}`}
+          text="You need a new invitation to come back."
           action="Leave"
           onClose={() => setConfirming(undefined)}
           onConfirm={() => void leave()}
         />
+      )}
+      {confirming === "leave" && lent.length > 0 && (
+        <Sheet title={`Leave ${root.name}?`} onClose={() => setConfirming(undefined)}>
+          <p>You need a new invitation to come back. The household uses these things of yours:</p>
+          <ul class="rows">
+            {lent.map((e) => (
+              <li key={e.id}>
+                <span>
+                  {e.name}
+                  <small>{kinds[e.type]}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div class="choices leaving">
+            <button type="button" class="wide" onClick={() => void leave()}>
+              Leave and keep sharing them
+            </button>
+            <button type="button" class="wide" onClick={() => void leave(lent)}>
+              Leave and stop sharing them
+            </button>
+            <button type="button" class="wide" onClick={() => setConfirming(undefined)}>
+              Cancel
+            </button>
+          </div>
+        </Sheet>
       )}
     </Screen>
   );
@@ -290,7 +320,7 @@ const kinds = { list: "Shopping list", book: "Recipe book", plan: "Meal plan" } 
 const everything = (store: Store) =>
   (Object.keys(kinds) as (keyof typeof kinds)[]).flatMap((type) => store.all(type).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)));
 const isShared = (store: Store, scope: string, household: string) => store.scope(scope)?.households.includes(household) ?? false;
-const sharedByMe = (store: Store, household: string) => everything(store).some((e) => store.can("owner", e.id) && isShared(store, e.id, household));
+const sharedByMe = (store: Store, household: string) => everything(store).filter((e) => store.can("owner", e.id) && isShared(store, e.id, household));
 
 /** What a household can use, and what the user could let it use. */
 function SharedWith(props: { household: string; disabled: boolean }) {

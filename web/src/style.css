@@ -577,6 +577,10 @@ input:focus-visible + .bean {
   gap: 0.625rem;
 }
 
+.leaving {
+  margin-top: 1.25rem;
+}
+
 .columns {
   display: grid;
   grid-template-columns: 1.4fr 1fr 1fr;
