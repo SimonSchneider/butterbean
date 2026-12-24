@@ -13,12 +13,12 @@ const roleNames: Record<Role, string> = { viewer: "Can view", editor: "Can edit"
 /** Settings and access of any root entity. */
 export function Sharing(props: { id: string }) {
   const store = useStore();
-  const root = store.get("list", props.id) ?? store.get("household", props.id);
+  const root = store.get("list", props.id) ?? store.get("book", props.id) ?? store.get("household", props.id);
   if (!root) return <Missing what="page" back="/" />;
   return <SharingOf key={root.id} root={root} />;
 }
 
-function SharingOf({ root }: { root: Row<"list"> | Row<"household"> }) {
+function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"household"> }) {
   const store = useStore();
   const { user, toast, status } = useApp();
   const [info, setInfo] = useState<SharingInfo>();
@@ -27,8 +27,11 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"household"> }) {
   const [confirming, setConfirming] = useState<"delete" | "leave">();
 
   const isHousehold = root.type === "household";
-  const noun = isHousehold ? "household" : "list";
-  const back = isHousehold ? "/households" : `/lists/${root.id}`;
+  const { noun, back, home } = {
+    household: { noun: "household", back: "/households", home: "/households" },
+    list: { noun: "list", back: `/lists/${root.id}`, home: "/" },
+    book: { noun: "recipe book", back: `/books/${root.id}`, home: "/recipes" },
+  }[root.type];
   const isOwner = store.can("owner", root.id);
   const scope = store.scope(root.id)!;
 
@@ -65,7 +68,7 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"household"> }) {
     setConfirming(undefined);
     try {
       await api.removeMember(root.id, user.id);
-      navigate(isHousehold ? "/households" : "/");
+      navigate(home);
     } catch (err) {
       toast({ text: errorMessage(err) });
     }
@@ -193,13 +196,15 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"household"> }) {
           text={
             isHousehold
               ? "Its members lose access to everything shared with the household. This can’t be undone."
-              : "It disappears for everyone who uses it. This can’t be undone."
+              : root.type === "book"
+                ? "The book and all its recipes disappear for everyone who uses it. This can’t be undone."
+                : "It disappears for everyone who uses it. This can’t be undone."
           }
           action="Delete"
           onClose={() => setConfirming(undefined)}
           onConfirm={() => {
             store.remove(root);
-            navigate(isHousehold ? "/households" : "/");
+            navigate(home);
           }}
         />
       )}

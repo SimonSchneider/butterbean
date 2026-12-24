@@ -1,0 +1,183 @@
+import "fake-indexeddb/auto";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { diffLines, parseIngredientLines, parseStepLines, toText, type LineRow } from "../src/recipes/lines.ts";
+import {
+  createRecipe,
+  formatMinutes,
+  moveRecipe,
+  rate,
+  ratings,
+  readRecipe,
+  removeRecipe,
+  updateRecipe,
+  webAddress,
+  type RecipeContent,
+} from "../src/recipes/recipes.ts";
+import { Storage } from "../src/sync/storage.ts";
+import { Store } from "../src/sync/store.ts";
+
+let users = 0;
+
+async function newStore() {
+  return Store.open(`user-${++users}`, await Storage.open(`recipes-${users}`));
+}
+
+const stew: RecipeContent = {
+  fields: { title: "Bean stew", servings: 4 },
+  ingredients: parseIngredientLines("2 dl beans\n1 onion\nTopping:\n1 dl cream, whipped"),
+  steps: parseStepLines("1. Chop.\n2. Cook."),
+  tags: ["Weekday", "weekday ", "", "vegetarian"],
+};
+
+const rows = (...texts: string[]): LineRow[] => texts.map((text, position) => ({ id: `id-${text}`, text, heading: false, position }));
+const lines = (...texts: string[]) => texts.map((text) => ({ text, heading: false }));
+
+test("reads headings and bullets", () => {
+  assert.deepEqual(parseIngredientLines("# Sauce\n- 2 dl cream\n\nTo serve:\n400 g pasta"), [
+    { text: "Sauce", heading: true },
+    { text: "2 dl cream", heading: false },
+    { text: "To serve", heading: true },
+    { text: "400 g pasta", heading: false },
+  ]);
+  assert.deepEqual(parseStepLines("1. Chop:\n2) Fry\n200 degrees is enough"), lines("Chop:", "Fry", "200 degrees is enough"));
+  assert.equal(toText(parseIngredientLines("Sås:\n1 ägg")), "# Sås\n1 ägg");
+});
+
+test("unchanged text changes nothing", () => {
+  assert.deepEqual(diffLines(rows("a", "b"), lines("a", "b")), { created: [], updated: [], removed: [] });
+});
+
+test("only the lines that differ are written", () => {
+  assert.deepEqual(diffLines(rows("a", "b", "c"), lines("a", "B", "c")), {
+    created: [],
+    updated: [{ id: "id-b", line: { text: "B", heading: false } }],
+    removed: [],
+  });
+  assert.deepEqual(diffLines(rows("a", "b", "c"), lines("a", "c")), { created: [], updated: [], removed: ["id-b"] });
+  assert.deepEqual(diffLines(rows("a", "b"), lines("new", "a", "x", "y", "b", "end")), {
+    created: [
+      { text: "new", heading: false, position: -1 },
+      { text: "x", heading: false, position: 1 / 3 },
+      { text: "y", heading: false, position: 2 / 3 },
+      { text: "end", heading: false, position: 2 },
+    ],
+    updated: [],
+    removed: [],
+  });
+});
+
+test("any edit gives the edited text", () => {
+  const letters = "abcde";
+  let seed = 7;
+  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let round = 0; round < 500; round++) {
+    // Repeated texts, and positions that are taken twice.
+    const before = Array.from({ length: random(7) }, (_, i) => ({ id: `${i}`, text: letters[random(5)]!, heading: false, position: random(6) }));
+    const after = Array.from({ length: random(7) }, () => ({ text: letters[random(5)]!, heading: false }));
+    const { created, updated, removed } = diffLines(before, after);
+    const result = [
+      ...before
+        .filter((r) => !removed.includes(r.id))
+        .map((r) => {
+          const u = updated.find((x) => x.id === r.id);
+          return { text: u?.line?.text ?? r.text, position: u?.position ?? r.position };
+        }),
+      ...created,
+    ].sort((a, b) => a.position - b.position);
+    assert.deepEqual(result.map((r) => r.text), after.map((l) => l.text));
+    assert.equal(new Set(result.map((r) => r.position)).size, result.length);
+  }
+});
+
+test("a recipe is saved in one go and reads back", async () => {
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Home" });
+  let renders = 0;
+  store.subscribe(() => renders++);
+  const id = createRecipe(store, book, stew);
+  assert.equal(renders, 1);
+  await store.reload();
+  const saved = readRecipe(store, id)!;
+  assert.equal(saved.recipe.title, "Bean stew");
+  assert.deepEqual(saved.ingredients.map((i) => i.text), ["2 dl beans", "1 onion", "Topping", "1 dl cream, whipped"]);
+  assert.deepEqual(saved.ingredients.map((i) => i.heading), [false, false, true, false]);
+  const { quantity, unit, name, note } = saved.ingredients[3]!;
+  assert.deepEqual({ quantity, unit, name, note }, { quantity: 1, unit: "dl", name: "cream", note: "whipped" });
+  assert.deepEqual(saved.steps.map((s) => s.text), ["Chop.", "Cook."]);
+  assert.deepEqual(saved.tags.map((t) => t.name), ["vegetarian", "Weekday"]);
+});
+
+test("a failed batch leaves nothing behind", async () => {
+  const store = await newStore();
+  assert.throws(() =>
+    store.batch(() => {
+      store.createRoot("book", { name: "Half" });
+      throw new Error("no");
+    }),
+  );
+  assert.equal(store.all("book").length, 0);
+  store.createRoot("book", { name: "Whole" });
+  assert.equal(store.all("book").length, 1);
+});
+
+test("saving an edit keeps what others changed meanwhile", async () => {
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Home" });
+  const id = createRecipe(store, book, stew);
+  const before = readRecipe(store, id)!;
+  // Someone else renames the recipe and changes the onions.
+  store.update(before.recipe, { title: "Best bean stew" });
+  store.update(before.ingredients[1]!, { text: "2 onions" });
+  updateRecipe(store, before, {
+    ...stew,
+    fields: { title: "Bean stew", servings: 6 },
+    ingredients: parseIngredientLines("3 dl beans\n1 onion\nTopping:\n1 dl cream, whipped\nsalt"),
+    tags: ["vegetarian", "winter"],
+  });
+  const after = readRecipe(store, id)!;
+  assert.equal(after.recipe.title, "Best bean stew");
+  assert.equal(after.recipe.servings, 6);
+  assert.deepEqual(after.ingredients.map((i) => i.text), ["3 dl beans", "2 onions", "Topping", "1 dl cream, whipped", "salt"]);
+  assert.equal(after.ingredients[0]!.quantity, 3);
+  assert.deepEqual(after.tags.map((t) => t.name), ["vegetarian", "winter"]);
+});
+
+test("deleting can be undone, and moving takes everything along", async () => {
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Home" });
+  const other = store.createRoot("book", { name: "Party" });
+  const id = createRecipe(store, book, stew);
+  const { recipe } = readRecipe(store, id)!;
+  rate(store, recipe, "anna", 4);
+  rate(store, recipe, "bert", 1);
+  rate(store, recipe, "bert", 5);
+  assert.deepEqual(ratings(store).get(id), { average: 4.5, count: 2 });
+
+  const undo = removeRecipe(store, recipe);
+  assert.equal(readRecipe(store, id), undefined);
+  assert.equal(store.all("ingredient").length, 0);
+  undo();
+  assert.equal(readRecipe(store, id)!.ingredients.length, 4);
+
+  const moved = moveRecipe(store, recipe, other);
+  assert.equal(store.all("recipe", book).length, 0);
+  assert.equal(store.all("ingredient", book).length, 0);
+  const after = readRecipe(store, moved)!;
+  assert.equal(after.recipe.scope, other);
+  assert.equal(after.recipe.title, "Bean stew");
+  assert.deepEqual(after.ingredients.map((i) => i.text), ["2 dl beans", "1 onion", "Topping", "1 dl cream, whipped"]);
+  assert.deepEqual(ratings(store).get(moved), { average: 4.5, count: 2 });
+  rate(store, after.recipe, "bert", null);
+  assert.deepEqual(ratings(store).get(moved), { average: 4, count: 1 });
+});
+
+test("only web addresses become links", () => {
+  assert.equal(webAddress("https://example.com/a")?.hostname, "example.com");
+  assert.equal(webAddress("javascript:alert(1)"), undefined);
+  assert.equal(webAddress("grandma"), undefined);
+});
+
+test("formats times", () => {
+  assert.deepEqual([45, 60, 95].map(formatMinutes), ["45 min", "1 h", "1 h 35 min"]);
+});

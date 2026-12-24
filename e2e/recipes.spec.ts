@@ -1,0 +1,105 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signIn, synced, unique } from "./helpers.ts";
+
+async function newBook(page: Page, name: string): Promise<void> {
+  await page.goto("/recipes");
+  await page.getByRole("button", { name: "New book" }).click();
+  await page.getByLabel("Name").fill(name);
+  await page.getByRole("button", { name: "Create book" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+}
+
+test("a recipe can be written offline, scaled, rated, found and deleted", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newBook(page, "Weekdays");
+  await synced(page);
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "Write a recipe" }).click();
+  await page.getByLabel("Name").fill("Linsgryta");
+  await page.getByLabel(/^Ingredients/).fill("2 dl röda linser\n1 gul lök, hackad\nTopping:\n1/2 dl yoghurt");
+  await page.getByLabel(/^Steps/).fill("Hacka löken.\nKoka allt.");
+  await page.getByLabel("Makes").fill("4 portioner");
+  await page.getByLabel("Cooking, min").fill("25");
+  await page.getByLabel(/^Tags/).fill("vegetariskt, vardag");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+
+  const ingredients = page.getByRole("region", { name: "Ingredients" });
+  await expect(ingredients.getByRole("listitem")).toHaveText(["2 dl röda linser", "1 gul lök, hackad", "Topping", "1/2 dl yoghurt"]);
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await expect(ingredients.getByRole("status")).toHaveText("6 servings");
+  await expect(ingredients.getByRole("listitem")).toHaveText(["3 dl röda linser", "1 ½ gul lök, hackad", "Topping", "¾ dl yoghurt"]);
+  await page.getByRole("button", { name: "4 stars" }).click();
+  await expect(page.getByRole("button", { name: "4 stars" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.context().setOffline(false);
+  await synced(page);
+  await page.goto("/recipes");
+  const recipe = page.getByRole("link", { name: /Linsgryta/ });
+  await expect(recipe).toContainText("★ 4 · 25 min · Weekdays");
+  await page.getByLabel("Search recipes").fill("lök");
+  await expect(recipe).toBeVisible();
+  await page.getByLabel("Search recipes").fill("fisk");
+  await expect(page.getByText("Nothing matches")).toBeVisible();
+  await page.getByLabel("Search recipes").fill("");
+  await page.getByRole("button", { name: "vegetariskt" }).click();
+  await recipe.click();
+
+  await page.getByRole("button", { name: "Delete recipe" }).click();
+  await expect(page.getByText("This book is empty")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(recipe).toBeVisible();
+});
+
+test("a shared recipe book is edited together", async ({ browser }) => {
+  const [annaName, bertName] = [unique("Anna"), unique("Bert")];
+  const anna = await signIn(browser, annaName);
+  await newBook(anna, "Our food");
+  await anna.getByRole("link", { name: "Sharing and settings" }).click();
+  await anna.getByRole("button", { name: "Invite someone" }).click();
+  const link = await anna.getByLabel("Invitation link").inputValue();
+  const bert = await signIn(browser, bertName, link);
+  await expect(bert.getByText("to the recipe book Our food")).toBeVisible();
+  await bert.getByRole("button", { name: "Join Our food" }).click();
+
+  await bert.getByRole("link", { name: "Write a recipe" }).click();
+  await bert.getByLabel("Name").fill("Pancakes");
+  await bert.getByLabel(/^Ingredients/).fill("3 eggs\n6 dl milk\n3 dl flour");
+  await bert.getByRole("button", { name: "Save recipe" }).click();
+  await bert.getByRole("button", { name: "5 stars" }).click();
+
+  await anna.goto("/recipes");
+  await anna.getByRole("link", { name: /Pancakes/ }).click();
+  await expect(anna.getByText("★ 5 from 1 person")).toBeVisible();
+
+  // Both edit it at the same time, and both changes survive.
+  await anna.getByRole("link", { name: "Edit" }).click();
+  await bert.getByRole("link", { name: "Edit" }).click();
+  await anna.getByLabel(/^Ingredients/).fill("4 eggs\n6 dl milk\n3 dl flour");
+  await bert.getByLabel(/^Ingredients/).fill("3 eggs\n6 dl milk\n3 dl flour\nsalt");
+  await anna.getByRole("button", { name: "Save recipe" }).click();
+  await expect(anna.getByRole("region", { name: "Ingredients" })).toBeVisible();
+  await bert.getByRole("button", { name: "Save recipe" }).click();
+  for (const page of [anna, bert]) {
+    await expect(page.getByRole("region", { name: "Ingredients" }).getByRole("listitem")).toHaveText(["4 eggs", "6 dl milk", "3 dl flour", "salt"]);
+  }
+
+  // Anna moves it to a book of her own, where Bert can't see it.
+  await newBookFromSheet(anna, "Secret");
+  await synced(anna);
+  await anna.goto("/recipes");
+  await anna.getByRole("link", { name: /Pancakes/ }).click();
+  await anna.getByRole("link", { name: "Edit" }).click();
+  await anna.getByLabel("Recipe book").selectOption("Secret");
+  await anna.getByRole("button", { name: "Save recipe" }).click();
+  await expect(anna.getByText("★ 5 from 1 person")).toBeVisible();
+  await expect(bert.getByText("was deleted, or isn’t shared with you")).toBeVisible();
+});
+
+async function newBookFromSheet(page: Page, name: string): Promise<void> {
+  await page.goto("/recipes");
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "New recipe book" }).click();
+  await page.getByLabel("Name").fill(name);
+  await page.getByRole("button", { name: "Create book" }).click();
+}

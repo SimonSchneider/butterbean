@@ -1,22 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
-
-/** A name nobody else in the shared database has. */
-function unique(name: string): string {
-  return `${name}-${randomUUID().slice(0, 6)}`;
-}
-
-/** Signs in on a device of its own. */
-async function signIn(browser: Browser, name: string, path = "/"): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto(path);
-  await page.getByRole("link", { name: "Sign in" }).click();
-  await page.getByLabel("Name").fill(name);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("banner")).toBeVisible();
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  return page;
-}
+import { expect, test, type Page } from "@playwright/test";
+import { signIn, synced, unique } from "./helpers.ts";
 
 async function newList(page: Page, name: string, sharing?: string): Promise<void> {
   await page.goto("/");
@@ -33,20 +16,6 @@ async function add(page: Page, ...items: string[]): Promise<void> {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("checkbox", { name: item })).toBeVisible();
   }
-}
-
-async function synced(page: Page): Promise<void> {
-  await expect.poll(() => page.evaluate(countUnsynced)).toBe(0);
-}
-
-/** Reads the app's own database, as nothing on screen shows this online. */
-async function countUnsynced(): Promise<number> {
-  const { id } = JSON.parse(localStorage.getItem("butterbean.user")!);
-  const wait = <T>(r: IDBRequest<T>) => new Promise<T>((ok, fail) => ((r.onsuccess = () => ok(r.result)), (r.onerror = fail)));
-  const db = await wait(indexedDB.open(`butterbean-${id}`));
-  const n = await wait(db.transaction("outbox").objectStore("outbox").count());
-  db.close();
-  return n;
 }
 
 /** Creates an invitation on the sharing screen that is open. */
@@ -92,8 +61,10 @@ test("the app opens and works offline, and catches up afterwards", async ({ brow
   await expect(phone.getByText("Offline.")).toBeVisible();
   await phone.getByText("Milk").click();
   await add(phone, "Bread");
+  await synced(phone, 2);
   await newList(phone, "Hardware store");
   await add(phone, "Nails");
+  await synced(phone, 4);
   await phone.reload();
   await expect(phone.getByText("Nails")).toBeVisible();
   await expect(phone.getByText(/4 changes will sync/)).toBeVisible();
@@ -168,7 +139,9 @@ test("a household shares its lists", async ({ browser }) => {
   await anna.getByRole("button", { name: "Create household" }).click();
   const link = await invite(anna);
   await newList(anna, "Weekly shop"); // shared with the household by default
+  await synced(anna);
   await newList(anna, "Presents", "Only me");
+  await synced(anna);
 
   const bert = await signIn(browser, bertName);
   await join(bert, link);

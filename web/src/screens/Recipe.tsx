@@ -1,0 +1,178 @@
+import { useState } from "preact/hooks";
+import { scaleIngredient } from "../recipes/ingredient.ts";
+import type { Line } from "../recipes/lines.ts";
+import { formatMinutes, rate, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
+import type { Row } from "../sync/store.ts";
+import { useApp, useStore } from "../ui/context.tsx";
+import { Link, navigate } from "../ui/router.tsx";
+import { count, Icon, Screen } from "../ui/widgets.tsx";
+import { Missing } from "./Missing.tsx";
+
+export function Recipe(props: { id: string }) {
+  const store = useStore();
+  const { toast } = useApp();
+  const full = readRecipe(store, props.id);
+  const [wanted, setWanted] = useState<number>();
+  if (!full) return <Missing what="recipe" back="/recipes" />;
+  const { recipe, ingredients, steps, tags } = full;
+  const canEdit = store.can("editor", recipe.scope);
+  // Without a known number of servings, it scales by whole batches.
+  const usual = recipe.servings ?? 1;
+  const servings = wanted ?? usual;
+  const source = webAddress(recipe.sourceUrl);
+  const times = [
+    recipe.prepMinutes && `${formatMinutes(recipe.prepMinutes)} preparation`,
+    recipe.cookMinutes && `${formatMinutes(recipe.cookMinutes)} cooking`,
+  ].filter(Boolean);
+  return (
+    <Screen
+      title={recipe.title}
+      back={`/books/${recipe.scope}`}
+      action={
+        canEdit && (
+          <Link href={`/recipes/${recipe.id}/edit`} class="icon-button" aria-label="Edit">
+            <Icon name="edit" />
+          </Link>
+        )
+      }
+    >
+      {/* The header has room for one line only. */}
+      {recipe.title.length > 24 && <p class="full-title">{recipe.title}</p>}
+      {(source || recipe.sourceName) && (
+        <p class="hint">
+          From{" "}
+          {source ? (
+            <a href={source.href} target="_blank" rel="noreferrer">
+              {recipe.sourceName || source.hostname.replace(/^www\./, "")}
+            </a>
+          ) : (
+            recipe.sourceName
+          )}
+        </p>
+      )}
+      {times.length > 0 && <p class="hint">{times.join(" · ")}</p>}
+      {tags.length > 0 && <p class="hint">{tags.map((t) => t.name).join(" · ")}</p>}
+      <Rating recipe={recipe} canEdit={canEdit} />
+
+      {ingredients.length > 0 && (
+        <section aria-label="Ingredients">
+          <h2>Ingredients</h2>
+          <div class="stepper">
+            <button type="button" class="icon-button" aria-label="Fewer" disabled={servings <= 1} onClick={() => setWanted(Math.max(1, Math.ceil(servings) - 1))}>
+              <Icon name="minus" />
+            </button>
+            <span role="status">{recipe.servings ? `${format(servings)} ${recipe.servingsUnit || (servings === 1 ? "serving" : "servings")}` : `${servings} × ${recipe.servingsUnit || "the recipe"}`}</span>
+            <button type="button" class="icon-button" aria-label="More" onClick={() => setWanted(Math.floor(servings) + 1)}>
+              <Icon name="plus" />
+            </button>
+          </div>
+          <ul class="ingredients">
+            {ingredients.map((i) =>
+              i.heading ? (
+                <li key={i.id} class="heading">
+                  {i.text}
+                </li>
+              ) : (
+                <li key={i.id}>{scaleIngredient(i.text, servings / usual)}</li>
+              ),
+            )}
+          </ul>
+        </section>
+      )}
+
+      {steps.length > 0 && (
+        <section aria-label="Steps">
+          <h2>Steps</h2>
+          {sections(steps).map((s, n) => (
+            <div key={n}>
+              {s.heading && <h3>{s.heading}</h3>}
+              <ol class="steps">
+                {s.lines.map((l) => (
+                  <li key={l.id}>{l.text}</li>
+                ))}
+              </ol>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {recipe.notes && (
+        <section aria-label="Notes">
+          <h2>Notes</h2>
+          <p class="prose">{recipe.notes}</p>
+        </section>
+      )}
+      {recipe.nutrition && (
+        <section aria-label="Nutrition">
+          <h2>Nutrition</h2>
+          <p class="prose">{recipe.nutrition}</p>
+        </section>
+      )}
+
+      {canEdit && (
+        <div class="danger-zone">
+          <button
+            type="button"
+            class="danger wide"
+            onClick={() => {
+              const undo = removeRecipe(store, recipe);
+              navigate(`/books/${recipe.scope}`);
+              toast({ text: `Deleted ${recipe.title}`, action: { label: "Undo", run: undo } });
+            }}
+          >
+            Delete recipe
+          </button>
+        </div>
+      )}
+    </Screen>
+  );
+}
+
+function format(n: number): string {
+  return String(Number(n.toFixed(1)));
+}
+
+function sections<T extends Line>(lines: T[]): { heading?: string; lines: T[] }[] {
+  const out: { heading?: string; lines: T[] }[] = [];
+  for (const l of lines) {
+    if (l.heading) out.push({ heading: l.text, lines: [] });
+    else if (out.length === 0) out.push({ lines: [l] });
+    else out.at(-1)!.lines.push(l);
+  }
+  return out;
+}
+
+function Rating(props: { recipe: Row<"recipe">; canEdit: boolean }) {
+  const store = useStore();
+  const { user } = useApp();
+  const { recipe } = props;
+  const mine = store.all("rating", recipe.scope).find((r) => r.recipe === recipe.id && r.user === user.id)?.stars ?? 0;
+  const all = ratings(store, recipe.scope).get(recipe.id);
+  const others = all && all.count > (mine ? 1 : 0);
+  if (!props.canEdit && !all) return null;
+  return (
+    <div class="rating">
+      {props.canEdit && (
+        <div role="group" aria-label="Your rating">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              class={`icon-button star${n <= mine ? " on" : ""}`}
+              aria-label={count(n, "star")}
+              aria-pressed={n === mine}
+              onClick={() => rate(store, recipe, user.id, n === mine ? null : n)}
+            >
+              <Icon name="star" />
+            </button>
+          ))}
+        </div>
+      )}
+      {all && (others || !props.canEdit) && (
+        <span class="hint">
+          ★ {Number(all.average.toFixed(1))} from {all.count === 1 ? "1 person" : `${all.count} people`}
+        </span>
+      )}
+    </div>
+  );
+}

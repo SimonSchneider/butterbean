@@ -1,0 +1,172 @@
+// Reads ingredient lines, in Swedish and English.
+import { maxLength, type Types } from "../schema.gen.ts";
+
+/** What a line of ingredients says. Units have one spelling, whatever the language. */
+export type Ingredient = Pick<Types["ingredient"], "quantity" | "quantityMax" | "unit" | "name" | "note">;
+
+const units: Record<string, string> = {
+  g: "g gr gram grams",
+  hg: "hg hekto",
+  kg: "kg kilo kilogram",
+  ml: "ml milliliter",
+  cl: "cl centiliter",
+  dl: "dl deciliter",
+  l: "l liter litre litres liters",
+  krm: "krm kryddmått",
+  tsp: "tsk tesked teskedar tsp teaspoon teaspoons",
+  tbsp: "msk matsked matskedar tbsp tablespoon tablespoons",
+  cup: "cup cups kopp koppar",
+  oz: "oz ounce ounces",
+  lb: "lb lbs pound pounds",
+  pcs: "st styck stycken pcs",
+  piece: "bit bitar piece pieces",
+  clove: "klyfta klyftor clove cloves",
+  slice: "skiva skivor slice slices",
+  can: "burk burkar can cans tin tins",
+  jar: "jar jars",
+  bottle: "flaska flaskor bottle bottles",
+  package: "paket pkt förp förpackning förpackningar pack packs package packages",
+  bag: "påse påsar bag bags",
+  bunch: "knippe knippen knippa knippor bunt buntar bunch bunches",
+  pot: "kruka krukor",
+  sprig: "kvist kvistar sprig sprigs",
+  stalk: "stjälk stjälkar stalk stalks",
+  pinch: "nypa nypor pinch pinches",
+  handful: "näve nävar handfull handful handfuls",
+  drop: "droppe droppar drop drops",
+};
+const unitOf = new Map(Object.entries(units).flatMap(([unit, words]) => words.split(" ").map((w) => [w, unit] as const)));
+
+const fractions: Record<string, number> = { "½": 1 / 2, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 1 / 4, "¾": 3 / 4, "⅛": 1 / 8, "⅜": 3 / 8, "⅝": 5 / 8, "⅞": 7 / 8, "⅕": 1 / 5 };
+const vulgar = `[${Object.keys(fractions).join("")}]`;
+// 1 1/2, 1/2, 1½, ½, 1 000, 1,5, 1.5, 2
+const number = String.raw`(?:\d+\s+\d+[/⁄]\d+|\d+[/⁄]\d+|\d+\s*${vulgar}|${vulgar}|\d{1,3}(?:[ \u00a0]\d{3})+(?!\d)|\d+(?:[.,]\d+)?)`;
+const range = String.raw`(${number})(?:\s*(?:-|–|—|till|to)\s*(${number}))?`;
+const about = String.raw`(?:(?:ca|cirka|c:a|ungefär|about|approx)\.?\s*)?`;
+
+const leading = new RegExp(String.raw`^(\s*${about})${range}(?:\s*[x×]\s*(${number}))?(?![\d/]|[.,]\d|\s*%)`, "i");
+const oneOf = /^(\s*)(en halv|ett halvt|en|ett|an|a|one)\s+(?=(\p{L}+))/iu;
+const half = /^(\s*)(en halv|ett halvt|halv|halvt|half an?)\s+/i;
+const trailing = new RegExp(String.raw`^(.*?\p{L}.*?)[\s,:]+(${about})${range}\s*(\p{L}+)\.?\s*$`, "iu");
+const word = /^\s*(\p{L}+)\.?(?![\p{L}\d])/u;
+
+function toNumber(s: string): number {
+  const text = s.trim();
+  const last = fractions[text.at(-1)!];
+  if (last !== undefined) return (Number(text.slice(0, -1).trim()) || 0) + last;
+  const fraction = /^(?:(\d+)\s+)?(\d+)[/⁄](\d+)$/.exec(text);
+  if (fraction) return Number(fraction[1] ?? 0) + (Number(fraction[3]) ? Number(fraction[2]) / Number(fraction[3]) : 0);
+  return Number(text.replace(/[ \u00a0]/g, "").replace(",", "."));
+}
+
+interface Amount {
+  quantity: number;
+  quantityMax: number | null;
+  unit: string;
+  /** The line without its amount. */
+  rest: string;
+  /** Where the number is in the line, and what it says there. */
+  start: number;
+  end: number;
+  low: number;
+  high: number | null;
+}
+
+function findAmount(line: string): Amount | undefined {
+  let m: RegExpExecArray | null;
+  if ((m = leading.exec(line))) {
+    const start = m[1]!.length;
+    const low = toNumber(m[2]!);
+    const high = m[3] ? toNumber(m[3]) : null;
+    const times = m[4] ? toNumber(m[4]) : 1; // 2 x 400 g
+    const numbers = /^.*?(?=\s*[x×]\s*[\d½⅓⅔¼¾])/i.exec(m[0]);
+    const end = m[4] && numbers ? numbers[0].length : m[0].length;
+    const after = line.slice(m[0].length);
+    const w = word.exec(after);
+    const unit = w && unitOf.get(w[1]!.toLowerCase());
+    const rest = unit ? after.slice(w[0].length) : after;
+    return { quantity: low * times, quantityMax: high === null ? null : high * times, unit: unit ?? "", rest, start, end, low, high };
+  }
+  if ((m = oneOf.exec(line))) {
+    const unit = unitOf.get(m[3]!.toLowerCase());
+    if (unit) {
+      const n = /halv/i.test(m[2]!) ? 0.5 : 1;
+      const rest = line.slice(m[0].length + m[3]!.length).replace(/^\./, "");
+      return { quantity: n, quantityMax: null, unit, rest, start: m[1]!.length, end: m[1]!.length + m[2]!.length, low: n, high: null };
+    }
+  }
+  if ((m = half.exec(line))) {
+    return { quantity: 0.5, quantityMax: null, unit: "", rest: line.slice(m[0].length), start: m[1]!.length, end: m[1]!.length + m[2]!.length, low: 0.5, high: null };
+  }
+  if ((m = trailing.exec(line))) {
+    const unit = unitOf.get(m[5]!.toLowerCase());
+    if (unit) {
+      const low = toNumber(m[3]!);
+      const high = m[4] ? toNumber(m[4]) : null;
+      const start = line.indexOf(m[3]!, m[1]!.length + m[2]!.length);
+      const end = m[4] ? line.indexOf(m[4], start + m[3]!.length) + m[4].length : start + m[3]!.length;
+      return { quantity: low, quantityMax: high, unit, rest: m[1]!, start, end, low, high };
+    }
+  }
+  return undefined;
+}
+
+/** Splits "2 dl vispgrädde, lättvispad" into its parts. */
+export function parseIngredient(line: string): Ingredient {
+  const amount = findAmount(line);
+  const notes: string[] = [];
+  let name = (amount?.rest ?? line).replace(/\(([^()]*)\)/g, (_, inside: string) => {
+    if (inside.trim()) notes.push(inside.trim());
+    return " ";
+  });
+  const comma = /,(?=\s)/.exec(name);
+  if (comma && name.slice(0, comma.index).trim()) {
+    notes.unshift(name.slice(comma.index + 1).trim());
+    name = name.slice(0, comma.index);
+  }
+  name = name
+    .replace(/^\s*(?:of|av)\s+/i, "")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, "");
+  return {
+    quantity: amount?.quantity ?? null,
+    quantityMax: amount?.quantityMax ?? null,
+    unit: amount?.unit ?? "",
+    name: name.slice(0, maxLength.ingredient.name),
+    note: notes.filter((n) => n).join(", ").slice(0, maxLength.ingredient.note),
+  };
+}
+
+/** Rewrites the amount in a line for more or fewer servings. */
+export function scaleIngredient(line: string, factor: number): string {
+  if (factor === 1) return line;
+  const a = findAmount(line);
+  if (!a) return line;
+  const show = (n: number) => formatAmount(n * factor, /^(g|hg|kg|ml|cl|l)$/.test(a.unit), /\d\.\d/.test(line.slice(a.start, a.end)) ? "." : ",");
+  const amount = a.high === null ? show(a.low) : `${show(a.low)}–${show(a.high)}`;
+  const after = line.slice(a.end);
+  // "2st" scaled to "1 ½st" is hard to read.
+  return line.slice(0, a.start) + amount + (/^\p{L}/u.test(after) ? " " : "") + after;
+}
+
+function formatAmount(n: number, metric: boolean, decimalMark: string): string {
+  if (!metric && n < 20) {
+    const whole = Math.floor(n + 0.02);
+    const part = n - whole;
+    if (Math.abs(part) <= 0.02) return String(whole || Math.round(n * 100) / 100).replace(".", decimalMark);
+    for (const [symbol, value] of Object.entries(fractions)) {
+      if (Math.abs(part - value) < 0.02) return whole > 0 ? `${whole} ${symbol}` : symbol;
+    }
+  }
+  const digits = n >= 20 ? 0 : n >= 1 ? 1 : 2;
+  return String(Number(n.toFixed(digits))).replace(".", decimalMark);
+}
+
+/** Reads "4 portioner", "4-6 servings" or "ca 20 bullar". */
+export function parseServings(text: string): Pick<Types["recipe"], "servings" | "servingsUnit"> {
+  const m = new RegExp(String.raw`^\s*(?:(?:för|serves|makes|ger)\s+)?${about}${range}\s*(.*)$`, "i").exec(text);
+  const servings = m ? toNumber(m[1]!) : 0;
+  const rest = (servings > 0 ? m![3]! : text).trim();
+  const plain = servings > 0 && /^(portion(er|s)?|port\.?|pers(on(er|s)?)?\.?|people|servings?|)$/i.test(rest);
+  return { servings: servings > 0 ? servings : null, servingsUnit: plain ? "" : rest.slice(0, maxLength.recipe.servingsUnit) };
+}
