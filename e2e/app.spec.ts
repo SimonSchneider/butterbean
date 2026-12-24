@@ -183,8 +183,8 @@ test("a household's page shows and changes what it can use, and leaving it doesn
   await bert.getByRole("link", { name: /Pea Road 2/ }).click();
   await expect(bert.getByRole("listitem").filter({ hasText: "Older list" })).toContainText("Shared");
   await bert.getByRole("button", { name: "Leave this household" }).click();
-  await expect(bert.getByRole("dialog")).toContainText("stays shared");
-  await bert.getByRole("button", { name: "Leave", exact: true }).click();
+  await expect(bert.getByRole("dialog").getByRole("listitem")).toHaveText([/Bert's list/]);
+  await bert.getByRole("button", { name: "Leave and keep sharing them" }).click();
   await expect(bert.getByRole("link", { name: /Pea Road 2/ })).toBeHidden();
 
   // The household still has the list, until Bert stops that.
@@ -193,9 +193,43 @@ test("a household's page shows and changes what it can use, and leaving it doesn
   await bert.getByRole("link", { name: "Sharing and settings" }).click();
   await anna.goto("/");
   await expect(anna.getByRole("link", { name: /Bert's list/ })).toBeVisible();
-  await bert.getByLabel("Everyone in Pea Road 2").uncheck();
+  await bert.getByLabel("Everyone in Pea Road 2").click(); // not uncheck, as the switch goes away
   await expect(bert.getByLabel("Everyone in Pea Road 2")).toBeHidden();
   await expect(anna.getByRole("link", { name: /Bert's list/ })).toBeHidden();
+});
+
+test("leaving a household can take back what it uses", async ({ browser }) => {
+  const anna = await signIn(browser, unique("Anna"));
+  await anna.goto("/households");
+  await anna.getByRole("button", { name: "New household" }).click();
+  await anna.getByLabel("Name").fill("Oat Lane 7");
+  await anna.getByRole("button", { name: "Create household" }).click();
+  const link = await invite(anna);
+  const bert = await signIn(browser, unique("Bert"));
+  await join(bert, link);
+  await newList(bert, "Bert's list");
+  await synced(bert);
+  await anna.goto("/");
+  const seen = anna.getByRole("link", { name: /Bert's list/ });
+  await expect(seen).toBeVisible();
+
+  await bert.goto("/households");
+  await bert.getByRole("link", { name: /Oat Lane 7/ }).click();
+  const leave = bert.getByRole("button", { name: "Leave this household" });
+
+  // Without a connection nothing changes, not even half of it.
+  await leave.click();
+  await bert.context().setOffline(true);
+  await bert.getByRole("button", { name: "Leave and stop sharing them" }).click();
+  await expect(bert.getByText("This needs a connection")).toBeVisible();
+  await bert.context().setOffline(false);
+
+  await leave.click();
+  await bert.getByRole("button", { name: "Leave and stop sharing them" }).click();
+  await expect(bert.getByRole("link", { name: /Oat Lane 7/ })).toBeHidden();
+  await expect(seen).toBeHidden();
+  await bert.getByRole("link", { name: "Lists" }).click();
+  await expect(bert.getByRole("link", { name: /Bert's list/ })).toBeVisible();
 });
 
 test("a list is sorted by category and filtered by store", async ({ browser }) => {
