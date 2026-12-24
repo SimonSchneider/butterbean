@@ -51,6 +51,8 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 
 **On the device.** [store.ts](../web/src/sync/store.ts) keeps what the server confirmed apart from the outbox of edits it hasn't. Screens see the outbox merged onto the confirmed state. Edits therefore show immediately, and undo themselves if the server rejects them.
 
+[storage.ts](../web/src/sync/storage.ts) keeps entities as JSON in bundles, about 16 for each scope, because browsers read thousands of small records slowly. When changing what's on the device, raise its `VERSION` and convert what's there: it may include edits that were never sent.
+
 **Live updates.** `GET /api/events` is a server-sent event stream that only says "sync now". It never carries data, so access is checked in one place. When several tabs are open, one visible tab syncs, and the others follow through the shared database.
 
 **Order of changes.** Every change to an entity takes the next number of one counter. Transactions take SQLite's write lock at the start, so numbers become visible in order and a cursor can't skip any.
