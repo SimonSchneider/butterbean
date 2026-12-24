@@ -137,7 +137,7 @@ export function parseIngredient(line: string): Ingredient {
   name = name
     .replace(/^\s*(?:of|av)\s+/i, "")
     .replace(/\s+/g, " ")
-    .replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, "");
+    .replace(/^[\s,.:;*-]+|[\s,.:;*-]+$/g, ""); // "Vatten*" has a footnote
   return {
     quantity: amount?.quantity ?? null,
     quantityMax: amount?.quantityMax ?? null,
@@ -158,6 +158,7 @@ export function lookupName({ name, note }: Pick<Ingredient, "name" | "note">, me
   const meant = meaning(name);
   if (meant !== name) return meant;
   const kind = note.split(", ").filter((part) => kinds.test(part) && !name.toLowerCase().includes(part.toLowerCase()));
+  if (/(?<!\p{L})(?:konserverade?|på burk|tinned|canned)(?!\p{L})/iu.test(note) && !kind.length) kind.push("konserverade");
   return [...kind, name].join(" ");
 }
 

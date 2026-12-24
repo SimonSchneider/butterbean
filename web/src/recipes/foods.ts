@@ -26,6 +26,7 @@ export const foods = `
 151 39 103 - lättmjölk
 1715 374 100 - vispgrädde, grädde, vispad grädde, heavy cream, whipping cream, double cream, cream
 1712 145 100 - havregrädde, havrebaserad matlagningsgrädde, imat
+2037 53 100 - matlagningsbas
 1717 162 100 - matlagningsgrädde, matgrädde, cooking cream, single cream
 1714 137 100 - kaffegrädde
 1713 128 100 - gräddfil, sour cream, soured cream
@@ -47,7 +48,8 @@ export const foods = `
 96 358 40 - cheddar, cheddarost
 96 358 40 - västerbottensost, västerbottenost
 96 358 40 - gruyère, gruyere, emmentaler
-103 428 40 - parmesan, parmesanost, parmigiano, grana padano, pecorino
+103 428 40 - parmesan, parmesanost, parmigiano, grana padano
+103 428 40 - pecorinoost, pecorino
 2255 214 45 125 mozzarella, buffelmozzarella
 2255 214 45 125 burrata
 94 272 60 - fetaost, salladsost, feta, feta cheese
@@ -64,6 +66,8 @@ export const foods = `
 6542 352 60 - durumvetemjöl, durumvete, bread flour
 3786 353 60 - dinkelmjöl, spelt flour
 6576 356 60 - rågsikt
+1935 336 60 - grahamsmjöl
+6481 323 40 - rågflingor
 6087 610 40 - mandelmjöl, almond flour, ground almonds
 1930 361 60 - bovetemjöl
 6468 352 45 - havremjöl
@@ -124,12 +128,12 @@ export const foods = `
 1559 615 100 - jordnötssmör, peanut butter
 3602 625 100 - tahini
 1573 644 60 - sesamfrön, sesamfrö, sesame seeds
-1574 618 60 - solrosfrön, solroskärnor, sunflower seeds
+1574 618 60 - solroskärnor, solrosfrön, sunflower seeds
 1571 573 60 - pumpafrön, pumpakärnor, pumpkin seeds
 1567 522 65 - linfrön, linfrö, flax seeds
 6157 448 70 - chiafrön, chia seeds
 1565 352 - 400 kokosnöt
-1564 690 35 - kokosflingor, riven kokos, kokos, desiccated coconut
+1564 690 35 - riven kokos, kokosflingor, kokos, desiccated coconut
 1590 239 100 - kokosmjölk, coconut milk
 1566 80 100 - lätt kokosmjölk, coconut milk light
 1590 239 100 - kokosgrädde, coconut cream
@@ -213,6 +217,7 @@ export const foods = `
 291 70 30 - pepparrot, horseradish
 293 11 - 10 rädisa, rädisor, radish
 344 39 60 110 lök, gul lök, gula lökar, onion, yellow onion
+344 39 60 200 silverlök
 4947 46 60 110 rödlök, röd lök, red onion
 344 39 60 30 schalottenlök, bananschalottenlök, shallot
 371 128 60 4 vitlök, vitlöksklyfta, garlic
@@ -221,9 +226,10 @@ export const foods = `
 354 30 30 15 salladslök, knipplök, spring onion, scallion
 2269 63 60 20 ingefära, ginger
 364 18 - 80 tomat, tomater, tomato
+364 18 - 60 plommontomater, plommontomat, plum tomato
 4937 25 60 12 körsbärstomater, cocktailtomater, småtomater, cherry tomato
 422 22 100 - krossade tomater, passerade tomater, finkrossade tomater, crushed tomatoes, chopped tomatoes, passata
-407 25 100 - hela tomater, konserverade tomater, tinned tomatoes
+407 25 100 - hela tomater, konserverade tomater, konserverade körsbärstomater, hela konserverade tomater, tinned tomatoes
 408 18 103 - tomatjuice
 410 84 110 - tomatpuré, tomatpure, tomato paste, tomato puree
 365 190 55 8 soltorkade tomater, sun-dried tomatoes

@@ -96,3 +96,19 @@ test("shops write names in another order, in parts, and with other accents", () 
   });
   assert.deepEqual(found, expected.map(([line, right]) => [line, right]));
 });
+
+test("a wrong product is worse than none", () => {
+  const price = (line: string, name: string) => typicalPrice(priceName(lookupName(parseIngredient(line))), [{ name, compare: 10, comparePer: "kg" }])?.name;
+  for (const [line, name] of [
+    ["2 förp pastasås basilika (à 390 g)", "Basilika"], ["2 förp Tomater, hela konserverade körsbärstomater", "Tomat Mix Klass 1"], ["1 stånd Fänkål", "Salsiccia Fänkål"],
+    ["3 dl quinoa", "Knäckebröd Fullkornsråg Quinoa"], ["400 g rödkål", "Rödkål Klassisk"], ["½ st Chili", "Chili Original Burk"], ["250 g sparris", "Sparris i Bitar"],
+    ["2 tsk Sriracha 1-2 tsk", "Sriracha Mayo"], ["1 tsk chipotle", "Chipotle Mayo"], ["1 dl solrosfrön", "Müsli Solrosfrön"], ["1 dl kokosflingor", "Granola Kokos"],
+  ] as const) assert.equal(price(line, name), undefined, line);
+  for (const [line, name] of [
+    ["2 förp pastasås basilika (à 390 g)", "Pastasås Basilika"], ["2 förp Tomater, hela konserverade körsbärstomater", "Tomater Hela Skalade"], ["400 g rödkål", "Rödkål Klass 1"], ["3 dl quinoa", "Quinoa Röd"],
+    ["2 portabello", "Portabello Svamp"], ["1 burk kronärtskockhjärtan", "Kronärtskocks- Hjärtan"], ["50 g pecorinoost", "Pecorino-ost"], ["50 g pecorino", "Pecorino Riven"], ["100 g shiitakesvamp", "Svamp Shi-take"],
+    ["200 g tempeh", "Tempeh Naturell Fryst"], ["1 påse tortillachips", "Tortillachips Havssalt"], ["300 g quorn", "Quorn Bitar Frysta"], ["300 g quorn", "Quorn Filéer"],
+    ["200 g fryst majs", "Majskorn Ekologisk Frysta"], ["1 kg färskpotatis", "Potatis Färsk"], ["1 dl solrosfrön", "Solroskärnor"], ["1 dl kokosflingor", "Kokos Riven"],
+    ["200 g frysta gröna ärtor", "Ärtor Frysta"], ["2 dl pärlcouscous", "Pärlcouscous"],
+  ] as const) assert.equal(price(line, name), name, line);
+});
