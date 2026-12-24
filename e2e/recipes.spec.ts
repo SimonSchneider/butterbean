@@ -169,7 +169,7 @@ test("a recipe is imported from a website", async ({ browser }) => {
         ingredients: ["3 ägg", "6 dl mjölk", "Till servering:", "sylt"],
         steps: [{ text: "Smet", heading: true }, { text: "Vispa.", heading: false }],
         tags: ["Middag"],
-        nutrition: "",
+        nutrition: "Energy: 999 kcal\nFat: 7 g",
         sourceName: "Receptsajten",
         sourceUrl: "https://example.com/pannkakor",
         photoUrl: "",
@@ -183,6 +183,19 @@ test("a recipe is imported from a website", async ({ browser }) => {
   await expect(page.getByRole("link", { name: "Receptsajten" })).toHaveAttribute("href", "https://example.com/pannkakor");
   await expect(page.getByRole("region", { name: "Ingredients" }).getByRole("listitem")).toHaveText(["3 ägg", "6 dl mjölk", "3 dl mjöl"]);
   await expect(page.getByText("30 min cooking")).toBeVisible();
+
+  // Our own estimate follows what's used, whatever the recipe states.
+  const ingredients = page.getByRole("region", { name: "Ingredients" });
+  await expect(ingredients.getByText(/^About 310 kcal per serving/)).toBeVisible();
+  await page.getByRole("button", { name: "6 dl mjölk" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(ingredients.getByText(/^About 210 kcal per serving/)).toBeVisible();
+  await expect(ingredients.getByText(/999 kcal/)).toBeHidden();
+  await synced(page);
+  await page.getByRole("link", { name: "Edit" }).click();
+  await page.getByLabel(/^Ingredients/).fill("2 dl gojibär");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(ingredients.getByText("According to the recipe: Energy: 999 kcal.")).toBeVisible();
   await synced(page);
 
   // Sharing the page to the app again, as Android does, notices the duplicate.

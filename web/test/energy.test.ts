@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { energyOf, estimateEnergy, roundEnergy, statesEnergy } from "../src/recipes/energy.ts";
+import { energyOf, estimateEnergy, roundEnergy, statedEnergy } from "../src/recipes/energy.ts";
 
 test("energy follows the food, the amount and the unit", () => {
   const expected: Record<string, number | undefined> = {
@@ -28,6 +28,8 @@ test("a recipe's energy says what isn't counted", () => {
 });
 
 test("the source's own figure is recognised", () => {
-  for (const s of ["Energy: 210 kcal", "Calories: 350", "412 kcal"]) assert.equal(statesEnergy(s), true, s);
-  for (const s of ["", "Protein: 20 g", "Low in calories"]) assert.equal(statesEnergy(s), false, s);
+  for (const s of ["Energy: 210 kcal", "Calories: 350", "412 kcal"]) assert.equal(statedEnergy(s), s);
+  for (const s of ["", "Protein: 20 g", "Low in calories"]) assert.equal(statedEnergy(s), "", s);
+  assert.equal(statedEnergy("Per: 100 g\nEnergy: 210 kcal\nFat: 7 g"), "Per: 100 g, Energy: 210 kcal");
+  assert.equal(statedEnergy("Calories\n350"), "Calories 350");
 });

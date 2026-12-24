@@ -136,7 +136,7 @@ export function Recipe(props: { id: string }) {
       )}
       {recipe.nutrition && (
         <section aria-label="Nutrition">
-          <h2>Nutrition</h2>
+          <h2>Nutrition according to the recipe</h2>
           <p class="prose">{recipe.nutrition}</p>
         </section>
       )}

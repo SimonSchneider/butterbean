@@ -166,7 +166,14 @@ export function roundEnergy(kcal: number): number {
   return Math.round(kcal / step) * step;
 }
 
-/** Whether the recipe's source already states its energy. */
-export function statesEnergy(nutrition: string): boolean {
+/** What the recipe's source says about its energy, in its own words, or "" if nothing. */
+export function statedEnergy(nutrition: string): string {
+  if (!statesEnergy(nutrition)) return "";
+  const lines = nutrition.split("\n").map((l) => l.trim());
+  if (!lines.some(statesEnergy)) return lines.filter(Boolean).join(" ");
+  return lines.filter((l) => statesEnergy(l) || /^per\b/i.test(l)).join(", "); // "Per: 100 g" matters
+}
+
+function statesEnergy(nutrition: string): boolean {
   return /\d\s*(?:kcal|calories|kalorier|cal\b)|(?:calories|kalorier|kcal)\D{0,12}\d/i.test(nutrition);
 }
