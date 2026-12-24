@@ -1033,6 +1033,54 @@ main:has(.swipe) {
 .answers button:not(.icon-button) {
   flex: 1;
   min-height: 3.25rem;
+  padding: 0 0.5rem;
+  white-space: nowrap;
+}
+
+.card-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.card-actions button:first-child {
+  flex: 1;
+}
+
+.source,
+.new-tag {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.source select {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.new-tag {
+  margin-top: 0.75rem;
+}
+
+/* Only as high as it needs to be. */
+.picker.groups {
+  height: auto;
+  max-height: 45dvh;
+  margin: 0 -0.25rem;
+  padding-top: 0.5rem;
+}
+
+.groups + .hint {
+  margin-top: 0.5rem;
+}
+
+.groups h3 {
+  padding-left: 0.25rem;
+}
+
+.groups .chips {
+  margin: 0;
+  padding: 0.25rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

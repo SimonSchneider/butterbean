@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addDays, addMeal, enqueue, isQueued, toDate } from "../src/plan.ts";
 import { parseIngredientLines } from "../src/recipes/lines.ts";
-import { createRecipe, moveRecipe, rate } from "../src/recipes/recipes.ts";
+import { createRecipe, moveRecipe, rate, readRecipe, setTag } from "../src/recipes/recipes.ts";
 import { saveRule } from "../src/recipes/rules.ts";
-import { answer, suggest, type Options } from "../src/suggest.ts";
+import { answer, leaveOut, suggest, type Options } from "../src/suggest.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
 
@@ -147,4 +147,44 @@ test("offers count for what's used instead, and not for what's skipped", async (
   saveRule(store, "", { ingredient: "koriander", replacement: "" });
   saveRule(store, "", { ingredient: "smör", replacement: "margarin" });
   assert.deepEqual(reasons("Soup", { isOnOffer: (name) => ["koriander", "smör", "margarin"].includes(name) }), ["On offer: margarin"]);
+});
+
+test("tags and books can be left out, unless asked for", async () => {
+  const { store, plan, recipe, titles } = await setUp();
+  const other = store.createRoot("book", { name: "Party" });
+  recipe("Dal", { tags: ["weekday"] });
+  recipe("Cake", { tags: ["Dessert"] });
+  recipe("Pudding", { tags: ["dessert", "weekday"] });
+  recipe("Roast", { book: other, tags: ["weekday"] });
+  const sorted = (options: Options = {}) => titles(options).sort();
+
+  leaveOut(store, plan, { tag: "Dessert" }, true);
+  leaveOut(store, plan, { book: other }, true);
+  assert.deepEqual(sorted(), ["Dal"]);
+  assert.equal(suggest(store, plan, { now }).leftOut, 3);
+  assert.deepEqual(sorted({ tag: "weekday" }), ["Dal"]);
+  assert.deepEqual(sorted({ tag: "dessert" }), ["Cake", "Pudding"]);
+  assert.deepEqual(sorted({ book: other }), ["Roast"]);
+
+  // Another plan has its own choice.
+  assert.equal(suggest(store, store.createRoot("plan", { name: "Cabin" }), { now }).recipes.length, 4);
+
+  leaveOut(store, plan, { tag: "dessert" }, false);
+  leaveOut(store, plan, { book: other }, false);
+  assert.equal(sorted().length, 4);
+  leaveOut(store, plan, { tag: "dessert" }, true);
+  assert.deepEqual(sorted(), ["Dal", "Roast"]);
+});
+
+test("a tag is put on once, spelled as before, and taken off", async () => {
+  const { store, recipe } = await setUp();
+  recipe("Cake", { tags: ["Dessert"] });
+  const pie = recipe("Pie", { tags: ["Sweet"] });
+  const tags = () => readRecipe(store, pie.id)!.tags.map((t) => t.name);
+  setTag(store, pie, " dessert ", true);
+  setTag(store, pie, "DESSERT", true);
+  setTag(store, pie, "  ", true);
+  assert.deepEqual(tags(), ["Dessert", "Sweet"]);
+  setTag(store, pie, "sweet", false);
+  assert.deepEqual(tags(), ["Dessert"]);
 });

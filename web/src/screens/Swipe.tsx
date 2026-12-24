@@ -3,9 +3,10 @@ import { meaning } from "../lists.ts";
 import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
 import { applyRules } from "../recipes/rules.ts";
-import { formatMinutes, readRecipe } from "../recipes/recipes.ts";
+import { allTags, formatMinutes, readRecipe, setTag, tagKey } from "../recipes/recipes.ts";
 import { isPantry } from "../recipes/shopping.ts";
-import { answer, suggest, type Suggestion } from "../suggest.ts";
+import { maxLength } from "../schema.gen.ts";
+import { answer, isLeftOut, leaveOut, suggest, type Suggestion } from "../suggest.ts";
 import type { Row } from "../sync/store.ts";
 import { useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
@@ -34,7 +35,7 @@ export function Swipe() {
       }
     >
       <div class="swipe">
-        <Source value={from} onChange={setFrom} />
+        <Source plan={plan} value={from} onChange={setFrom} />
         <Deck key={`${plan.id} ${from}`} plan={plan.id} from={from} />
       </div>
     </Screen>
@@ -42,33 +43,145 @@ export function Swipe() {
 }
 
 /** Chooses a book or a tag, as "book:…" or "tag:…", or "" for everything. */
-function Source(props: { value: string; onChange: (from: string) => void }) {
+function Source(props: { plan: Row<"plan">; value: string; onChange: (from: string) => void }) {
   const store = useStore();
+  const [choosing, setChoosing] = useState(false);
+  const plan = props.plan.id;
   const books = store.all("book").sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
-  const tags = new Map(store.all("recipeTag").map((t) => [t.name.toLowerCase(), t.name]));
-  if (books.length < 2 && tags.size === 0) return null;
+  const tags = [...allTags(store)].sort(([a], [b]) => a.localeCompare(b));
+  if (books.length < 2 && tags.length === 0 && store.all("leftOut", plan).length === 0) return null;
+  const without = [
+    ...books.filter((b) => isLeftOut(store, plan, { book: b.id })).map((b) => b.name),
+    ...tags.filter(([tag]) => isLeftOut(store, plan, { tag })).map(([, name]) => name),
+  ];
   return (
-    <select aria-label="Recipes from" value={props.value} onChange={(e) => props.onChange(e.currentTarget.value)}>
-      <option value="">All recipes</option>
-      {books.length > 1 && (
-        <optgroup label="Books">
-          {books.map((b) => (
-            <option key={b.id} value={`book:${b.id}`}>
-              {b.name}
-            </option>
-          ))}
-        </optgroup>
-      )}
-      {tags.size > 0 && (
-        <optgroup label="Tags">
-          {[...tags].sort(([a], [b]) => a.localeCompare(b)).map(([key, name]) => (
-            <option key={key} value={`tag:${key}`}>
+    <div class="source">
+      <select aria-label="Recipes from" value={props.value} onChange={(e) => props.onChange(e.currentTarget.value)}>
+        <option value="">{without.length > 0 ? `All except ${without.join(", ")}` : "All recipes"}</option>
+        {books.length > 1 && (
+          <optgroup label="Books">
+            {books.map((b) => (
+              <option key={b.id} value={`book:${b.id}`}>
+                {b.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {tags.length > 0 && (
+          <optgroup label="Tags">
+            {tags.map(([key, name]) => (
+              <option key={key} value={`tag:${key}`}>
+                {name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </select>
+      <button type="button" class="icon-button" aria-label="What to leave out" onClick={() => setChoosing(true)}>
+        <Icon name="settings" />
+      </button>
+      {choosing && <LeaveOut plan={props.plan} onClose={() => setChoosing(false)} />}
+    </div>
+  );
+}
+
+/** Chooses the books and tags that are never suggested. */
+function LeaveOut(props: { plan: Row<"plan">; onClose: () => void }) {
+  const store = useStore();
+  const plan = props.plan.id;
+  // What's left out stays here also when nothing has the tag any more.
+  const tags = new Map([...store.all("leftOut", plan).filter((l) => l.tag).map((l) => [l.tag, l.tag] as const), ...allTags(store)]);
+  const books = store.all("book").sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  const chip = (key: string, name: string, group: { book: string } | { tag: string }) => {
+    const out = isLeftOut(store, plan, group);
+    return (
+      <button key={key} type="button" class="chip" aria-pressed={out} onClick={() => leaveOut(store, plan, group, !out)}>
+        {out && <Icon name="close" />} {name}
+      </button>
+    );
+  };
+  return (
+    <Sheet title="Leave out of swipe mode" onClose={props.onClose}>
+      <p class="hint">
+        Tap what you don’t want suggested. You still find it in Recipes, and can plan it yourself.
+        {store.scope(plan)!.members > 1 || store.scope(plan)!.households.length > 0 ? ` This goes for everyone in ${props.plan.name}.` : ""}
+      </p>
+      <div class="picker groups">
+        {tags.size > 0 && (
+          <>
+            <h3>Tags</h3>
+            <div class="chips wrap" role="group" aria-label="Tags">
+              {[...tags].sort(([a], [b]) => a.localeCompare(b)).map(([tag, name]) => chip(tag, name, { tag }))}
+            </div>
+          </>
+        )}
+        <h3>Books</h3>
+        <div class="chips wrap" role="group" aria-label="Books">
+          {books.map((b) => chip(b.id, b.name, { book: b.id }))}
+        </div>
+      </div>
+      <div class="buttons">
+        <button type="button" class="primary" onClick={props.onClose}>
+          Done
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Puts tags on a recipe, or takes them off. */
+function Tags(props: { plan: string; recipe: string; onClose: () => void }) {
+  const store = useStore();
+  const [text, setText] = useState("");
+  const full = readRecipe(store, props.recipe);
+  if (!full) return null;
+  const { recipe } = full;
+  const own = new Set(full.tags.map((t) => tagKey(t.name)));
+  const out = [...allTags(store)].filter(([key]) => own.has(key) && isLeftOut(store, props.plan, { tag: key })).map(([, name]) => name);
+  return (
+    <Sheet title={`Tags for ${recipe.title}`} onClose={props.onClose}>
+      <div class="picker groups">
+        <div class="chips wrap" role="group" aria-label="Tags">
+          {[...allTags(store)].map(([key, name]) => (
+            <button key={key} type="button" class="chip" aria-pressed={own.has(key)} onClick={() => setTag(store, recipe, name, !own.has(key))}>
               {name}
-            </option>
+            </button>
           ))}
-        </optgroup>
+        </div>
+      </div>
+      {out.length > 0 && (
+        <p class="hint" role="status">
+          {out.join(" and ")} {out.length === 1 ? "is" : "are"} left out of swipe mode, so this recipe won’t be suggested.
+        </p>
       )}
-    </select>
+      <form
+        class="new-tag"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTag(store, recipe, text, true);
+          setText("");
+        }}
+      >
+        <input
+          value={text}
+          maxLength={maxLength.recipeTag.name}
+          placeholder="New tag"
+          aria-label="New tag"
+          autocapitalize="none"
+          autocomplete="off"
+          enterKeyHint="done"
+          onInput={(e) => setText(e.currentTarget.value)}
+        />
+        <button type="submit" disabled={!text.trim()}>
+          Add
+        </button>
+      </form>
+      <div class="buttons">
+        <button type="button" class="primary" onClick={props.onClose}>
+          Done
+        </button>
+      </div>
+    </Sheet>
   );
 }
 
@@ -79,11 +192,12 @@ function Deck(props: { plan: string; from: string }) {
   const [againSince, setAgainSince] = useState<number>();
   const [undos, setUndos] = useState<{ recipe: string; undo: () => void }[]>([]);
   const [looking, setLooking] = useState<string>();
+  const [tagging, setTagging] = useState<string>();
   // The cards on screen stay there, whatever happens to the points of others.
   const onScreen = useRef([new URLSearchParams(location.search).get("recipe")]);
   const top = useRef<{ leave: (yes: boolean) => void }>(null);
 
-  const { recipes, resting } = suggest(store, props.plan, {
+  const { recipes, resting, leftOut } = suggest(store, props.plan, {
     book: props.from.startsWith("book:") ? props.from.slice(5) : undefined,
     tag: props.from.startsWith("tag:") ? props.from.slice(4) : undefined,
     againSince,
@@ -117,6 +231,7 @@ function Deck(props: { plan: string; from: string }) {
         {cards.length === 0 && (
           <div class="empty">
             <p>{resting > 0 || undos.length > 0 ? "That’s all for now. What you pass on comes back after a week or more." : "There’s nothing to suggest here. Recipes that are planned or in the queue are left out."}</p>
+            {leftOut > 0 && <p>{count(leftOut, "recipe")} left out because of a tag or book.</p>}
             <div class="choices">
               <Link href="/plan/queue" class="button primary">
                 Go to the queue
@@ -136,6 +251,7 @@ function Deck(props: { plan: string; from: string }) {
             behind={i > 0}
             handle={i === 0 ? top : undefined}
             onOpen={() => setLooking(s.recipe.id)}
+            onTag={() => setTagging(s.recipe.id)}
             onAnswer={(yes) => {
               const takeBack = answer(store, props.plan, s.recipe, yes);
               setUndos((u) => [...u, { recipe: s.recipe.id, undo: takeBack }]);
@@ -155,6 +271,17 @@ function Deck(props: { plan: string; from: string }) {
         </button>
       </div>
       {looking && <Look recipe={looking} onClose={() => setLooking(undefined)} />}
+      {tagging && (
+        <Tags
+          plan={props.plan}
+          recipe={tagging}
+          onClose={() => {
+            // A tag may have taken the card away and back again.
+            onScreen.current = [...new Set([tagging, ...onScreen.current])];
+            setTagging(undefined);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -168,6 +295,7 @@ function Card(props: {
   behind: boolean;
   handle: { current: { leave: (yes: boolean) => void } | null } | undefined;
   onOpen: () => void;
+  onTag: () => void;
   onAnswer: (yes: boolean) => void;
 }) {
   const store = useStore();
@@ -201,6 +329,7 @@ function Card(props: {
     else setBy(0);
   };
 
+  const canTag = store.can("editor", recipe.scope);
   const minutes = (recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0);
   return (
     <article
@@ -242,9 +371,20 @@ function Card(props: {
             ))}
           </ul>
         )}
-        <button type="button" class="wide">
-          See what’s in it
-        </button>
+        <div class="card-actions">
+          <button type="button">See what’s in it</button>
+          {canTag && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!dragged.current && !leaving.current) props.onTag();
+              }}
+            >
+              <Icon name="tag" /> Tags
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );

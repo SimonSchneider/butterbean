@@ -2,7 +2,7 @@
 // each of them can be told to the user as a reason.
 import { hash } from "./lists.ts";
 import { dequeue, enqueue, formatDay, isQueued, lastCooked, swipeId, toDate, toDay } from "./plan.ts";
-import { ratings } from "./recipes/recipes.ts";
+import { ratings, tagKey } from "./recipes/recipes.ts";
 import { applyRules } from "./recipes/rules.ts";
 import { isPantry } from "./recipes/shopping.ts";
 import type { Row, Store } from "./sync/store.ts";
@@ -21,6 +21,8 @@ export interface Suggestions {
   recipes: Suggestion[];
   /** How many are left out because the user passed on them lately. */
   resting: number;
+  /** How many are left out because of their book or a tag. */
+  leftOut: number;
 }
 
 export interface Options {
@@ -36,7 +38,8 @@ export interface Options {
 
 /**
  * The recipes to suggest for a plan. Leaves out what's in its queue, what's
- * planned from today on, and what the user passed on lately.
+ * planned from today on, what the user passed on lately, and the books and
+ * tags that people chose to leave out.
  */
 export function suggest(store: Store, plan: string, options: Options = {}): Suggestions {
   const now = options.now ?? new Date();
@@ -49,13 +52,20 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
   const liking = likingByTag(answers, tags);
   const offers = options.isOnOffer ? offersByRecipe(store, options.isOnOffer) : new Map<string, string[]>();
 
+  const isLeftOut = leavesOut(store, plan, options);
+
   const recipes: Suggestion[] = [];
   let resting = 0;
+  let leftOut = 0;
   for (const recipe of store.all("recipe", options.book)) {
     const { id } = recipe;
     const own = tags.get(id) ?? [];
     if (options.tag !== undefined && !own.some((t) => tagKey(t) === tagKey(options.tag!))) continue;
     if (planned.has(id) || isQueued(store, plan, id)) continue;
+    if (isLeftOut(recipe, own)) {
+      leftOut++;
+      continue;
+    }
     const answer = answers.get(id);
     if (answer && isResting(answer, now.getTime(), options.againSince)) {
       resting++;
@@ -77,7 +87,33 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
     });
   }
   recipes.sort((a, b) => b.points - a.points || (a.recipe.id < b.recipe.id ? -1 : 1));
-  return { recipes, resting };
+  return { recipes, resting, leftOut };
+}
+
+/** A whole book by its id, or everything with a tag. */
+export type Group = { book: string } | { tag: string };
+
+const leftOutId = (plan: string, group: Group) => `${plan}-x-${hash("book" in group ? `book ${group.book}` : `tag ${tagKey(group.tag)}`)}`;
+
+export function isLeftOut(store: Store, plan: string, group: Group): boolean {
+  return store.get("leftOut", leftOutId(plan, group)) !== undefined;
+}
+
+/** Leaves a book or a tag out of the plan's suggestions, for everyone in the plan, or takes it back in. */
+export function leaveOut(store: Store, plan: string, group: Group, out: boolean): void {
+  const id = leftOutId(plan, group);
+  const row = store.get("leftOut", id);
+  if (!out && row) store.remove(row);
+  if (out && !row) store.put("leftOut", id, plan, "book" in group ? { book: group.book, tag: "" } : { book: null, tag: tagKey(group.tag) });
+}
+
+function leavesOut(store: Store, plan: string, { book, tag }: Options): (recipe: Row<"recipe">, tags: string[]) => boolean {
+  // Whoever asks for what's usually left out wants to see it all.
+  const asked = (book !== undefined && isLeftOut(store, plan, { book })) || (tag !== undefined && isLeftOut(store, plan, { tag }));
+  const all = asked ? [] : store.all("leftOut", plan);
+  const books = new Set(all.map((l) => l.book));
+  const tags = new Set(all.filter((l) => l.tag).map((l) => l.tag));
+  return (recipe, own) => books.has(recipe.scope) || own.some((t) => tags.has(tagKey(t)));
 }
 
 interface Part {
@@ -121,8 +157,6 @@ function ofTags(tags: string[], liking: Map<string, number>): Part {
   const best = known.reduce((a, b) => (of(b) > of(a) ? b : a));
   return points > 0 && of(best) >= 0.4 ? { points, reason: `You often pick ${best}` } : { points };
 }
-
-const tagKey = (tag: string) => tag.toLowerCase();
 
 function tagsByRecipe(store: Store): Map<string, string[]> {
   const out = new Map<string, string[]>();

@@ -116,6 +116,10 @@ export interface Types {
     passes: number | null;
     at: number | null;
   };
+  leftOut: {
+    book: string | null;
+    tag: string;
+  };
   tastes: {
     name: string;
   };
@@ -150,6 +154,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   meal: { date: "", slot: "", recipe: null, title: "", servings: null, note: "", createdAt: null, shoppedAt: null },
   queued: { recipe: null, title: "", addedAt: null },
   swipe: { recipe: null, user: "", yes: null, no: null, passes: null, at: null },
+  leftOut: { book: null, tag: "" },
   tastes: { name: "" },
   ingredientRule: { ingredient: "", replacement: "" },
 };
@@ -175,6 +180,7 @@ export const maxLength = {
   meal: { date: 10, slot: 20, title: 200, note: 500 },
   queued: { title: 200 },
   swipe: { user: 64 },
+  leftOut: { tag: 50 },
   tastes: { name: 100 },
   ingredientRule: { ingredient: 200, replacement: 200 },
 } as const;
