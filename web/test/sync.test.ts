@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { merge } from "../src/sync/merge.ts";
 import type { Entity, Rejection, Scope, SyncRequest, SyncResponse } from "../src/sync/protocol.ts";
-import { Storage } from "../src/sync/storage.ts";
+import { databaseName, result, Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
 import { HttpError, Syncer, type SyncStatus, type Transport } from "../src/sync/syncer.ts";
 
@@ -271,4 +271,64 @@ test("tabs follow each other through the database", async () => {
   await two.reload();
   assert.equal(two.get("list", list)?.name, "Food");
   assert.equal(two.all("list").length, 2);
+});
+
+test("the view after an edit is the same as when it's built anew", async () => {
+  const d = await device(new FakeServer());
+  const { store } = d;
+  let seed = 1;
+  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  const view = (of = store) => JSON.stringify([...of.all("list"), ...of.all("listItem")].sort((a, b) => (a.id < b.id ? -1 : 1)));
+  const anew = async () => {
+    const storage = await Storage.open(d.user);
+    const built = view(await Store.open(d.user, storage));
+    storage.close();
+    return built;
+  };
+  let lists = [store.createRoot("list", { name: "First" })];
+  let items: ReturnType<typeof store.all<"listItem">> = [];
+  for (let i = 0; i < 300; i++) {
+    const list = lists[random(lists.length)]!;
+    const item = items[random(items.length || 1)]; // possibly deleted, or in a list that is
+    const what = random(20);
+    if (what === 0) lists.push(store.createRoot("list", { name: `List ${i}` }));
+    else if (what === 1 && store.get("list", list)) store.remove(store.get("list", list)!);
+    else if (what < 5 && item) store.remove(item);
+    else if (what < 7 && item) store.restore(item);
+    else if (what < 12 && item) store.batch(() => [1, 2].forEach((n) => store.update(item, { name: `Changed ${i} ${n}` })));
+    else items.push({ ...store.all("listItem")[0]!, id: store.create("listItem", list, { name: `Item ${i}` }), scope: list, type: "listItem" });
+    const quick = view();
+    await store.reload();
+    assert.equal(quick, await anew(), `after edit ${i}`);
+    if (i % 7 > 0) continue;
+    await d.syncer.request();
+    assert.equal(view(), await anew(), `after the sync of edit ${i}`);
+  }
+  assert.ok(store.all("listItem").length > 10);
+});
+
+test("a device with data from before bundles keeps all of it", async () => {
+  const user = `user-${++users}`;
+  const list = "11111111-aaaa";
+  const stamp = "01a2a72180700000-aaaaaaaa";
+  const entity = (type: string, id: string, name: string) => ({ id, type, scope: list, fields: { name }, stamps: { name: stamp } });
+  const req = indexedDB.open(databaseName(user), 1);
+  req.onupgradeneeded = () => {
+    const db = req.result;
+    const entities = db.createObjectStore("entities", { keyPath: "id" });
+    const scopes = db.createObjectStore("scopes", { keyPath: "id" });
+    const outbox = db.createObjectStore("outbox", { keyPath: "stamp" });
+    db.createObjectStore("meta").put(5, "clockOffset");
+    entities.put(entity("list", list, "Food"));
+    for (let i = 10; i < 60; i++) entities.put(entity("listItem", `item-0000-${i}`, `Item ${i}`));
+    scopes.put({ id: list, type: "list", role: "owner", members: 1, households: [], cursor: 7 });
+    outbox.put({ type: "listItem", id: "item-0000-10", scope: list, fields: { name: "Not sent" }, stamp: "01a2a72180710000-aaaaaaaa" });
+  };
+  (await result(req)).close();
+
+  const store = await Store.open(user, await Storage.open(user));
+  assert.equal(store.all("listItem").length, 50);
+  assert.equal(store.get("listItem", "item-0000-10")?.name, "Not sent");
+  assert.equal(store.get("list", list)?.name, "Food");
+  assert.deepEqual([store.unsyncedCount, store.clock.offset, store.cursors()[list]], [1, 5, 7]);
 });

@@ -163,7 +163,7 @@ export class Store {
       this.outbox.set(op.stamp, op);
       this.unsaved.add(op.stamp);
     }
-    this.changed();
+    this.touched(ops);
     this.enqueue(() => this.storage.addOps(ops)).then(
       () => {
         for (const op of ops) this.unsaved.delete(op.stamp);
@@ -180,6 +180,7 @@ export class Store {
   reload(): Promise<void> {
     return this.enqueue(async () => {
       const snapshot = await this.storage.load();
+      if (!snapshot) return;
       const unsaved = [...this.outbox.values()].filter((op) => this.unsaved.has(op.stamp));
       this.base = new Map(snapshot.entities.map((e) => [e.id, e]));
       this.scopes = new Map(snapshot.scopes.map((s) => [s.id, s]));
@@ -214,25 +215,27 @@ export class Store {
     return this.enqueue(async () => {
       const visible = new Set(res.scopes.map((s) => s.id));
       const reset = new Set(res.scopes.filter((s) => s.reset).map((s) => s.id));
-      const removed = [...this.base.values()].filter((e) => !visible.has(e.scope) || reset.has(e.scope)).map((e) => e.id);
+      const removed = [...this.base.values()].filter((e) => !visible.has(e.scope) || reset.has(e.scope));
       const update: Update = {
         done: sent.map((op) => op.stamp),
-        removed,
+        cleared: [...new Set(removed.map((e) => e.scope))],
         entities: res.changes,
         scopes: res.scopes.map(({ reset: _, ...scope }) => scope),
         clockOffset,
       };
       await this.storage.applyUpdate(update);
       for (const stamp of update.done) this.outbox.delete(stamp);
-      for (const id of removed) this.base.delete(id);
+      for (const e of removed) this.base.delete(e.id);
       for (const e of update.entities) {
         this.base.set(e.id, e);
         for (const stamp of Object.values(e.stamps)) this.clock.observe(stamp);
       }
+      const sameScopes = this.scopes.size === visible.size && [...visible].every((id) => this.scopes.has(id));
       this.scopes = new Map(update.scopes.map((s) => [s.id, s]));
       this.clock.offset = clockOffset;
       if (this.outbox.size === 0) this.clock.settle();
-      this.changed();
+      if (sameScopes && removed.length === 0) this.touched([...sent, ...update.entities]);
+      else this.changed();
       this.channel?.postMessage("changed");
     });
   }
@@ -250,32 +253,69 @@ export class Store {
     return out;
   }
 
-  private changed(): void {
-    const edited = new Map<string, Op[]>();
-    for (const stamp of [...this.outbox.keys()].sort()) {
-      const op = this.outbox.get(stamp)!;
-      const ops = edited.get(op.id);
-      if (ops) ops.push(op);
-      else edited.set(op.id, [op]);
+  /** Brings the view up to date with changes to these, without going through everything else. */
+  private touched(changes: { id: string; scope: string }[]): void {
+    // Creating or deleting a scope also shows or hides what's in it.
+    if (changes.some((c) => c.id === c.scope)) return this.changed();
+    const ids = new Set(changes.map((c) => c.id));
+    const edits = this.editsById(ids);
+    const created = this.creations();
+    for (const id of ids) {
+      const row = this.merged(id, edits.get(id) ?? [], created);
+      if (row && this.view.has(row.scope)) this.view.set(id, row);
+      else this.view.delete(id);
     }
+    this.notify();
+  }
+
+  private changed(): void {
+    const edits = this.editsById();
     const created = this.creations();
     const view = new Map<string, Row<TypeName>>();
-    const add = (e: Pick<Entity, "id" | "type" | "scope" | "fields">) => {
-      if (e.fields["deleted"] === true || !(e.type in defaults)) return;
-      if (!this.scopes.has(e.scope) && !created.has(e.scope)) return;
-      view.set(e.id, toRow(e));
-    };
-    for (const e of this.base.values()) if (!edited.has(e.id)) add(e);
-    for (const [id, ops] of edited) {
-      const base = this.base.get(id);
-      const { type, scope } = base ?? ops[0]!;
-      const merged = { id, type, scope, fields: { ...base?.fields }, stamps: { ...base?.stamps } };
-      for (const op of ops) merge(merged, op.fields, op.stamp);
-      add(merged);
+    for (const e of this.base.values()) {
+      const row = edits.has(e.id) ? undefined : this.visible(e, created);
+      if (row) view.set(e.id, row);
+    }
+    for (const [id, ops] of edits) {
+      const row = this.merged(id, ops, created);
+      if (row) view.set(id, row);
     }
     // Deleting a root entity hides what's in its scope right away.
     for (const [id, row] of view) if (id !== row.scope && !view.has(row.scope)) view.delete(id);
     this.view = view;
+    this.notify();
+  }
+
+  /** The unconfirmed edits by entity, oldest first. Optionally only of some entities. */
+  private editsById(ids?: Set<string>): Map<string, Op[]> {
+    const out = new Map<string, Op[]>();
+    const wanted = [...this.outbox.values()].filter((op) => !ids || ids.has(op.id));
+    for (const op of wanted.sort((a, b) => (a.stamp < b.stamp ? -1 : 1))) {
+      const ops = out.get(op.id);
+      if (ops) ops.push(op);
+      else out.set(op.id, [op]);
+    }
+    return out;
+  }
+
+  /** An entity with the unconfirmed edits to it, if the app should see it. */
+  private merged(id: string, ops: Op[], created: Map<string, Op>): Row<TypeName> | undefined {
+    const base = this.base.get(id);
+    const known = base ?? ops[0];
+    if (!known) return undefined;
+    const { type, scope } = known;
+    const entity = { id, type, scope, fields: { ...base?.fields }, stamps: { ...base?.stamps } };
+    for (const op of ops) merge(entity, op.fields, op.stamp);
+    return this.visible(entity, created);
+  }
+
+  private visible(e: Pick<Entity, "id" | "type" | "scope" | "fields">, created: Map<string, Op>): Row<TypeName> | undefined {
+    if (e.fields["deleted"] === true || !(e.type in defaults)) return undefined;
+    if (!this.scopes.has(e.scope) && !created.has(e.scope)) return undefined;
+    return toRow(e);
+  }
+
+  private notify(): void {
     for (const listener of [...this.listeners]) listener();
   }
 }
