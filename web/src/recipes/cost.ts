@@ -36,7 +36,7 @@ export interface Cost {
 }
 
 /** How many times the quantity goes into the line. Undefined if they can't be compared. */
-function times(line: string, quantity: number, unit: string, food: Food | undefined): number | undefined {
+export function times(line: string, quantity: number, unit: string, food: Food | undefined): number | undefined {
   const parsed = parseIngredient(line);
   const amount = middle(parsed);
   if (amount === null || !(quantity > 0)) return undefined;

@@ -1,0 +1,157 @@
+// Ingredients that people always skip or replace.
+import { useState } from "preact/hooks";
+import { parseIngredient, scaleIngredient } from "../recipes/ingredient.ts";
+import { isPersonal, rulePlaces, rules, saveRule, type Rule, type Ruled } from "../recipes/rules.ts";
+import { maxLength } from "../schema.gen.ts";
+import { useApp, useStore } from "../ui/context.tsx";
+import { Icon, Screen, Sheet } from "../ui/widgets.tsx";
+
+/** Says what a rule did to a line. */
+export function RuleNote(props: { line: Ruled<{ text: string }>; factor: number }) {
+  const { skip, was } = props.line;
+  if (skip) return <small>Always skipped</small>;
+  return was === undefined ? null : <small>Instead of {scaleIngredient(was, props.factor)}</small>;
+}
+
+/** A line of a recipe as it's used. What's skipped is still there, crossed out. */
+export function RuledIngredient(props: { line: Ruled<{ text: string }>; factor: number }) {
+  const text = scaleIngredient(props.line.text, props.factor);
+  return (
+    <span>
+      {props.line.skip ? <del>{text}</del> : text}
+      <RuleNote {...props} />
+    </span>
+  );
+}
+
+export function Rules() {
+  const store = useStore();
+  const [editing, setEditing] = useState<{ rule?: Rule }>();
+  const all = rules(store);
+  return (
+    <Screen
+      title="Ingredients"
+      back="/account"
+      action={
+        <button type="button" class="primary" onClick={() => setEditing({})}>
+          <Icon name="plus" /> Add
+        </button>
+      }
+    >
+      {all.length === 0 ? (
+        <p class="empty">Is there something you never cook with, or always swap for something else? Add it here, or tap it in a recipe.</p>
+      ) : (
+        <p class="hint">Recipes keep their text. Shopping, cost and calories go by what you use.</p>
+      )}
+      <ul class="rows" aria-label="Skipped and replaced ingredients">
+        {all.map((r) => {
+          const text = (
+            <span>
+              {r.replacement ? `${r.ingredient} → ${r.replacement}` : `Skip ${r.ingredient}`}
+              <small>{isPersonal(store, r) ? "Only me" : `Everyone in ${store.get("household", r.scope)?.name ?? "the household"}`}</small>
+            </span>
+          );
+          return (
+            <li key={r.id}>
+              {store.can("editor", r.scope) ? (
+                <button type="button" class="row-link" onClick={() => setEditing({ rule: r })}>
+                  {text}
+                  <Icon name="edit" />
+                </button>
+              ) : (
+                text
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {editing && <EditRule {...editing} onClose={() => setEditing(undefined)} />}
+    </Screen>
+  );
+}
+
+/** Adds a rule, or changes one. The ingredient is a recipe's line that a new rule is about. */
+export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () => void }) {
+  const store = useStore();
+  const { toast } = useApp();
+  // Whoever can't change the household's rule can have their own, which goes first.
+  const rule = props.rule && store.can("editor", props.rule.scope) ? props.rule : undefined;
+  const places = rulePlaces(store);
+  const [skip, setSkip] = useState(!rule?.replacement);
+  const [ingredient, setIngredient] = useState(rule?.ingredient ?? parseIngredient(props.ingredient ?? "").name);
+  const [replacement, setReplacement] = useState(rule?.replacement ?? "");
+  const [place, setPlace] = useState(rule ? (isPersonal(store, rule) ? "" : rule.scope) : places[0]!.id);
+  const [error, setError] = useState("");
+  const save = (e: Event) => {
+    e.preventDefault();
+    if (!parseIngredient(ingredient).name) return setError("Write which ingredient it is.");
+    if (!skip && !parseIngredient(replacement).name) return setError("Write what to use instead.");
+    saveRule(store, place, { ingredient: ingredient.trim(), replacement: skip ? "" : replacement.trim() }, rule);
+    props.onClose();
+  };
+  return (
+    <Sheet title={props.ingredient ?? (rule ? "Change ingredient" : "Skip or replace")} onClose={props.onClose}>
+      <form onSubmit={save}>
+        <div class="chips wrap" role="group" aria-label="What to do with it">
+          <button type="button" class="chip" aria-pressed={skip} onClick={() => setSkip(true)}>
+            Always skip
+          </button>
+          <button type="button" class="chip" aria-pressed={!skip} onClick={() => setSkip(false)}>
+            Always replace
+          </button>
+        </div>
+        <label class="field">
+          <span>Ingredient</span>
+          <input value={ingredient} maxLength={maxLength.ingredientRule.ingredient} onInput={(e) => setIngredient(e.currentTarget.value)} />
+        </label>
+        {!skip && (
+          <>
+            <label class="field">
+              <span>Use instead</span>
+              <input value={replacement} maxLength={maxLength.ingredientRule.replacement} onInput={(e) => setReplacement(e.currentTarget.value)} />
+            </label>
+            <p class="hint">To convert amounts, write them in both, such as “1 chili” and “1 tsk sambal oelek”.</p>
+          </>
+        )}
+        {places.length > 1 && (
+          <label class="field">
+            <span>Goes for</span>
+            <select value={place} onChange={(e) => setPlace(e.currentTarget.value)}>
+              {places.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {error && (
+          <p class="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div class="buttons">
+          {rule && (
+            <button
+              type="button"
+              class="danger"
+              onClick={() => {
+                store.remove(rule);
+                props.onClose();
+                toast({ text: `Removed the rule for ${parseIngredient(rule.ingredient).name}`, action: { label: "Undo", run: () => store.restore(rule) } });
+              }}
+            >
+              Remove
+            </button>
+          )}
+          <button type="button" onClick={props.onClose}>
+            Cancel
+          </button>
+          <button type="submit" class="primary">
+            Save
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}

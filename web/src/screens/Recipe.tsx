@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { formatDay, lastCooked, today } from "../plan.ts";
-import { scaleIngredient } from "../recipes/ingredient.ts";
 import type { Line } from "../recipes/lines.ts";
+import { applyRules, type Ruled } from "../recipes/rules.ts";
 import { formatMinutes, rate, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
@@ -11,6 +11,7 @@ import { count, Icon, Screen } from "../ui/widgets.tsx";
 import { Calories, Cost } from "./Estimates.tsx";
 import { Missing } from "./Missing.tsx";
 import { PlanRecipe } from "./PlanRecipe.tsx";
+import { EditRule, RuledIngredient } from "./Rules.tsx";
 import { canShop, Shopping } from "./Shopping.tsx";
 
 export function Recipe(props: { id: string }) {
@@ -20,8 +21,11 @@ export function Recipe(props: { id: string }) {
   const [wanted, setWanted] = useState(plannedServings);
   const [planning, setPlanning] = useState(false);
   const [shopping, setShopping] = useState(false);
+  const [ruling, setRuling] = useState<Ruled<Row<"ingredient">>>();
   if (!full) return <Missing what="recipe" back="/recipes" />;
   const { recipe, ingredients, steps, tags } = full;
+  const ruled = applyRules(store, ingredients);
+  const used = ruled.filter((i) => !i.skip);
   const canEdit = store.can("editor", recipe.scope);
   // Without a known number of servings, it scales by whole batches.
   const usual = recipe.servings ?? 1;
@@ -82,13 +86,17 @@ export function Recipe(props: { id: string }) {
             </button>
           </div>
           <ul class="ingredients">
-            {ingredients.map((i) =>
+            {ruled.map((i) =>
               i.heading ? (
                 <li key={i.id} class="heading">
                   {i.text}
                 </li>
               ) : (
-                <li key={i.id}>{scaleIngredient(i.text, servings / usual)}</li>
+                <li key={i.id}>
+                  <button type="button" class="row-link" onClick={() => setRuling(i)}>
+                    <RuledIngredient line={i} factor={servings / usual} />
+                  </button>
+                </li>
               ),
             )}
           </ul>
@@ -97,9 +105,10 @@ export function Recipe(props: { id: string }) {
               <Icon name="list" /> Add to a shopping list
             </button>
           )}
-          <Calories recipe={recipe} ingredients={ingredients} factor={servings / usual} />
-          <Cost recipe={recipe} ingredients={ingredients} factor={servings / usual} canEdit={canEdit} />
+          <Calories recipe={recipe} ingredients={used} factor={servings / usual} />
+          <Cost recipe={recipe} ingredients={used} factor={servings / usual} canEdit={canEdit} />
           {shopping && <Shopping dishes={[{ id: recipe.id, ingredients: ingredients.filter((i) => !i.heading), factor: servings / usual }]} onClose={() => setShopping(false)} />}
+          {ruling && <EditRule {...(ruling.rule ? { rule: ruling.rule } : {})} ingredient={ruling.was ?? ruling.text} onClose={() => setRuling(undefined)} />}
         </section>
       )}
 

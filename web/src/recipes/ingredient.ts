@@ -152,6 +152,14 @@ export function scaleIngredient(line: string, factor: number): string {
   return line.slice(0, a.start) + amount + (/^\p{L}/u.test(after) ? " " : "") + after;
 }
 
+/** Puts another name after the amount in a line, without what the line says about preparing it. */
+export function renameIngredient(line: string, name: string): string {
+  const a = findAmount(line);
+  if (!a) return name;
+  const amount = line.endsWith(a.rest) ? line.slice(0, line.length - a.rest.length) : [line.slice(a.start, a.end), a.unitText].filter(Boolean).join(" ");
+  return `${amount.trim()} ${name}`;
+}
+
 /**
  * An ingredient the way it goes on a shopping list. The quantity is a plain
  * decimal number, which lists know how to add up, and enough for the whole

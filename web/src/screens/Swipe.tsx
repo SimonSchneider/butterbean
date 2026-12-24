@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { meaning } from "../lists.ts";
 import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
+import { applyRules } from "../recipes/rules.ts";
 import { formatMinutes, readRecipe } from "../recipes/recipes.ts";
 import { isPantry } from "../recipes/shopping.ts";
 import { answer, suggest, type Suggestion } from "../suggest.ts";
@@ -11,6 +12,7 @@ import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
+import { RuledIngredient } from "./Rules.tsx";
 
 const PATH = "/plan/swipe";
 
@@ -251,7 +253,7 @@ function Card(props: {
 /** Stands in for a photo. */
 function Contents(props: { recipe: Row<"recipe"> }) {
   const store = useStore();
-  const names = (readRecipe(store, props.recipe.id)?.ingredients ?? []).filter((i) => !i.heading).map((i) => i.name || i.text);
+  const names = applyRules(store, readRecipe(store, props.recipe.id)?.ingredients ?? []).filter((i) => !i.heading && !i.skip).map((i) => i.name || i.text);
   return (
     <div class="suggestion-photo contents">
       <p>{names.length > 0 ? names.slice(0, 10).join(", ") : <Icon name="recipe" />}</p>
@@ -271,10 +273,11 @@ function Look(props: { recipe: string; onClose: () => void }) {
       <div class="picker">
         {ingredients.length === 0 && <p class="hint">No ingredients written down.</p>}
         <ul class="ingredients" aria-label="Ingredients">
-          {ingredients.map((i) => (
+          {applyRules(store, ingredients).map((i) => (
             <li key={i.id} class={i.heading ? "heading" : undefined}>
-              {i.text}
+              {i.heading ? i.text : <RuledIngredient line={i} factor={1} />}
               {!i.heading &&
+                !i.skip &&
                 !isPantry(i.name) &&
                 offersOn(offers, meaning(store, i.name), shops).map(({ offer, shop }) => (
                   <small key={shop.id}>{[shop.name, offer.name, offer.deal, offer.member && "members"].filter(Boolean).join(" · ")}</small>

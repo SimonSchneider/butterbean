@@ -3,6 +3,7 @@
 import { hash } from "./lists.ts";
 import { dequeue, enqueue, formatDay, isQueued, lastCooked, swipeId, toDate, toDay } from "./plan.ts";
 import { ratings } from "./recipes/recipes.ts";
+import { applyRules } from "./recipes/rules.ts";
 import { isPantry } from "./recipes/shopping.ts";
 import type { Row, Store } from "./sync/store.ts";
 
@@ -144,8 +145,8 @@ function likingByTag(answers: Map<string, Row<"swipe">>, tags: Map<string, strin
 
 function offersByRecipe(store: Store, isOnOffer: (name: string) => boolean): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  for (const { recipe, name, heading } of store.all("ingredient")) {
-    if (!recipe || heading || !name || isPantry(name) || !isOnOffer(name)) continue;
+  for (const { recipe, name, heading, skip } of applyRules(store, store.all("ingredient"))) {
+    if (!recipe || heading || skip || !name || isPantry(name) || !isOnOffer(name)) continue;
     const names = out.get(recipe) ?? [];
     if (!names.includes(name)) out.set(recipe, [...names, name]);
   }

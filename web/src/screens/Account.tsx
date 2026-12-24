@@ -2,7 +2,8 @@ import { useState } from "preact/hooks";
 import { errorMessage } from "../api.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { useWaitingPhotos } from "../ui/photo.tsx";
-import { Confirm, count, Screen } from "../ui/widgets.tsx";
+import { Link } from "../ui/router.tsx";
+import { Confirm, count, Icon, Screen } from "../ui/widgets.tsx";
 
 export function Account() {
   const { user, status, signOut, toast } = useApp();
@@ -26,6 +27,15 @@ export function Account() {
               ? `${count(waiting, "change")} waiting`
               : { synced: "Up to date", syncing: "Syncing…", offline: "Offline", signedOut: "Signed out" }[status]}
           </span>
+        </li>
+        <li>
+          <Link href="/account/ingredients" class="row-link">
+            <span>
+              Skipped and replaced ingredients
+              <small>What you always leave out or swap in recipes</small>
+            </span>
+            <Icon name="next" />
+          </Link>
         </li>
         {photos > 0 && (
           <li>
