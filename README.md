@@ -2,9 +2,10 @@
 
 A self-hosted shopping list, recipe collector and meal planner for your phone. It works offline, syncs between devices as you type, and lets you share each list with other people.
 
-Butterbean is being built in stages. So far there are shared shopping lists and households; [the plan](docs/plan.md) says what comes next.
+Butterbean is being built in stages. So far there are shared shopping lists, recipe books and households; [the plan](docs/plan.md) says what comes next.
 
 - One binary with everything inside, and one SQLite file for the data
+- Recipes [imported from websites](docs/architecture.md#online-only-features) and [from AnyList](docs/anylist.md)
 - Installable web app that opens and works without a connection
 - Sign-in through your own OpenID Connect provider, such as [PocketID](https://pocket-id.org)
 

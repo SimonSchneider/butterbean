@@ -3,7 +3,8 @@ import { signIn, synced, unique } from "./helpers.ts";
 
 async function newBook(page: Page, name: string): Promise<void> {
   await page.goto("/recipes");
-  await page.getByRole("button", { name: "New book" }).click();
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "New recipe book" }).click();
   await page.getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Create book" }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
@@ -153,7 +154,7 @@ test("a shared recipe book is edited together", async ({ browser }) => {
   }
 
   // Anna moves it to a book of her own, where Bert can't see it.
-  await newBookFromSheet(anna, "Secret");
+  await newBook(anna, "Secret");
   await synced(anna);
   await anna.goto("/recipes");
   await anna.getByRole("link", { name: /Pancakes/ }).click();
@@ -164,10 +165,26 @@ test("a shared recipe book is edited together", async ({ browser }) => {
   await expect(bert.getByText("was deleted, or isn’t shared with you")).toBeVisible();
 });
 
-async function newBookFromSheet(page: Page, name: string): Promise<void> {
-  await page.goto("/recipes");
+test("recipes come over from an AnyList export", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.getByRole("link", { name: "Recipes" }).click();
   await page.getByRole("button", { name: "Add" }).click();
-  await page.getByRole("button", { name: "New recipe book" }).click();
-  await page.getByLabel("Name").fill(name);
-  await page.getByRole("button", { name: "Create book" }).click();
-}
+  await page.getByRole("button", { name: "Move from AnyList" }).click();
+  const choose = (buffer: Buffer) => page.getByLabel("Your AnyList export").setInputFiles({ name: "export.pb", mimeType: "application/octet-stream", buffer });
+  await choose(Buffer.from("something else"));
+  await expect(page.getByRole("alert")).toContainText("isn’t a complete AnyList export");
+
+  // One recipe, with an id, a title, an ingredient and a rating of 5.
+  const field = (n: number, ...value: Buffer[]) => Buffer.concat([Buffer.from([n * 8 + 2, Buffer.concat(value).length]), ...value]);
+  const text = (n: number, value: string) => field(n, Buffer.from(value));
+  const recipe = field(3, text(1, "r1"), text(3, "Pannkakor"), field(8, text(1, "3 ägg")), Buffer.from([15 * 8, 5]));
+  const collection = field(5, text(1, "c1"), text(3, "Barnens"), text(4, "r1"));
+  await choose(field(3, recipe, collection));
+  await expect(page.getByText("1 recipe to import")).toBeVisible();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "From AnyList" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Barnens" })).toBeVisible();
+  await page.getByRole("link", { name: /Pannkakor/ }).click();
+  await expect(page.getByText("3 ägg")).toBeVisible();
+  await expect(page.getByRole("button", { name: "5 stars" })).toHaveAttribute("aria-pressed", "true");
+});

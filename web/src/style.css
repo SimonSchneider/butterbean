@@ -196,6 +196,10 @@ select {
   background: var(--card);
 }
 
+input.file {
+  padding: 0.625rem 0.75rem;
+}
+
 textarea {
   padding: 0.625rem 0.75rem;
   line-height: 1.5;
@@ -522,6 +526,11 @@ input:focus-visible + .bean {
   min-width: 0;
 }
 
+.add .button {
+  width: auto;
+  flex: 1;
+}
+
 .add .chips {
   flex: 0 0 calc(100% + 2rem);
   margin-bottom: 0;
@@ -548,6 +557,10 @@ input:focus-visible + .bean {
 }
 
 /* Recipes */
+
+.hint + .search {
+  margin-top: 0.75rem;
+}
 
 .search {
   margin-bottom: 0.75rem;
