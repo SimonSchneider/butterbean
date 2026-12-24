@@ -133,7 +133,16 @@ export function addShop(store: Store, list: string, name: string): string {
 }
 
 export function renameShop(store: Store, shop: Row<"shop">, name: string): void {
-  store.update(shop, { name, chain: chainOf(name) });
+  const chain = chainOf(name);
+  // Once it's known which real store this is, it can have any name, unless
+  // that's another chain's.
+  if (shop.branch && (!chain || chain === shop.chain)) store.update(shop, { name });
+  else store.update(shop, { name, chain, ...(shop.branch && { branch: "" }) });
+}
+
+/** Says which of the chain's stores it is, which decides what offers it has. */
+export function chooseBranch(store: Store, shop: Row<"shop">, branch: string): void {
+  if (shop.branch !== branch) store.update(shop, { branch });
 }
 
 export function moveShop(store: Store, list: string, from: number, to: number): void {

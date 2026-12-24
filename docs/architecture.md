@@ -7,6 +7,8 @@ cmd/genschema       writes web/src/schema.gen.ts
 internal/schema     every synced entity type, declared once
 internal/store      SQLite: users, sessions, sharing, sync
 internal/auth       OIDC sign-in and session cookies
+internal/offers     store chains' discounts, one source per chain
+internal/webimport  reads recipes from websites
 internal/server     HTTP API, live updates, static files
 web/src/sync        on-device database, merging, talking to the server
 web/src/lists.ts    what shopping lists can do, for every screen that uses them
@@ -57,7 +59,7 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 
 - An **item** (`listItem`) is a line on the list. What's true of every "Oat milk" is kept in a **product** instead, whose id follows from the list and the item's name: its category, the stores that have it, and when it was last bought. So an item needs only a name, and is sorted correctly the next time too.
 - **Categories** come with the app. A list only stores a `category` entity for what was changed about one, or for one that people added. If nobody chose a category for a product, [guess.ts](../web/src/guess.ts) works it out from the name, in Swedish or English.
-- **Stores** are `shop` entities, as "store" already means the on-device database. `chain` says which chain a shop belongs to. Discounts and prices should be looked up by chain, because every list has shops of its own.
+- **Stores** are `shop` entities, as "store" already means the on-device database. `chain` says which chain a shop belongs to. Its `branch` says which of the chain's real stores it is. Every list has shops of its own, and chain and branch are what connects them to the same offers.
 - An `aisle` moves a category for one shop, to match its layout.
 
 ## Recipes
@@ -83,6 +85,14 @@ Each user has a separate on-device database. The device names its user in every 
 Imports, scraping and sharing are ordinary JSON endpoints, called through [api.ts](../web/src/api.ts). If the result should be available offline, write it as entities. When the server itself changes entities, it has to go through the store's merging with a stamp from its own clock, and then notify the users concerned, as `Sync` does. Nothing needs this yet.
 
 **Importing from websites.** `POST /api/import` fetches a page and answers with the recipe in it, from the schema.org data that sites publish for search engines. It saves nothing: the app shows the result in its recipe form and saves it like any other. The address comes from a user, and the server is often inside a home network, so [fetch.go](../internal/webimport/fetch.go) only connects to public addresses on ports 80 and 443. It checks the address of each connection as it's made, which covers redirects and names that resolve to something private. Keep it that way for anything else that fetches what users ask for.
+
+**Offers.** The server reads the discounts of the store chains from their websites. A chain is a `Source` in [internal/offers](../internal/offers/offers.go), which lists the chain's branches and the offers in one of them. The rest is shared:
+
+- Once a day the server reads the branches that some list's shops refer to, and no others. It stores the result as is in the table `feeds`. A failed attempt leaves the previous offers in place.
+- All requests go through [client.go](../internal/offers/client.go). It follows robots.txt, including delays and visiting hours, and backs off for a day when a site refuses. Don't work around bot protection or logins: a chain that needs that isn't supported.
+- Chains without a source don't exist for `/api/chains`, and the app then says nothing about offers. A source is added only after it has read the real website.
+- Offers aren't entities, as they would have to be copied into every list each week. [offers.ts](../web/src/offers/offers.ts) keeps the last ones on the device, so they show offline.
+- [match.ts](../web/src/offers/match.ts) finds offers by the name of an ingredient or item, in Swedish. Use its `OfferIndex` for anything that needs to know what's on offer, such as ranking recipes.
 
 ## The app shell
 

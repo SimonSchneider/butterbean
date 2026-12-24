@@ -1,6 +1,7 @@
 import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 import type { User } from "../api.ts";
+import { myBranches, type Offers } from "../offers/offers.ts";
 import type { Store } from "../sync/store.ts";
 import type { SyncStatus } from "../sync/syncer.ts";
 
@@ -12,6 +13,7 @@ export interface Toast {
 export interface App {
   user: User;
   store: Store;
+  offers: Offers;
   status: SyncStatus;
   toast: (toast: Toast) => void;
   signOut: () => Promise<void>;
@@ -31,4 +33,16 @@ export function useStore(): Store {
   const [, render] = useState(0);
   useEffect(() => store.subscribe(() => render((n) => n + 1)), [store]);
   return store;
+}
+
+/** The stores' offers, rendering again when there are new ones. */
+export function useOffers(): Offers {
+  const { offers, store } = useApp();
+  const [, render] = useState(0);
+  useEffect(() => {
+    const stop = offers.subscribe(() => render((n) => n + 1));
+    void offers.refresh(myBranches(store));
+    return stop;
+  }, [offers, store]);
+  return offers;
 }

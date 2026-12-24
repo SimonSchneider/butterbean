@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/simonschneider/butterbean/internal/auth"
+	"github.com/simonschneider/butterbean/internal/offers"
 	"github.com/simonschneider/butterbean/internal/server"
 	"github.com/simonschneider/butterbean/internal/store"
 	"github.com/simonschneider/butterbean/web"
@@ -100,7 +101,8 @@ func serve() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	handler, err := server.New(ctx, st, auth.New(cfg.auth, st), cfg.auth.PublicURL, web.Files())
+	of := offers.New(st, offers.NewClient(nil)) // no chains yet
+	handler, err := server.New(ctx, st, auth.New(cfg.auth, st), of, cfg.auth.PublicURL, web.Files())
 	if err != nil {
 		return err
 	}
@@ -112,6 +114,9 @@ func serve() error {
 		IdleTimeout:       2 * time.Minute,
 		// No WriteTimeout: live update connections stay open.
 	}
+	reading := make(chan struct{})
+	go func() { of.Run(ctx); close(reading) }()
+	defer func() { stop(); <-reading }() // before the database closes
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	slog.Info("butterbean is running", "addr", cfg.addr, "url", cfg.auth.PublicURL.String(), "db", cfg.db)

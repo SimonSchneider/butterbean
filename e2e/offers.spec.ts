@@ -1,0 +1,55 @@
+import { expect, test } from "@playwright/test";
+import { signIn, unique } from "./helpers.ts";
+
+// What the server would have read from a store. Made up, in the style of one.
+const branches = [
+  { id: "1", name: "Hemköp Torget", place: "Lund" },
+  { id: "2", name: "Hemköp Hamnen", place: "Malmö" },
+];
+const offers = [
+  { id: "a", name: "Mellanmjölk", brand: "Gården", size: "1,5 l", deal: "2 för 25 kr", member: true, to: "2099-01-01" },
+  { id: "b", name: "Rödlök", size: "Klass 1", deal: "10 kr/kg", compare: 10, comparePer: "kg", to: "2099-01-01" },
+  { id: "c", name: "Mjölkchoklad", deal: "20 kr", to: "2020-01-01" },
+];
+
+test("a store's offers show on the list, also offline", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.context().route("**/api/chains/hemkop/branches", (r) => r.fulfill({ json: branches }));
+  await page.context().route("**/api/chains/hemkop/branches/2/offers", (r) => r.fulfill({ json: { offers, fetchedAt: 1, failing: false } }));
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Create list" }).click();
+  await page.getByLabel("Add an item").fill("Mjölk");
+  await page.keyboard.press("Enter");
+
+  await page.getByRole("link", { name: "Add your stores" }).click();
+  await page.getByRole("button", { name: "Hemköp" }).click();
+  await page.getByRole("link", { name: "Hemköp" }).click();
+  await page.getByRole("button", { name: "Choose Hemköp store" }).click();
+  await page.getByLabel("Search stores").fill("malmö");
+  await page.getByRole("button", { name: /Hamnen/ }).click();
+  await expect(page.getByText("Offers are from Hemköp Hamnen, Malmö.")).toBeVisible();
+
+  await page.getByRole("link", { name: "See this week’s offers" }).click();
+  await expect(page.getByRole("list", { name: "On your list" })).toContainText("2 för 25 kr");
+  await expect(page.getByText("Mjölkchoklad")).toBeHidden();
+  await page.getByRole("button", { name: "Add Rödlök" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
+
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("listitem").filter({ hasText: "Mjölk" }).first()).toContainText("Hemköp · Mellanmjölk · 2 för 25 kr · members");
+  await expect(page.getByRole("listitem").filter({ hasText: "10 kr/kg" })).toContainText("Rödlök");
+});
+
+test("a chain whose offers can't be read says nothing about them", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Create list" }).click();
+  await page.getByRole("link", { name: "Add your stores" }).click();
+  await page.getByRole("button", { name: "Lidl" }).click();
+  await page.getByRole("link", { name: "Lidl" }).click();
+  await expect(page.getByRole("heading", { name: "In the order you walk through it" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Offers" })).toBeHidden();
+});

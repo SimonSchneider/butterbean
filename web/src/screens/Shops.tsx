@@ -1,9 +1,13 @@
+import { useEffect, useState } from "preact/hooks";
+import { api } from "../api.ts";
 import * as lists from "../lists.ts";
 import { maxLength } from "../schema.gen.ts";
+import type { Branch } from "../offers/offers.ts";
+import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { Sortable } from "../ui/sortable.tsx";
-import { AddBar, Icon, NameField, Screen } from "../ui/widgets.tsx";
+import { AddBar, Icon, NameField, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 
 /** The stores of a list. */
@@ -62,6 +66,7 @@ export function Shop(props: { list: string; id: string }) {
         disabled={!canEdit}
         onSave={(name) => lists.renameShop(store, shop, name)}
       />
+      {shop.chain && <BranchChoice shop={shop} canEdit={canEdit} />}
       <h2>In the order you walk through it</h2>
       <Sortable
         label="Categories"
@@ -87,5 +92,83 @@ export function Shop(props: { list: string; id: string }) {
         </div>
       )}
     </Screen>
+  );
+}
+
+/** Which store of its chain it is. Shows nothing for chains without offers. */
+function BranchChoice({ shop, canEdit }: { shop: Row<"shop">; canEdit: boolean }) {
+  const store = useStore();
+  const { offers } = useApp();
+  const [branches, setBranches] = useState<Branch[]>();
+  const [choosing, setChoosing] = useState(false);
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    setBranches(undefined);
+    api.branches(shop.chain).then(setBranches, () => {}); // offline, or a chain we can't read
+  }, [shop.chain]);
+
+  const choose = (branch: string) => {
+    lists.chooseBranch(store, shop, branch);
+    setChoosing(false);
+    if (branch) void offers.refresh([{ chain: shop.chain, branch }]);
+  };
+  const chain = (lists.chains as Record<string, string>)[shop.chain] ?? shop.chain;
+  const label = (b: Branch) => [b.name, b.place].filter(Boolean).join(", ");
+  const chosen = branches?.find((b) => b.id === shop.branch);
+  const words = lists.sameName(search).split(" ");
+  const found = (branches ?? []).filter((b) => words.every((w) => label(b).toLowerCase().includes(w)));
+  if (!shop.branch && !branches) return null;
+  return (
+    <>
+      <h2>Offers</h2>
+      <div class="branch">
+        {branches?.length === 0 && <p class="hint">{chain}’s stores haven’t been read from its website yet. Check again tomorrow.</p>}
+        {shop.branch && (
+          <Link href={`/lists/${shop.scope}/stores/${shop.id}/offers`} class="button wide">
+            See this week’s offers
+          </Link>
+        )}
+        {canEdit && branches && branches.length > 0 && (
+          <>
+            <p class="hint">{chosen ? `Offers are from ${label(chosen)}.` : "Choose which store this is to see its offers on your list."}</p>
+            <button type="button" class="wide" onClick={() => (branches.length === 1 && !shop.branch ? choose(branches[0]!.id) : setChoosing(true))}>
+              {shop.branch ? "Change store" : branches.length === 1 ? `Show ${chain}’s offers` : `Choose ${chain} store`}
+            </button>
+          </>
+        )}
+      </div>
+      {choosing && (
+        <Sheet title={`Which ${chain}?`} onClose={() => setChoosing(false)}>
+          <input
+            type="search"
+            class="search"
+            value={search}
+            placeholder="Town or name"
+            aria-label="Search stores"
+            onInput={(e) => setSearch(e.currentTarget.value)}
+          />
+          <ul class="branches" aria-label="Stores">
+            {found.slice(0, 50).map((b) => (
+              <li key={b.id}>
+                <button type="button" class="row-link" aria-pressed={b.id === shop.branch} onClick={() => choose(b.id)}>
+                  <span>
+                    {b.name}
+                    <small>{b.place}</small>
+                  </span>
+                  {b.id === shop.branch && <Icon name="check" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {found.length === 0 && <p class="empty">No store matches.</p>}
+          {found.length > 50 && <p class="hint">Search to see more.</p>}
+          {shop.branch && (
+            <button type="button" class="wide" onClick={() => choose("")}>
+              Don’t show offers
+            </button>
+          )}
+        </Sheet>
+      )}
+    </>
   );
 }

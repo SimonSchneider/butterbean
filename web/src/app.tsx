@@ -13,6 +13,8 @@ import { Recipe } from "./screens/Recipe.tsx";
 import { Book, Recipes } from "./screens/Recipes.tsx";
 import { Sharing } from "./screens/Sharing.tsx";
 import { Shop, Shops } from "./screens/Shops.tsx";
+import { Offers } from "./offers/offers.ts";
+import { Offers as OffersScreen } from "./screens/Offers.tsx";
 import { forgetUser, saveUser } from "./session.ts";
 import { LiveSync } from "./sync/live.ts";
 import { databaseName, Storage } from "./sync/storage.ts";
@@ -27,6 +29,7 @@ export interface Session {
   user: User;
   storage: Storage;
   store: Store;
+  offers: Offers;
   live: LiveSync;
   channel: BroadcastChannel;
   /** Set by the app once it's on screen. */
@@ -39,6 +42,7 @@ export async function openSession(user: User): Promise<Session> {
   const storage = await Storage.open(user.id);
   const channel = new BroadcastChannel(databaseName(user.id));
   const store = await Store.open(user.id, storage, channel);
+  const offers = await Offers.open(api, storage);
   const live = new LiveSync(
     {
       store,
@@ -50,7 +54,7 @@ export async function openSession(user: User): Promise<Session> {
     },
     channel,
   );
-  const session: Session = { user, storage, store, live, channel, onStatus: () => {}, onToast: () => {} };
+  const session: Session = { user, storage, store, offers, live, channel, onStatus: () => {}, onToast: () => {} };
   store.onSaveError = () => session.onToast({ text: "This device is out of storage, so your last change won’t be kept." });
   channel.addEventListener("message", (e) => e.data === "signed out" && location.reload());
   return session;
@@ -86,7 +90,7 @@ export function App({ session }: { session: Session }) {
     session.live.start();
   }, [session]);
   const value = useMemo<AppValue>(
-    () => ({ user: session.user, store: session.store, status, toast: showToast, signOut: () => signOut(session) }),
+    () => ({ user: session.user, store: session.store, offers: session.offers, status, toast: showToast, signOut: () => signOut(session) }),
     [session, status],
   );
   return (
@@ -103,6 +107,7 @@ function Screens(props: { onJoined: () => void }) {
   if ((params = match("/lists/:id", path))) return <List key={path} id={params["id"]!} />;
   if ((params = match("/lists/:id/categories", path))) return <Categories list={params["id"]!} />;
   if ((params = match("/lists/:id/stores", path))) return <Shops list={params["id"]!} />;
+  if ((params = match("/lists/:id/stores/:shop/offers", path))) return <OffersScreen list={params["id"]!} shop={params["shop"]!} />;
   if ((params = match("/lists/:id/stores/:shop", path))) return <Shop key={path} list={params["id"]!} id={params["shop"]!} />;
   if (path === "/recipes/new") return <NewRecipe />;
   if (path === "/recipes/import") return <ImportRecipe />;

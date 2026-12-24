@@ -1,4 +1,5 @@
 // The parts of the server's API that need a connection.
+import type { Branch, BranchOffers } from "./offers/offers.ts";
 import type { Role, SyncRequest, SyncResponse } from "./sync/protocol.ts";
 import { HttpError } from "./sync/syncer.ts";
 
@@ -73,6 +74,10 @@ export const api = {
     call<void>("DELETE", `/api/scopes/${id(scope)}/households/${id(household)}`),
 
   importRecipe: (url: string) => call<WebRecipe>("POST", "/api/import", { url }),
+
+  /** Refused with 404 for chains whose offers the server can't read. */
+  branches: (chain: string) => call<Branch[]>("GET", `/api/chains/${id(chain)}/branches`),
+  branchOffers: (chain: string, branch: string) => call<BranchOffers>("GET", `/api/chains/${id(chain)}/branches/${id(branch)}/offers`),
 
   previewInvite: (token: string) => call<InvitePreview>("GET", `/api/invites/${id(token)}`),
   acceptInvite: (token: string) => call<InvitePreview>("POST", `/api/invites/${id(token)}/accept`),
