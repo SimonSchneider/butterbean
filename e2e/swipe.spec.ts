@@ -1,0 +1,90 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signIn, synced, unique } from "./helpers.ts";
+
+async function newRecipe(page: Page, title: string): Promise<void> {
+  await page.goto("/recipes/new");
+  await page.getByLabel("Name").fill(title);
+  await page.getByLabel(/^Ingredients/).fill("2 dl beans\n1 onion");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await synced(page);
+}
+
+/** The recipe on top, once it's the only one that isn't behind another. */
+async function topCard(page: Page): Promise<string> {
+  const card = page.locator("article:not([inert])");
+  await expect(card).toHaveCount(1);
+  return (await card.getAttribute("aria-label"))!;
+}
+
+async function drag(page: Page, by: number): Promise<void> {
+  const box = (await page.locator("article:not([inert])").boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + 60];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + by / 2, y, { steps: 4 });
+  await page.mouse.move(x + by, y, { steps: 4 });
+  await page.waitForTimeout(300); // so that it isn't a flick
+  await page.mouse.up();
+}
+
+test("recipes are swiped into the queue offline", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.goto("/recipes");
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "New recipe book" }).click();
+  await page.getByLabel("Name").fill("Weekdays");
+  await page.getByRole("button", { name: "Create book" }).click();
+  await expect(page.getByRole("heading", { name: "Weekdays" })).toBeVisible();
+  await synced(page);
+  for (const title of ["Stew", "Soup", "Tacos"]) await newRecipe(page, title);
+  await page.goto("/plan");
+  await page.getByRole("button", { name: "Start a meal plan" }).click();
+  await page.getByRole("button", { name: "Create plan" }).click();
+  await synced(page);
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "Swipe" }).click();
+  const queue = page.getByRole("banner").getByRole("link", { name: /^Queue/ });
+
+  // A short drag is no answer, a long one is.
+  const first = await topCard(page);
+  await drag(page, 60);
+  expect(await topCard(page)).toBe(first);
+  await expect(queue).toHaveText("Queue");
+  await drag(page, 200);
+  await expect(queue).toHaveText("Queue · 1");
+  const second = await topCard(page);
+  expect(second).not.toBe(first);
+
+  // Taking it back brings back the card.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(queue).toHaveText("Queue");
+  expect(await topCard(page)).toBe(first);
+  await page.getByRole("button", { name: "Yes" }).click();
+  await expect(queue).toHaveText("Queue · 1");
+
+  // Looking closer and coming back keeps the place.
+  expect(await topCard(page)).toBe(second);
+  await page.getByRole("article", { name: second }).getByRole("button", { name: "See what’s in it" }).click();
+  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["2 dl beans", "1 onion"]);
+  await page.getByRole("button", { name: "Open the recipe" }).click();
+  await expect(page.getByRole("region", { name: "Ingredients" })).toBeVisible();
+  await page.goBack();
+  expect(await topCard(page)).toBe(second);
+
+  await drag(page, -200);
+  await expect(page.getByRole("article", { name: second })).toHaveCount(0);
+  const third = await topCard(page);
+  await page.keyboard.press("ArrowRight");
+  await expect(queue).toHaveText("Queue · 2");
+  await expect(page.getByText("That’s all for now")).toBeVisible();
+  await page.getByRole("button", { name: "See the 1 recipe you passed on" }).click();
+  expect(await topCard(page)).toBe(second);
+
+  await page.context().setOffline(false);
+  await synced(page);
+  await page.getByRole("link", { name: /^Queue/ }).click();
+  const queued = page.getByRole("list", { name: "Queue" });
+  await expect(queued.getByRole("listitem")).toHaveCount(2);
+  for (const title of [first, third]) await expect(queued.getByRole("link", { name: title })).toBeVisible();
+});

@@ -1,0 +1,183 @@
+// Suggests what to cook. Every recipe gets points for a few simple things, and
+// each of them can be told to the user as a reason.
+import { hash } from "./lists.ts";
+import { dequeue, enqueue, formatDay, isQueued, lastCooked, swipeId, toDate, toDay } from "./plan.ts";
+import { ratings } from "./recipes/recipes.ts";
+import { isPantry } from "./recipes/shopping.ts";
+import type { Row, Store } from "./sync/store.ts";
+
+const DAY = 86_400_000;
+
+export interface Suggestion {
+  recipe: Row<"recipe">;
+  points: number;
+  /** What speaks for the recipe, the most important first. */
+  reasons: string[];
+}
+
+export interface Suggestions {
+  /** The best first. */
+  recipes: Suggestion[];
+  /** How many are left out because the user passed on them lately. */
+  resting: number;
+}
+
+export interface Options {
+  now?: Date;
+  /** Only recipes of this book, or with this tag. */
+  book?: string | undefined;
+  tag?: string | undefined;
+  /** Brings back what the user passed on before this time. */
+  againSince?: number | undefined;
+  /** Whether an ingredient of this name is on offer somewhere the user shops. */
+  isOnOffer?: ((ingredient: string) => boolean) | undefined;
+}
+
+/**
+ * The recipes to suggest for a plan. Leaves out what's in its queue, what's
+ * planned from today on, and what the user passed on lately.
+ */
+export function suggest(store: Store, plan: string, options: Options = {}): Suggestions {
+  const now = options.now ?? new Date();
+  const today = toDay(now);
+  const planned = new Set(store.all("meal", plan).filter((m) => m.date >= today).map((m) => m.recipe));
+  const tags = tagsByRecipe(store);
+  const answers = new Map(store.all("swipe", plan).filter((s) => s.user === store.userId && s.recipe).map((s) => [s.recipe!, s]));
+  const stars = ratings(store);
+  const cooked = lastCooked(store, today);
+  const liking = likingByTag(answers, tags);
+  const offers = options.isOnOffer ? offersByRecipe(store, options.isOnOffer) : new Map<string, string[]>();
+
+  const recipes: Suggestion[] = [];
+  let resting = 0;
+  for (const recipe of store.all("recipe", options.book)) {
+    const { id } = recipe;
+    const own = tags.get(id) ?? [];
+    if (options.tag !== undefined && !own.some((t) => tagKey(t) === tagKey(options.tag!))) continue;
+    if (planned.has(id) || isQueued(store, plan, id)) continue;
+    const answer = answers.get(id);
+    if (answer && isResting(answer, now.getTime(), options.againSince)) {
+      resting++;
+      continue;
+    }
+    const parts = [
+      ofOffers(offers.get(id) ?? []),
+      ofRating(stars.get(id)?.average),
+      ofCooking(cooked.get(id), today, cooked.size > 0),
+      ofAnswers(answer),
+      ofTags(own, liking),
+      // Some luck, or the same recipes would come first every day.
+      { points: (parseInt(hash(`${today} ${id}`), 36) % 1000) / 1000 },
+    ];
+    recipes.push({
+      recipe,
+      points: parts.reduce((sum, p) => sum + p.points, 0),
+      reasons: parts.flatMap((p) => p.reason ?? []),
+    });
+  }
+  recipes.sort((a, b) => b.points - a.points || (a.recipe.id < b.recipe.id ? -1 : 1));
+  return { recipes, resting };
+}
+
+interface Part {
+  points: number;
+  reason?: string;
+}
+
+/** Up to 2.25 points, for three ingredients. */
+function ofOffers(names: string[]): Part {
+  if (names.length === 0) return { points: 0 };
+  const more = names.length - 2;
+  return { points: 0.75 * Math.min(names.length, 3), reason: `On offer: ${names.slice(0, 2).join(", ")}${more > 0 ? ` and ${more} more` : ""}` };
+}
+
+/** From -2 points for one star to 2 for five. */
+function ofRating(average: number | undefined): Part {
+  if (average === undefined) return { points: 0 };
+  return { points: average - 3, reason: `★ ${Number(average.toFixed(1))}` };
+}
+
+/** From -3 points for cooked this week to 1 for not in three months. */
+function ofCooking(last: string | undefined, today: string, hasHistory: boolean): Part {
+  if (!last) return hasHistory ? { points: 0.5, reason: "Not cooked yet" } : { points: 0 };
+  const days = Math.round((toDate(today).getTime() - toDate(last).getTime()) / DAY);
+  const points = days < 7 ? -3 : days < 14 ? -1.5 : days < 30 ? -0.5 : days < 90 ? 0.5 : 1;
+  return { points, reason: `Last cooked ${formatDay(last, "short")}` };
+}
+
+/** From -2 points for passing again and again to 0.5 for a yes last time. */
+function ofAnswers(answer: Row<"swipe"> | undefined): Part {
+  if (!answer) return { points: 0 };
+  return { points: answer.passes ? -0.5 * Math.min(answer.passes, 4) : answer.yes ? 0.5 : 0 };
+}
+
+/** From -1 point to 1, for what the user answered about others with the same tags. */
+function ofTags(tags: string[], liking: Map<string, number>): Part {
+  const known = tags.filter((t) => liking.has(tagKey(t)));
+  if (known.length === 0) return { points: 0 };
+  const of = (t: string) => liking.get(tagKey(t))!;
+  const points = known.reduce((sum, t) => sum + of(t), 0) / known.length;
+  const best = known.reduce((a, b) => (of(b) > of(a) ? b : a));
+  return points > 0 && of(best) >= 0.4 ? { points, reason: `You often pick ${best}` } : { points };
+}
+
+const tagKey = (tag: string) => tag.toLowerCase();
+
+function tagsByRecipe(store: Store): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { recipe, name } of store.all("recipeTag")) if (recipe) out.set(recipe, [...(out.get(recipe) ?? []), name]);
+  return out;
+}
+
+/** From -1 to 1 for each tag that the user has given enough answers about. */
+function likingByTag(answers: Map<string, Row<"swipe">>, tags: Map<string, string[]>): Map<string, number> {
+  const counts = new Map<string, { yes: number; no: number }>();
+  for (const [recipe, { yes, no }] of answers) {
+    for (const key of new Set((tags.get(recipe) ?? []).map(tagKey))) {
+      const c = counts.get(key) ?? { yes: 0, no: 0 };
+      counts.set(key, { yes: c.yes + (yes ?? 0), no: c.no + (no ?? 0) });
+    }
+  }
+  // Counting one more of each keeps a few answers from meaning too much.
+  return new Map([...counts].filter(([, { yes, no }]) => yes + no >= 3).map(([key, { yes, no }]) => [key, (yes - no) / (yes + no + 2)]));
+}
+
+function offersByRecipe(store: Store, isOnOffer: (name: string) => boolean): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { recipe, name, heading } of store.all("ingredient")) {
+    if (!recipe || heading || !name || isPantry(name) || !isOnOffer(name)) continue;
+    const names = out.get(recipe) ?? [];
+    if (!names.includes(name)) out.set(recipe, [...names, name]);
+  }
+  return out;
+}
+
+/** A recipe comes back a week after a no, after two weeks the second time, and so on up to eight. */
+function isResting({ passes, at }: Row<"swipe">, now: number, againSince = -Infinity): boolean {
+  return !!passes && at !== null && at >= againSince && now < at + 7 * DAY * Math.min(passes, 8);
+}
+
+/** Saves the user's answer. A yes puts the recipe in the queue. Returns a function that takes it back. */
+export function answer(store: Store, plan: string, recipe: Row<"recipe">, yes: boolean, now = Date.now()): () => void {
+  const id = swipeId(plan, store.userId, recipe.id);
+  const before = store.get("swipe", id);
+  const wasQueued = isQueued(store, plan, recipe.id);
+  store.batch(() => {
+    store.put("swipe", id, plan, {
+      recipe: recipe.id,
+      user: store.userId,
+      yes: (before?.yes ?? 0) + (yes ? 1 : 0),
+      no: (before?.no ?? 0) + (yes ? 0 : 1),
+      passes: yes ? 0 : (before?.passes ?? 0) + 1,
+      at: now,
+    });
+    if (yes) enqueue(store, plan, recipe);
+  });
+  return () =>
+    store.batch(() => {
+      const saved = store.get("swipe", id);
+      if (before) store.update(before, { yes: before.yes, no: before.no, passes: before.passes, at: before.at });
+      else if (saved) store.remove(saved);
+      if (yes && !wasQueued) dequeue(store, plan, recipe.id);
+    });
+}
