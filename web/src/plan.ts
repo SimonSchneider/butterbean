@@ -106,8 +106,7 @@ export function mealsByDay(store: Store, plan: string): Map<string, Row<"meal">[
 /** Plans a meal. A recipe that was in the plan's queue leaves it. */
 export function addMeal(store: Store, plan: string, date: string, dish: Dish, more: { slot?: Slot; servings?: number | null } = {}): string {
   return store.batch(() => {
-    const queued = "recipe" in dish && store.get("queued", queuedId(plan, dish.recipe.id));
-    if (queued) store.remove(queued);
+    if ("recipe" in dish) dequeue(store, plan, dish.recipe.id);
     return store.create("meal", plan, { date, slot: "dinner", createdAt: Date.now(), ...dishFields(dish), ...more });
   });
 }
@@ -154,6 +153,8 @@ export function mealsToShop(store: Store, plan: string, days: string[], now = to
 // The queue
 
 const queuedId = (plan: string, recipe: string) => `${plan}-q-${hash(recipe)}`;
+/** Where a person's answers about a recipe are, see suggest.ts. */
+export const swipeId = (plan: string, user: string, recipe: string) => `${plan}-w-${hash(`${user} ${recipe}`)}`;
 
 function putQueued(store: Store, plan: string, recipe: string, title: string): void {
   const id = queuedId(plan, recipe);
@@ -163,6 +164,12 @@ function putQueued(store: Store, plan: string, recipe: string, title: string): v
 /** What's in the queue, the longest waiting first. */
 export function queue(store: Store, plan: string): Row<"queued">[] {
   return store.all("queued", plan).sort((a, b) => (a.addedAt ?? 0) - (b.addedAt ?? 0) || (a.id < b.id ? -1 : 1));
+}
+
+/** Takes a recipe out of the queue. */
+export function dequeue(store: Store, plan: string, recipe: string): void {
+  const queued = store.get("queued", queuedId(plan, recipe));
+  if (queued) store.remove(queued);
 }
 
 /** Puts a recipe at the end of the queue, unless it's in there already. */
@@ -197,6 +204,9 @@ export function queuedAs(store: Store, recipe: string): Row<"queued">[] {
 export function followRecipe(store: Store, from: string, to: string): void {
   store.batch(() => {
     for (const m of store.all("meal")) if (m.recipe === from && store.can("editor", m.scope)) store.update(m, { recipe: to });
+    for (const { id: _i, type: _t, scope, ...swipe } of store.all("swipe")) {
+      if (swipe.recipe === from && store.can("editor", scope)) store.put("swipe", swipeId(scope, swipe.user, to), scope, { ...swipe, recipe: to });
+    }
     for (const { scope, title, addedAt } of queuedAs(store, from)) store.put("queued", queuedId(scope, to), scope, { recipe: to, title, addedAt });
   });
 }

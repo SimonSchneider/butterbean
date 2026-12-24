@@ -13,6 +13,7 @@ internal/server     HTTP API, live updates, static files
 web/src/sync        on-device database, merging, talking to the server
 web/src/lists.ts    what shopping lists can do, for every screen that uses them
 web/src/plan.ts     what meal plans can do
+web/src/suggest.ts  which recipes to suggest, and why
 web/src/screens     one file per screen
 e2e                 browser tests
 testdata            merge cases that the Go and TypeScript code must agree on
@@ -94,6 +95,24 @@ A `plan` is a root, so it's shared like a list. In its scope are `meal`s, each o
 - **The past is the record of what was cooked.** A meal counts as cooked once its day has come, so nobody has to tick anything. People remove or move what they didn't cook. `lastCooked` answers when each recipe was last cooked, over all plans the user sees.
 - **Shopping** for a week adds the ingredients of its remaining meals with the same step as a single recipe, scaled to the planned servings. A meal's `shoppedAt` says that this was done, so its ingredients start unticked the next time.
 - **Recipes stay in their books**, which some people in the plan may not see. Meals and the queue therefore keep the recipe's title too. Moving a recipe to another book updates the plans that the person who moves it can edit.
+
+## Suggestions
+
+Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's queue. [suggest.ts](../web/src/suggest.ts) picks them on the device, so it works offline. Each recipe gets points, and the card says what they're for:
+
+| What | Points |
+| --- | --- |
+| Ingredients on offer | 0.75 each, for up to three |
+| Average rating | -2 to 2, and 0 without one |
+| Last cooked | -3 for this week, rising to 1 after three months. Never is 0.5 |
+| Earlier answers about the recipe | -0.5 for each no since the last yes, up to four, or else 0.5 for a yes |
+| Earlier answers about others with its tags | -1 to 1 |
+| Luck, new every day | 0 to 1 |
+
+- What's in the queue or planned is left out.
+- After a no, a recipe stays away for a week, after the second for two, and so on up to eight.
+- Answers are `swipe` entities in the plan, one per person and recipe. They only affect that person's suggestions.
+- `suggest` is told what's on offer by its caller, and doesn't match offers itself.
 
 ## Signing in
 

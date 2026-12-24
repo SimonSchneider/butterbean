@@ -827,6 +827,151 @@ button.meal {
   padding: 0;
 }
 
+/* Suggestions to swipe through. They fill the screen without scrolling. */
+
+.swipe {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  height: calc(100dvh - 6.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: 26rem;
+}
+
+.banner + main .swipe {
+  height: calc(100dvh - 10rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+/* Keeps a card that leaves from widening the page. */
+main:has(.swipe) {
+  overflow-x: clip;
+}
+
+.deck {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+}
+
+.deck > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.suggestion {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  background: var(--card);
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.suggestion.settled {
+  transition: transform 0.2s;
+}
+
+.suggestion.behind {
+  z-index: 0;
+  transform: scale(0.95);
+}
+
+.suggestion-photo {
+  flex: 1;
+  min-height: 0;
+  background: var(--line);
+}
+
+.suggestion-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.contents {
+  display: grid;
+  place-items: center;
+  padding: 1rem 1.5rem;
+  overflow: hidden;
+  font-size: 1.125rem;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: var(--on-butter);
+  background: var(--butter);
+}
+
+.suggestion-text {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+}
+
+.suggestion h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.reasons li {
+  padding: 0.125rem 0.625rem;
+  border-radius: 1rem;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+}
+
+.verdict {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  padding: 0.25rem 0.875rem;
+  border-radius: 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--bg);
+  background: var(--text);
+}
+
+.verdict.yes {
+  right: auto;
+  left: 1rem;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.answers {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.answers button:not(.icon-button) {
+  flex: 1;
+  min-height: 3.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suggestion.settled {
+    transition: none;
+  }
+}
+
 /* Overlays */
 
 .sheet {

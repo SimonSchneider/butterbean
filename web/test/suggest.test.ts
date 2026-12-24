@@ -1,0 +1,141 @@
+import "fake-indexeddb/auto";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { addDays, addMeal, enqueue, isQueued, toDate } from "../src/plan.ts";
+import { parseIngredientLines } from "../src/recipes/lines.ts";
+import { createRecipe, moveRecipe, rate } from "../src/recipes/recipes.ts";
+import { answer, suggest, type Options } from "../src/suggest.ts";
+import { Storage } from "../src/sync/storage.ts";
+import { Store } from "../src/sync/store.ts";
+
+const today = "2026-12-24";
+const now = toDate(today);
+const later = (days: number) => toDate(addDays(today, days));
+let users = 0;
+
+async function setUp() {
+  const store = await Store.open(`user-${++users}`, await Storage.open(`suggest-${users}`));
+  const book = store.createRoot("book", { name: "Home" });
+  const plan = store.createRoot("plan", { name: "Meals" });
+  const recipe = (title: string, more: { tags?: string[]; ingredients?: string; book?: string } = {}) =>
+    store.get("recipe", createRecipe(store, more.book ?? book, { fields: { title }, ingredients: parseIngredientLines(more.ingredients ?? ""), steps: [], tags: more.tags ?? [] }))!;
+  const titles = (options: Options = {}) => suggest(store, plan, { now, ...options }).recipes.map((s) => s.recipe.title);
+  const reasons = (title: string, options: Options = {}) => suggest(store, plan, { now, ...options }).recipes.find((s) => s.recipe.title === title)!.reasons;
+  return { store, book, plan, recipe, titles, reasons };
+}
+
+test("better rated recipes come first", async () => {
+  const { store, recipe, titles, reasons } = await setUp();
+  const [bad, , good] = [recipe("Bad"), recipe("Unknown"), recipe("Good")];
+  rate(store, bad, store.userId, 1);
+  rate(store, good, store.userId, 5);
+  assert.deepEqual(titles(), ["Good", "Unknown", "Bad"]);
+  assert.deepEqual(reasons("Good"), ["★ 5"]);
+});
+
+test("what was cooked lately comes last", async () => {
+  const { store, plan, recipe, titles, reasons } = await setUp();
+  addMeal(store, plan, addDays(today, -2), { recipe: recipe("Yesterday's") });
+  addMeal(store, plan, addDays(today, -120), { recipe: recipe("Forgotten") });
+  recipe("New");
+  assert.equal(titles().at(-1), "Yesterday's");
+  assert.deepEqual(reasons("Forgotten"), ["Last cooked 26 Aug"]);
+  assert.deepEqual(reasons("New"), ["Not cooked yet"]);
+});
+
+test("what's planned or queued isn't suggested", async () => {
+  const { store, plan, recipe, titles } = await setUp();
+  addMeal(store, plan, today, { recipe: recipe("Today's") });
+  addMeal(store, plan, addDays(today, 9), { recipe: recipe("Planned") });
+  enqueue(store, plan, recipe("Queued"));
+  recipe("Free");
+  assert.deepEqual(titles(), ["Free"]);
+});
+
+test("a yes queues the recipe, and can be taken back", async () => {
+  const { store, plan, recipe, titles } = await setUp();
+  const soup = recipe("Soup");
+  const undo = answer(store, plan, soup, true, now.getTime());
+  assert.ok(isQueued(store, plan, soup.id));
+  assert.deepEqual(titles(), []);
+  undo();
+  assert.ok(!isQueued(store, plan, soup.id));
+  assert.deepEqual(titles(), ["Soup"]);
+  assert.equal(store.all("swipe").length, 0);
+});
+
+test("after a no, a recipe rests longer each time", async () => {
+  const { store, plan, recipe, titles } = await setUp();
+  const soup = recipe("Soup");
+  answer(store, plan, soup, false, now.getTime());
+  assert.deepEqual(titles({ now: later(6) }), []);
+  assert.equal(suggest(store, plan, { now }).resting, 1);
+  assert.deepEqual(titles({ now: later(7) }), ["Soup"]);
+
+  const undo = answer(store, plan, soup, false, later(7).getTime());
+  assert.deepEqual(titles({ now: later(20) }), []);
+  assert.deepEqual(titles({ now: later(21) }), ["Soup"]);
+  undo();
+  assert.deepEqual(titles({ now: later(8) }), ["Soup"]);
+});
+
+test("passed recipes can be seen again, once", async () => {
+  const { store, plan, recipe, titles } = await setUp();
+  const soup = recipe("Soup");
+  const start = now.getTime();
+  answer(store, plan, soup, false, start);
+  assert.deepEqual(titles({ againSince: start + 1 }), ["Soup"]);
+  answer(store, plan, soup, false, start + 2);
+  assert.deepEqual(titles({ againSince: start + 1 }), []);
+});
+
+test("one person's no doesn't hide a recipe from others", async () => {
+  const { store, plan, recipe, titles } = await setUp();
+  const soup = recipe("Soup");
+  store.create("swipe", plan, { recipe: soup.id, user: "someone else", no: 1, passes: 1, at: now.getTime() });
+  assert.deepEqual(titles(), ["Soup"]);
+});
+
+test("answers count for other recipes with the same tag", async () => {
+  const { store, plan, recipe, reasons } = await setUp();
+  for (let i = 0; i < 6; i++) {
+    answer(store, plan, recipe(`Soup ${i}`, { tags: ["Soup"] }), true);
+    answer(store, plan, recipe(`Cake ${i}`, { tags: ["cake"] }), false);
+  }
+  recipe("Tomato soup", { tags: ["soup"] });
+  recipe("Carrot cake", { tags: ["Cake"] });
+  assert.deepEqual(reasons("Tomato soup"), ["You often pick soup"]);
+  assert.deepEqual(reasons("Carrot cake"), []);
+  // The difference is more than luck can make up for.
+  const points = new Map(suggest(store, plan, { now }).recipes.map((s) => [s.recipe.title, s.points]));
+  assert.ok(points.get("Tomato soup")! > points.get("Carrot cake")!);
+});
+
+test("ingredients on offer count, but not what's at home anyway", async () => {
+  const { recipe, titles, reasons } = await setUp();
+  recipe("Dal", { ingredients: "3 dl lentils\nsalt" });
+  recipe("Tacos", { ingredients: "500 g beef\n1 onion\n2 tomatoes\nsalt" });
+  const options = { isOnOffer: (name: string) => ["beef", "onion", "tomatoes", "salt"].includes(name) };
+  assert.deepEqual(titles(options), ["Tacos", "Dal"]);
+  assert.deepEqual(reasons("Tacos", options), ["On offer: beef, onion and 1 more"]);
+  assert.deepEqual(reasons("Dal", options), []);
+});
+
+test("suggestions can come from one book or tag", async () => {
+  const { store, recipe, titles } = await setUp();
+  const other = store.createRoot("book", { name: "Baking" });
+  recipe("Bread", { book: other, tags: ["Vegan"] });
+  recipe("Dal", { tags: ["vegan"] });
+  recipe("Tacos");
+  assert.deepEqual(titles({ book: other }), ["Bread"]);
+  assert.deepEqual(new Set(titles({ tag: "vegan" })), new Set(["Bread", "Dal"]));
+});
+
+test("answers follow a recipe to another book", async () => {
+  const { store, plan, recipe, titles } = await setUp();
+  const soup = recipe("Soup");
+  answer(store, plan, soup, false, now.getTime());
+  moveRecipe(store, soup, store.createRoot("book", { name: "Party" }));
+  assert.deepEqual(titles(), []);
+  assert.deepEqual(titles({ now: later(7) }), ["Soup"]);
+});

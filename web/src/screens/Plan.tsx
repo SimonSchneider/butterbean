@@ -66,6 +66,7 @@ export function Plan(props: { view: "calendar" | "queue" }) {
     );
   }
   const waiting = queue(store, plan.id).length;
+  const canSwipe = store.can("editor", plan.id) && store.all("recipe").length > 0;
   return (
     <Screen
       title={plan.name}
@@ -86,6 +87,13 @@ export function Plan(props: { view: "calendar" | "queue" }) {
             Queue{waiting > 0 && ` · ${waiting}`}
           </Link>
         </li>
+        {canSwipe && (
+          <li>
+            <Link href="/plan/swipe" class="chip">
+              <Icon name="recipe" /> Swipe
+            </Link>
+          </li>
+        )}
       </ul>
       {props.view === "calendar" ? <Calendar key={plan.id} plan={plan.id} /> : <Queue key={plan.id} plan={plan.id} />}
       {open === "plans" && (
@@ -472,7 +480,7 @@ function Queue(props: { plan: string }) {
   const chosen = waiting.find((q) => q.id === planning);
   return (
     <>
-      {waiting.length === 0 && <p class="empty">Nothing in the queue. It’s for recipes you want to cook, but not on a certain day.</p>}
+      {waiting.length === 0 && <p class="empty">Nothing in the queue. It’s for recipes you want to cook, but not on a certain day. Swipe through your recipes to fill it.</p>}
       <ul class="rows" aria-label="Queue">
         {waiting.map((q) => {
           const title = titleOf(store, q);
