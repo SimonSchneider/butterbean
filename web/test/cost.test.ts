@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Offer } from "../src/offers/offers.ts";
 import { RegularPrices, typicalPack, typicalPrice, type KnownPrices } from "../src/offers/regular.ts";
-import { comparable, estimateCost, priceName, roundCost } from "../src/recipes/cost.ts";
+import { comparable, estimateCost, formatShare, priceName, roundCost, savings } from "../src/recipes/cost.ts";
 import type { Row } from "../src/sync/store.ts";
 
 const price = (name: string, kronor: number, quantity: number, unit: string, scope = "book") => ({ id: name + scope, scope, name, kronor, quantity, unit }) as Row<"price">;
@@ -111,4 +111,33 @@ test("ordinary prices are asked for once, and kept", async () => {
   assert.deepEqual(asked, [["smör", "lax"], ["lax"]], "what the server didn't know yet is asked for again");
   assert.equal(prices.of("smör")?.compare, 100);
   assert.equal((await RegularPrices.open(source, cache)).of("smör")?.compare, 100);
+});
+
+test("what offers save is a share of the whole recipe", () => {
+  const offered = (fields: Partial<Offer>) => (name: string) =>
+    name === "smör" ? [{ offer: { id: "1", name: "Smör", deal: "", compare: 50, comparePer: "kg", ...fields } as Offer, shop: { name: "Coop" } as Row<"shop"> }] : [];
+  const save = (texts: string[], prices: Row<"price">[], fields: Partial<Offer> = {}) => savings(estimateCost(lines(...texts), "book", { prices, offersOn: offered(fields) }));
+  const smör = price("smör", 100, 1, "kg");
+  const lax = price("lax", 198, 1, "kg");
+
+  // Half off 1% of the cost is half a percent.
+  const small = save(["20 g smör", "1 kg lax"], [smör, lax])!;
+  assert.deepEqual([small.kronor, formatShare(small.share!), small.unknown], [1, "0.5%", 0]);
+  assert.equal(save(["1 kg lax"], [lax]), undefined);
+  // A dearer offer saves nothing.
+  assert.deepEqual(save(["20 g smör"], [smör], { compare: 120 }), { kronor: 0, unknown: 0, unsure: false, share: 0 });
+  // Without a usual price, the store's own regular one will do. Without either, nobody knows.
+  assert.equal(save(["1 kg smör"], [], { price: 25, regular: 40 })?.kronor, 30);
+  assert.equal(save(["1 kg smör"], [], { price: 50, count: 2, regular: 40 })?.kronor, 30);
+  assert.equal(save(["1 kg smör"], [])?.unsure, true);
+  // The lower of the two counts, whichever that is.
+  assert.equal(save(["1 kg smör"], [smör], { price: 25, regular: 30 })?.kronor, 10);
+  assert.equal(save(["1 kg smör"], [smör], { price: 25, regular: 100 })?.kronor, 50);
+  // With most prices missing there's no telling the share.
+  const unsure = save(["1 kg smör", "1 kg lax", "2 dl gojibär"], [smör])!;
+  assert.deepEqual([unsure.kronor, unsure.share], [50, undefined]);
+});
+
+test("shares are written the way people read them", () => {
+  assert.deepEqual([0, 0.0004, 0.005, 0.034, 0.0997, 0.126].map(formatShare), ["0%", "<0.1%", "0.5%", "3.4%", "10%", "13%"]);
 });

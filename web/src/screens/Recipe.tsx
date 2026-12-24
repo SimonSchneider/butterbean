@@ -2,13 +2,14 @@ import { useState } from "preact/hooks";
 import { formatDay, lastCooked, today } from "../plan.ts";
 import type { Line } from "../recipes/lines.ts";
 import { applyRules, type Ruled } from "../recipes/rules.ts";
-import { formatMinutes, rate, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
+import { rate, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { goBack, Link } from "../ui/router.tsx";
 import { count, Icon, Screen } from "../ui/widgets.tsx";
-import { Calories, Cost } from "./Estimates.tsx";
+import { Calories, Cost, useCost } from "./Estimates.tsx";
+import { Facts } from "./Facts.tsx";
 import { Missing } from "./Missing.tsx";
 import { PlanRecipe } from "./PlanRecipe.tsx";
 import { EditRule, RuledIngredient } from "./Rules.tsx";
@@ -32,10 +33,6 @@ export function Recipe(props: { id: string }) {
   const servings = wanted ?? usual;
   const cooked = lastCooked(store).get(recipe.id);
   const source = webAddress(recipe.sourceUrl);
-  const times = [
-    recipe.prepMinutes && `${formatMinutes(recipe.prepMinutes)} preparation`,
-    recipe.cookMinutes && `${formatMinutes(recipe.cookMinutes)} cooking`,
-  ].filter(Boolean);
   return (
     <Screen
       title={recipe.title}
@@ -52,6 +49,7 @@ export function Recipe(props: { id: string }) {
       {recipe.photo && <Photo id={recipe.photo} class="photo" alt={recipe.title} />}
       {/* The header has room for one line only. */}
       {recipe.title.length > 24 && <p class="full-title">{recipe.title}</p>}
+      <RecipeFacts recipe={recipe} ingredients={used} factor={servings / usual} />
       {(source || recipe.sourceName) && (
         <p class="hint">
           From{" "}
@@ -64,7 +62,6 @@ export function Recipe(props: { id: string }) {
           )}
         </p>
       )}
-      {times.length > 0 && <p class="hint">{times.join(" · ")}</p>}
       {tags.length > 0 && <p class="hint">{tags.map((t) => t.name).join(" · ")}</p>}
       {cooked && <p class="hint">{cooked === today() ? "On the menu today" : `Last cooked ${formatDay(cooked, "short")}`}</p>}
       <Rating recipe={recipe} canEdit={canEdit} />
@@ -158,6 +155,10 @@ export function Recipe(props: { id: string }) {
       )}
     </Screen>
   );
+}
+
+function RecipeFacts(props: { recipe: Row<"recipe">; ingredients: Line[]; factor: number }) {
+  return <Facts {...props} cost={useCost(props.ingredients, props.recipe.scope)} />;
 }
 
 /** How many servings were planned, when coming from the calendar. */

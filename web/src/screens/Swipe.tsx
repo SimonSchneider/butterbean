@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { meaning } from "../lists.ts";
 import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
 import { applyRules } from "../recipes/rules.ts";
-import { formatMinutes, readRecipe } from "../recipes/recipes.ts";
+import { readRecipe } from "../recipes/recipes.ts";
 import { isPantry } from "../recipes/shopping.ts";
 import { answer, suggest, type Suggestion } from "../suggest.ts";
 import type { Row } from "../sync/store.ts";
@@ -11,6 +11,8 @@ import { useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
+import { formatSaving, needsCredit, useCost } from "./Estimates.tsx";
+import { Facts } from "./Facts.tsx";
 import { Missing } from "./Missing.tsx";
 import { RuledIngredient } from "./Rules.tsx";
 
@@ -170,7 +172,6 @@ function Card(props: {
   onOpen: () => void;
   onAnswer: (yes: boolean) => void;
 }) {
-  const store = useStore();
   const { recipe, reasons } = props.suggestion;
   const card = useRef<HTMLElement>(null);
   const drag = useRef<{ x: number; at: number; moved: boolean }>(undefined);
@@ -191,6 +192,9 @@ function Card(props: {
     if (props.handle) props.handle.current = { leave };
   });
 
+  // The same element every time, so that dragging doesn't work it all out again.
+  const summary = useMemo(() => <Summary recipe={recipe} reasons={reasons} />, [recipe, reasons.join("\n")]);
+
   const release = (e: PointerEvent) => {
     const d = drag.current;
     drag.current = undefined;
@@ -201,7 +205,6 @@ function Card(props: {
     else setBy(0);
   };
 
-  const minutes = (recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0);
   return (
     <article
       ref={card}
@@ -230,11 +233,31 @@ function Card(props: {
       }}
       onClick={() => !dragged.current && !leaving.current && props.onOpen()}
     >
-      {recipe.photo ? <Photo id={recipe.photo} class="suggestion-photo" /> : <Contents recipe={recipe} />}
+      {recipe.photo && <Photo id={recipe.photo} class="suggestion-photo" />}
       {Math.abs(by) > 30 && <span class={by > 0 ? "verdict yes" : "verdict"}>{by > 0 ? "Yes" : "Not now"}</span>}
-      <div class="suggestion-text">
-        <h2>{recipe.title}</h2>
-        <p class="hint">{[minutes > 0 && formatMinutes(minutes), store.get("book", recipe.scope)?.name].filter(Boolean).join(" · ")}</p>
+      {summary}
+      <div class="card-actions">
+        <button type="button">Details</button>
+      </div>
+    </article>
+  );
+}
+
+/** What helps to decide. What doesn't fit scrolls. */
+function Summary(props: { recipe: Row<"recipe">; reasons: string[] }) {
+  const store = useStore();
+  const offers = useOffers();
+  const { recipe, reasons } = props;
+  const ingredients = applyRules(store, readRecipe(store, recipe.id)?.ingredients ?? []);
+  const used = ingredients.filter((i) => !i.skip);
+  const cost = useCost(used, recipe.scope);
+  const deals = new Map(cost.lines.filter((l) => l.offered).map((l) => [l.text, l.saving]));
+  const books = store.all("book");
+  return (
+    <div class="suggestion-text">
+      <h2>{recipe.title}</h2>
+      <Facts recipe={recipe} ingredients={used} cost={cost} />
+      <div class="scrolls">
         {reasons.length > 0 && (
           <ul class="reasons" aria-label="Why this one">
             {reasons.map((r) => (
@@ -242,21 +265,17 @@ function Card(props: {
             ))}
           </ul>
         )}
-        <button type="button" class="wide">
-          See what’s in it
-        </button>
+        <ul class="ingredients" aria-label="Ingredients">
+          {ingredients.map((i) => (
+            <li key={i.id} class={i.heading ? "heading" : undefined}>
+              {i.heading ? i.text : <RuledIngredient line={i} factor={1} />}
+              {!i.heading && !i.skip && deals.has(i.text) && <small class="deal">{deals.get(i.text) ? `On offer, ${formatSaving(deals.get(i.text)!)} off` : "On offer"}</small>}
+            </li>
+          ))}
+        </ul>
+        {books.length > 1 && <p class="hint">In {store.get("book", recipe.scope)?.name}</p>}
+        {needsCredit(cost, offers) && <Credit />}
       </div>
-    </article>
-  );
-}
-
-/** Stands in for a photo. */
-function Contents(props: { recipe: Row<"recipe"> }) {
-  const store = useStore();
-  const names = applyRules(store, readRecipe(store, props.recipe.id)?.ingredients ?? []).filter((i) => !i.heading && !i.skip).map((i) => i.name || i.text);
-  return (
-    <div class="suggestion-photo contents">
-      <p>{names.length > 0 ? names.slice(0, 10).join(", ") : <Icon name="recipe" />}</p>
     </div>
   );
 }
