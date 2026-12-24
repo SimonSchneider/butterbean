@@ -106,6 +106,6 @@ export function errorMessage(err: unknown): string {
   return "This needs a connection to the server. Try again when you’re online.";
 }
 
-export function loginUrl(returnTo = location.pathname): string {
+export function loginUrl(returnTo = location.pathname + location.search): string {
   return `/auth/login?return=${encodeURIComponent(returnTo)}`;
 }

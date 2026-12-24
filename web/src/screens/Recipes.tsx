@@ -3,7 +3,7 @@ import { formatMinutes, ratings } from "../recipes/recipes.ts";
 import type { Row } from "../sync/store.ts";
 import { useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
-import { Link, navigate } from "../ui/router.tsx";
+import { keep, kept, Link, navigate } from "../ui/router.tsx";
 import { count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { sharedWith } from "./Lists.tsx";
 import { Missing } from "./Missing.tsx";
@@ -14,7 +14,6 @@ export function Recipes() {
   const store = useStore();
   const [adding, setAdding] = useState<"choose" | "book">();
   const books = store.all("book").sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const canAdd = books.some((b) => store.can("editor", b.id));
   return (
     <Screen
       title="Recipes"
@@ -24,7 +23,7 @@ export function Recipes() {
         </button>
       }
     >
-      {books.length === 0 && <p class="empty">No recipes yet. Start with a recipe book, for yourself or to share.</p>}
+      {store.all("recipe").length === 0 && <p class="empty">No recipes yet. Import one from a website, write your own, or bring them over from AnyList.</p>}
       {books.length > 0 && (
         <ul class="chips" aria-label="Recipe books">
           {books.map((b) => (
@@ -40,16 +39,12 @@ export function Recipes() {
       {adding === "choose" && (
         <Sheet title="Add" onClose={() => setAdding(undefined)}>
           <div class="choices">
-            {canAdd && (
-              <>
-                <button type="button" class="wide" onClick={() => navigate("/recipes/import")}>
-                  Import from a website
-                </button>
-                <button type="button" class="wide" onClick={() => navigate("/recipes/new")}>
-                  Write a recipe
-                </button>
-              </>
-            )}
+            <button type="button" class="wide" onClick={() => navigate("/recipes/import")}>
+              Import from a website
+            </button>
+            <button type="button" class="wide" onClick={() => navigate("/recipes/new")}>
+              Write a recipe
+            </button>
             <button type="button" class="wide" onClick={() => setAdding("book")}>
               New recipe book
             </button>
@@ -111,8 +106,12 @@ export function Book(props: { id: string }) {
 
 function RecipeList(props: { recipes: Row<"recipe">[]; book?: string }) {
   const store = useStore();
-  const [search, setSearch] = useState("");
-  const [tag, setTag] = useState<string>();
+  // Still there when coming back from a recipe.
+  const [{ search, tag }, setFilter] = useState(() => (kept() as { search: string; tag?: string | undefined } | undefined) ?? { search: "" });
+  const filter = (to: { search: string; tag?: string | undefined }) => {
+    keep(to);
+    setFilter(to);
+  };
   if (props.recipes.length === 0) return props.book ? <p class="empty">This book is empty.</p> : null;
 
   const visible = new Set(props.recipes.map((r) => r.id));
@@ -146,13 +145,13 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string }) {
         value={search}
         placeholder="Search by name or ingredient"
         aria-label="Search recipes"
-        onInput={(e) => setSearch(e.currentTarget.value)}
+        onInput={(e) => filter({ tag, search: e.currentTarget.value })}
       />
       {tags.length > 0 && (
         <ul class="chips" aria-label="Tags">
           {tags.map((t) => (
             <li key={t}>
-              <button type="button" class="chip" aria-pressed={t === chosen} onClick={() => setTag(t === chosen ? undefined : t)}>
+              <button type="button" class="chip" aria-pressed={t === chosen} onClick={() => filter({ search, tag: t === chosen ? undefined : t })}>
                 {t}
               </button>
             </li>

@@ -73,8 +73,8 @@ function Choose({ data }: { data: AnyListData }) {
         if (recipes.length > 0) {
           const target = book || store.createRoot("book", { name: "From AnyList" }, share);
           void photos.import(importRecipes(store, target, user.id, recipes));
-          navigate(`/books/${target}`);
-        } else navigate(wantedMeals.length > 0 ? "/plan" : "/");
+          navigate(`/books/${target}`, { replace: true });
+        } else navigate(wantedMeals.length > 0 ? "/plan" : "/", { replace: true });
         if (wantedMeals.length > 0) {
           const target = plan || store.createRoot("plan", { name: "Meals" }, share);
           importMeals(store, target, wantedMeals);

@@ -74,7 +74,7 @@ export function ImportRecipe() {
     );
   }
   return (
-    <Screen title="Import a recipe" back="/recipes">
+    <Screen title="Import a recipe" back="/recipes" returns>
       <form
         onSubmit={(e) => {
           e.preventDefault();

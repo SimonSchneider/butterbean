@@ -6,9 +6,10 @@ import { createRecipe, moveRecipe, readRecipe, updateRecipe, type FullRecipe, ty
 import { maxLength } from "../schema.gen.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
-import { navigate } from "../ui/router.tsx";
+import { goBack, navigate } from "../ui/router.tsx";
 import { Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
+import { NewShared } from "./NewShared.tsx";
 
 export function NewRecipe() {
   return <RecipeForm title="New recipe" back="/recipes" book={new URLSearchParams(location.search).get("book") ?? undefined} />;
@@ -65,11 +66,18 @@ export function RecipeForm(props: {
     .filter((b) => store.can("editor", b.id))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const [chosen, setBook] = useState(props.book);
+  const [makingBook, setMakingBook] = useState(false);
   const book = books.find((b) => b.id === chosen)?.id ?? books[0]?.id;
   if (!book) {
     return (
-      <Screen title={props.title} back="/recipes">
-        <p class="empty">Make a recipe book first, to have somewhere to put it.</p>
+      <Screen title={props.title} back="/recipes" returns>
+        <div class="empty">
+          <p>{props.start?.fields.title ? `“${props.start.fields.title}” needs a recipe book to go in.` : "Recipes go in a recipe book. Make your first one to start."}</p>
+          <button type="button" class="primary" onClick={() => setMakingBook(true)}>
+            New recipe book
+          </button>
+        </div>
+        {makingBook && <NewShared type="book" title="New recipe book" action="Create book" name="Recipes" onClose={() => setMakingBook(false)} onCreated={setBook} />}
       </Screen>
     );
   }
@@ -121,13 +129,16 @@ export function RecipeForm(props: {
       id = createRecipe(store, book, content);
       if (!photo && content.fields.photoUrl) void photos.import([{ recipe: id, urls: [content.fields.photoUrl] }]);
     }
-    navigate(`/recipes/${id}`, { replace: true });
+    // Back to the recipe, which has another address if it was moved.
+    if (before) goBack(`/recipes/${id}`, id === before.recipe.id ? undefined : `/recipes/${id}`);
+    else navigate(`/recipes/${id}`, { replace: true });
   };
 
   return (
     <Screen
       title={props.title}
       back={props.back}
+      returns
       action={
         <button type="submit" form="recipe" class="primary" disabled={reading}>
           Save

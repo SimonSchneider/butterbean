@@ -6,7 +6,7 @@ import { formatMinutes, rate, ratings, readRecipe, removeRecipe, webAddress } fr
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
-import { Link, navigate } from "../ui/router.tsx";
+import { goBack, Link } from "../ui/router.tsx";
 import { count, Icon, Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 import { PlanRecipe } from "./PlanRecipe.tsx";
@@ -35,6 +35,7 @@ export function Recipe(props: { id: string }) {
     <Screen
       title={recipe.title}
       back={`/books/${recipe.scope}`}
+      returns
       action={
         canEdit && (
           <Link href={`/recipes/${recipe.id}/edit`} class="icon-button" aria-label="Edit">
@@ -135,7 +136,7 @@ export function Recipe(props: { id: string }) {
             class="danger wide"
             onClick={() => {
               const undo = removeRecipe(store, recipe);
-              navigate(`/books/${recipe.scope}`);
+              goBack(`/books/${recipe.scope}`);
               toast({ text: `Deleted ${recipe.title}`, action: { label: "Undo", run: undo } });
             }}
           >

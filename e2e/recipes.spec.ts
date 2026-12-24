@@ -47,9 +47,77 @@ test("a recipe can be written offline, scaled, rated, found and deleted", async 
   await recipe.click();
 
   await page.getByRole("button", { name: "Delete recipe" }).click();
-  await expect(page.getByText("This book is empty")).toBeVisible();
+  await expect(page.getByText("No recipes yet")).toBeVisible(); // back where the recipe was opened
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(recipe).toBeVisible();
+});
+
+test("a first recipe needs no recipe book beforehand", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.getByRole("link", { name: "Recipes" }).click();
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Write a recipe" }).click();
+  await page.getByRole("button", { name: "New recipe book" }).click();
+  await page.getByRole("button", { name: "Create book" }).click();
+  await page.getByLabel("Name").fill("Pea soup");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("heading", { name: "Pea soup" })).toBeVisible();
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page.getByRole("link", { name: /Pea soup/ })).toContainText("Recipes");
+});
+
+test("going back from a recipe returns to where it was opened", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newBook(page, "Weekdays");
+  await newBook(page, "Sundays");
+  for (let i = 10; i < 26; i++) {
+    await page.goto("/recipes/new");
+    await page.getByLabel("Name").fill(`Stew ${i}`);
+    await page.getByRole("button", { name: "Save recipe" }).click();
+    await expect(page.getByRole("heading", { name: `Stew ${i}` })).toBeVisible();
+  }
+  await synced(page);
+  const back = page.getByRole("link", { name: "Back" });
+
+  // The search and the place in the list are kept, also after an edit.
+  await page.goto("/recipes");
+  await page.getByLabel("Search recipes").fill("stew");
+  await page.getByRole("link", { name: /Stew 25/ }).click();
+  await page.getByRole("link", { name: "Edit" }).click();
+  await page.getByLabel(/^Ingredients/).fill("1 onion");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByText("1 onion")).toBeVisible();
+  await back.click();
+  await expect(page.getByLabel("Search recipes")).toHaveValue("stew");
+  await expect(page.getByRole("link", { name: /Stew 25/ })).toBeInViewport();
+
+  // Moving it to another book doesn't leave the old one in the way.
+  await page.getByRole("link", { name: /Stew 25/ }).click();
+  await page.getByRole("link", { name: "Edit" }).click();
+  await page.getByLabel("Recipe book").selectOption("Weekdays");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("button", { name: "Delete recipe" })).toBeVisible();
+  await back.click();
+  await expect(page.getByLabel("Search recipes")).toHaveValue("stew");
+
+  // From the plan, it leads back to the plan.
+  await page.goto("/plan");
+  await page.getByRole("button", { name: "Start a meal plan" }).click();
+  await page.getByRole("button", { name: "Create plan" }).click();
+  await page.getByRole("link", { name: "Swipe" }).click();
+  await page.getByRole("button", { name: "Yes" }).click();
+  await page.getByRole("link", { name: "Queue · 1" }).click();
+  await page.getByRole("list", { name: "Queue" }).getByRole("link").click();
+  await back.click();
+  await expect(page).toHaveURL(/\/plan\/queue$/);
+
+  // Opened by its address, it leads to its book.
+  await page.getByRole("list", { name: "Queue" }).getByRole("link").click();
+  await expect(page.getByRole("button", { name: "Delete recipe" })).toBeVisible();
+  const fresh = await page.context().newPage();
+  await fresh.goto(page.url());
+  await fresh.getByRole("link", { name: "Back" }).click();
+  await expect(fresh).toHaveURL(/\/books\//);
 });
 
 test("ingredients go on a shopping list", async ({ browser }) => {
