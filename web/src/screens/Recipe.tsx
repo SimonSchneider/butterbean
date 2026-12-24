@@ -97,8 +97,8 @@ export function Recipe(props: { id: string }) {
               <Icon name="list" /> Add to a shopping list
             </button>
           )}
-          <Calories recipe={recipe} ingredients={ingredients} />
-          <Cost recipe={recipe} ingredients={ingredients} canEdit={canEdit} />
+          <Calories recipe={recipe} ingredients={ingredients} factor={servings / usual} />
+          <Cost recipe={recipe} ingredients={ingredients} factor={servings / usual} canEdit={canEdit} />
           {shopping && <Shopping dishes={[{ id: recipe.id, ingredients: ingredients.filter((i) => !i.heading), factor: servings / usual }]} onClose={() => setShopping(false)} />}
         </section>
       )}

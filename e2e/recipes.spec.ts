@@ -30,7 +30,7 @@ test("a recipe can be written offline, scaled, rated, found and deleted", async 
   await page.getByRole("button", { name: "More" }).click();
   await expect(ingredients.getByRole("status")).toHaveText("6 servings");
   await expect(ingredients.getByRole("listitem")).toHaveText(["3 dl röda linser", "1 ½ gul lök, hackad", "Topping", "¾ dl yoghurt"]);
-  await ingredients.getByText("About 160 kcal per serving").click();
+  await ingredients.getByText(/^About 160 kcal per serving, [\d,]+ kcal in all$/).click();
   await expect(ingredients.getByText(/Swedish Food Agency/)).toBeVisible();
   await page.getByRole("button", { name: "4 stars" }).click();
   await expect(page.getByRole("button", { name: "4 stars" })).toHaveAttribute("aria-pressed", "true");
@@ -357,7 +357,14 @@ test("a recipe's cost follows from prices people add, also offline", async ({ br
   await expect(page.getByRole("alert")).toContainText("can’t be compared");
   await page.getByLabel("For how much").fill("500 g");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("About 12 kr per serving")).toBeVisible();
+  // The rows are for the amounts they show, also when the recipe is scaled.
+  await expect(page.getByText("About 12 kr per serving, 24 kr in all")).toBeVisible();
+  const row = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Change price of ägg" }) });
+  await expect(row).toHaveText("6 ägg18 kr");
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await expect(page.getByText("About 12 kr per serving, 48 kr in all")).toBeVisible();
+  await expect(row).toHaveText("12 ägg36 kr");
 
   await page.getByRole("button", { name: "Change price of smör" }).click();
   await expect(page.getByLabel("For how much")).toHaveValue("500 g");

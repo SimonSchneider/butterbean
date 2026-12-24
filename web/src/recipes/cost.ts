@@ -4,7 +4,7 @@ import { hash, sameName } from "../lists.ts";
 import type { Found } from "../offers/offers.ts";
 import type { Product } from "../offers/regular.ts";
 import type { Row, Store } from "../sync/store.ts";
-import { decilitres, findFood, grams, middle, nothing, weigh, weight, type Food } from "./energy.ts";
+import { decilitres, findFood, firstChoice, grams, middle, nothing, weigh, weight, type Food } from "./energy.ts";
 import { parseIngredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
 import { isPantry } from "./shopping.ts";
@@ -101,7 +101,7 @@ export function estimateCost(ingredients: Pick<Line, "text" | "heading">[], book
       line.kronor = usual;
       line.regular = ordinary!;
     }
-    for (const found of offersOn?.(name) ?? []) {
+    for (const found of offersOn?.(firstChoice(name)) ?? []) {
       const kronor = costs(found.offer);
       if (kronor === undefined || (line.kronor !== undefined && line.kronor <= kronor)) continue;
       line.kronor = kronor;

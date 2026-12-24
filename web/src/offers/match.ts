@@ -12,6 +12,7 @@ const vague = new Set(
   hel hela helt hackad hackade hackat riven rivet rivna skivad skivade skivat tärnad tärnade tärnat finhackad finhackade strimlad strimlade
   rumsvarm rumsvarmt kall kallt smält kokt kokta klass original naturell valfri valfritt osaltat osaltad saltat normalsaltat
   fresh organic large small ripe chopped grated sliced diced minced whole melted cold cooked unsalted salted
+  fast fasta mjölig mjöliga
   och eller and or of i på av till med the a en ett ca st pack g kg l ml cl dl`.split(/\s+/),
 );
 
@@ -45,7 +46,7 @@ export function stem(word: string): string {
 }
 
 // Compounds that aren't a kind of their last word.
-const different = new Set(["saltgurka", "ättiksgurka", "smörgurka", "bostongurka", "jordnötssmör", "kakaosmör", "kokosmjölk"].map(stem));
+const different = new Set(["saltgurka", "ättiksgurka", "smörgurka", "bostongurka", "jordnötssmör", "kakaosmör", "kokosmjölk", "filmjölk", "chokladmjölk", "sötpotatis"].map(stem));
 
 const alsoCalled = new Map(Object.entries(synonyms).map(([word, others]) => [stem(word), others.map(stem)]));
 
