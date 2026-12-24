@@ -18,8 +18,8 @@ export function Recipes() {
     <Screen
       title="Recipes"
       action={
-        <button type="button" class="primary" onClick={() => setAdding(canAdd ? "choose" : "book")}>
-          <Icon name="plus" /> {canAdd ? "Add" : "New book"}
+        <button type="button" class="primary" onClick={() => setAdding("choose")}>
+          <Icon name="plus" /> Add
         </button>
       }
     >
@@ -39,14 +39,21 @@ export function Recipes() {
       {adding === "choose" && (
         <Sheet title="Add" onClose={() => setAdding(undefined)}>
           <div class="choices">
-            <button type="button" class="wide" onClick={() => navigate("/recipes/import")}>
-              Import from a website
-            </button>
-            <button type="button" class="wide" onClick={() => navigate("/recipes/new")}>
-              Write a recipe
-            </button>
+            {canAdd && (
+              <>
+                <button type="button" class="wide" onClick={() => navigate("/recipes/import")}>
+                  Import from a website
+                </button>
+                <button type="button" class="wide" onClick={() => navigate("/recipes/new")}>
+                  Write a recipe
+                </button>
+              </>
+            )}
             <button type="button" class="wide" onClick={() => setAdding("book")}>
               New recipe book
+            </button>
+            <button type="button" class="wide" onClick={() => navigate("/recipes/anylist")}>
+              Move from AnyList
             </button>
           </div>
         </Sheet>
