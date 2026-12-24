@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { meaning } from "../lists.ts";
 import { offersOn, myBranches } from "../offers/offers.ts";
 import { comparable, estimateCost, priceName, roundCost, savePrice, type CostLine } from "../recipes/cost.ts";
-import { estimateEnergy, roundEnergy, statesEnergy } from "../recipes/energy.ts";
+import { estimateEnergy, roundEnergy, statedEnergy } from "../recipes/energy.ts";
 import { countsServings, parseIngredient, scaleIngredient } from "../recipes/ingredient.ts";
 import type { Line } from "../recipes/lines.ts";
 import type { Row } from "../sync/store.ts";
@@ -17,11 +17,14 @@ function sums({ servings, servingsUnit }: Row<"recipe">, factor: number, total: 
   return `About ${show(total / servings)} ${!servingsUnit || countsServings(servingsUnit) ? "per serving" : "each"}${servings * factor === 1 ? "" : `, ${all}`}`;
 }
 
-/** Recipes that state their calories don't need an estimate. */
+/** The estimate goes before what the recipe states, as it's about what people really use. */
 export function Calories(props: { recipe: Row<"recipe">; ingredients: Line[]; factor: number }) {
   const store = useStore();
   const energy = estimateEnergy(props.ingredients, (name) => meaning(store, name));
-  if (energy.unsure || statesEnergy(props.recipe.nutrition)) return null;
+  if (energy.unsure) {
+    const stated = statedEnergy(props.recipe.nutrition);
+    return stated ? <p class="hint stated">According to the recipe: {stated}. Too few of the ingredients are known for an estimate of our own.</p> : null;
+  }
   const { factor } = props;
   const show = (kcal: number) => `${roundEnergy(kcal).toLocaleString("en")} kcal`;
   return (

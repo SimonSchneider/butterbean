@@ -614,6 +614,10 @@ input:focus-visible + .bean {
   margin: 1rem 0;
 }
 
+.stated {
+  margin: 1rem 0;
+}
+
 .estimate > summary {
   min-height: 2.75rem;
   align-content: center;
