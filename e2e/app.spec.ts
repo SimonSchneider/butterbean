@@ -246,7 +246,7 @@ test("a list remembers what was bought, and works offline", async ({ browser }) 
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("list", { name: "Dairy" })).toContainText("Oat drink 2 l");
 
-  await page.getByText("Oat drink").click();
+  await page.getByRole("list", { name: "Dairy" }).getByText("Oat drink").click();
   await page.getByRole("button", { name: "Clear" }).click();
   await expect(page.getByText("The list is empty")).toBeVisible();
   await page.getByLabel("Add an item").fill("oat");
