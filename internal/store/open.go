@@ -23,7 +23,8 @@ func openDB(path string) (*sql.DB, error) {
 }
 
 func schemaVersion(tx *sql.Tx) (version int, err error) {
-	return version, tx.QueryRow(`PRAGMA user_version`).Scan(&version)
+	err = tx.QueryRow(`PRAGMA user_version`).Scan(&version)
+	return version, err
 }
 
 func setSchemaVersion(tx *sql.Tx, version int) error {
