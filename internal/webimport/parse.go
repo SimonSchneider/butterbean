@@ -35,7 +35,8 @@ type Step struct {
 }
 
 // Nearly every recipe site describes its recipes for search engines as
-// schema.org data in JSON-LD, often with small mistakes.
+// schema.org data in JSON-LD, often with small mistakes. For the others, see
+// microdata.
 var (
 	jsonLD   = regexp.MustCompile(`(?is)<script\b[^>]*\btype\s*=\s*["']?application/ld\+json\b[^>]*>(.*?)</script`)
 	siteName = regexp.MustCompile(`(?is)<meta\b[^>]*\bproperty\s*=\s*["']og:site_name["'][^>]*>`)
@@ -46,17 +47,22 @@ type object = map[string]any
 
 func parse(page []byte, address *url.URL) (Recipe, bool) {
 	var best Recipe
-	for _, m := range jsonLD.FindAllSubmatch(page, -1) {
-		var data any
-		if json.Unmarshal(clean(m[1]), &data) != nil {
-			continue
-		}
+	consider := func(data any) {
 		for _, o := range findRecipes(data, 0) {
 			// Pages may list other recipes too, with little more than a name.
 			if r := read(o, address); r.Title != "" && len(r.Ingredients)+len(r.Steps) > len(best.Ingredients)+len(best.Steps) {
 				best = r
 			}
 		}
+	}
+	for _, m := range jsonLD.FindAllSubmatch(page, -1) {
+		var data any
+		if json.Unmarshal(clean(m[1]), &data) == nil {
+			consider(data)
+		}
+	}
+	if best.Title == "" {
+		consider(microdata(string(page)))
 	}
 	if best.Title == "" {
 		return Recipe{}, false

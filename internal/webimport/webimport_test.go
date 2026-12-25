@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCheckPublic(t *testing.T) {
@@ -130,6 +131,10 @@ func TestPhoto(t *testing.T) {
 		"/huge":   "\xff\xd8\xff" + strings.Repeat("x", maxPhoto),
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.Header.Get("Accept"), "*/*") {
+			w.WriteHeader(http.StatusUnsupportedMediaType) // as undertian.com does
+			return
+		}
 		w.Header().Set("Content-Type", "image/jpeg") // whatever the server claims
 		w.Write([]byte(files[r.URL.Path]))
 	}))
@@ -234,6 +239,70 @@ func TestParseVariants(t *testing.T) {
 			t.Error("found one")
 		}
 	})
+}
+
+func TestParseMicrodata(t *testing.T) {
+	// Built like the pages of undertian.com: the JSON-LD has no recipe, the
+	// attributes aren't always apart, and there are scripts in between.
+	got := parsed(t, `<html><head><title>A <b itemprop="name">title</title>
+<script type="application/ld+json">{"@graph":[{"@type":"WebPage","name":"Gryta"}]}</script></head><body>
+<!-- <div itemscope itemtype="http://schema.org/Recipe"> --><div itemscope itemtype="http://schema.org/WebPage">
+<article class="recept" itemscope itemtype="http://schema.org/Recipe">
+<svg><path d="M1 1"/></svg><img src="/img/g.jpg?a=1&amp;b=2" alt="Gryta > soppa"itemprop="image" >
+<h1 itemprop="name">Gryta &amp; ris</h1>
+<a href="/tag/1"><span itemprop="recipeCuisine">Vegetariskt</span></a><a href="/tag/2" itemprop="recipeCuisine">Veganskt</a>
+<span itemprop="cookTime" content="PT30M"> 30 min </span><time itemprop=prepTime datetime=PT10M>10 min</time>
+<meta itemprop="recipeYield" content="4 portioner">
+<div itemprop="description"><p>En riktig
+ storfavorit!<b><br />
+</b></p><script>if (a < b) document.write("<p>no</p>")</script></div>
+<div itemprop="recipeInstructions"><p>Koka riset.</p>
+<p>Hacka lök<br>och vitlök.</div>
+<div style="display: none"><span itemprop="recipeIngredient">4 port ris</span><span itemprop="recipeIngredient">  Salt</span>
+<div itemprop="nutrition" itemscope itemtype="http://schema.org/NutritionInformation"><span itemprop="calories">400 kcal</span></div>
+<div itemprop="author" itemscope itemtype="https://schema.org/Person"><span itemprop="name">Someone</span></div></div>
+<div itemscope itemtype="http://schema.org/Recipe"><span itemprop="name">Another</span><span itemprop="recipeIngredient">1 ägg</span></div>
+</article></div></body></html>`)
+	want := Recipe{
+		Title:       "Gryta & ris",
+		Description: "En riktig storfavorit!",
+		Servings:    "4 portioner",
+		PrepMinutes: 10,
+		CookMinutes: 30,
+		Ingredients: []string{"4 port ris", "Salt"},
+		Steps:       []Step{{"Koka riset.", false}, {"Hacka lök", false}, {"och vitlök.", false}},
+		Tags:        []string{"Vegetariskt", "Veganskt"},
+		Nutrition:   "Energy: 400 kcal",
+		SourceName:  "example.se",
+		SourceURL:   "https://www.example.se/recept/bullar",
+		PhotoURL:    "https://www.example.se/img/g.jpg?a=1&b=2",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+
+	got = parsed(t, `<div itemscope itemtype="https://schema.org/Recipe"><p itemprop="name">A</p><ol>
+<li itemprop="recipeInstructions" itemscope itemtype="https://schema.org/HowToStep"><span itemprop="text">Chop.</span></li>
+<li itemprop="recipeInstructions" itemscope itemtype="https://schema.org/HowToStep">Fry.</li></ol>`)
+	if want := []Step{{"Chop.", false}, {"Fry.", false}}; !reflect.DeepEqual(got.Steps, want) {
+		t.Errorf("steps: %+v", got.Steps)
+	}
+}
+
+func TestParseHostilePages(t *testing.T) {
+	const recipe = `<div itemscope itemtype="https://schema.org/Recipe">`
+	for name, page := range map[string]string{
+		"deep":              recipe + strings.Repeat(`<b itemprop="name">x`, 20_000),
+		"many nested":       strings.Repeat(recipe+strings.Repeat(`<b itemprop="name">`, 400)+strings.Repeat("x", 2000)+strings.Repeat("</b>", 400)+"</div>", 10),
+		"unclosed comments": recipe + strings.Repeat(`<!--<b>`, 20_000),
+		"unclosed quotes":   recipe + strings.Repeat(`<a "<b>`, 20_000),
+	} {
+		start := time.Now()
+		parse([]byte(page), &url.URL{})
+		if d := time.Since(start); d > 10*time.Second {
+			t.Errorf("%s took %v", name, d)
+		}
+	}
 }
 
 func TestMinutes(t *testing.T) {
