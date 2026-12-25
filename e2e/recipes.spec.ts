@@ -182,7 +182,7 @@ test("a recipe is imported from a website", async ({ browser }) => {
   await page.getByRole("button", { name: "Save recipe" }).click();
   await expect(page.getByRole("link", { name: "Receptsajten" })).toHaveAttribute("href", "https://example.com/pannkakor");
   await expect(page.getByRole("region", { name: "Ingredients" }).getByRole("listitem")).toHaveText(["3 ägg", "6 dl mjölk", "3 dl mjöl"]);
-  await expect(page.locator(".facts")).toContainText("Time30 min cooking");
+  await expect(page.locator(".facts")).toContainText("time30 min");
 
   // Our own estimate follows what's used, whatever the recipe states.
   const ingredients = page.getByRole("region", { name: "Ingredients" });

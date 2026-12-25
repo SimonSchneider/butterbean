@@ -12,7 +12,7 @@ import { useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
-import { formatSaving, needsCredit, useCost } from "./Estimates.tsx";
+import { needsCredit, useCost } from "./Estimates.tsx";
 import { Facts } from "./Facts.tsx";
 import { Missing } from "./Missing.tsx";
 import { RuledIngredient } from "./Rules.tsx";
@@ -367,16 +367,18 @@ function Card(props: {
       {Math.abs(by) > 30 && <span class={by > 0 ? "verdict yes" : "verdict"}>{by > 0 ? "Yes" : "Not now"}</span>}
       {summary}
       <div class="card-actions">
-        <button type="button">Details</button>
+        <button type="button">Ingredients</button>
         {canTag && (
           <button
             type="button"
+            class="icon-button"
+            aria-label="Tags"
             onClick={(e) => {
               e.stopPropagation();
               if (!dragged.current && !leaving.current) props.onTag();
             }}
           >
-            <Icon name="tag" /> Tags
+            <Icon name="tag" />
           </button>
         )}
       </div>
@@ -384,39 +386,19 @@ function Card(props: {
   );
 }
 
-/** What helps to decide. What doesn't fit scrolls. */
+/** Just what helps to decide. The ingredients are a tap away. */
 function Summary(props: { recipe: Row<"recipe">; reasons: string[] }) {
   const store = useStore();
   const offers = useOffers();
   const { recipe, reasons } = props;
-  const ingredients = applyRules(store, readRecipe(store, recipe.id)?.ingredients ?? []);
-  const used = ingredients.filter((i) => !i.skip);
+  const used = applyRules(store, readRecipe(store, recipe.id)?.ingredients ?? []).filter((i) => !i.skip);
   const cost = useCost(used, recipe.scope);
-  const deals = new Map(cost.lines.filter((l) => l.offered).map((l) => [l.text, l.saving]));
-  const books = store.all("book");
   return (
     <div class="suggestion-text">
       <h2>{recipe.title}</h2>
       <Facts recipe={recipe} ingredients={used} cost={cost} />
-      <div class="scrolls">
-        {reasons.length > 0 && (
-          <ul class="reasons" aria-label="Why this one">
-            {reasons.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        )}
-        <ul class="ingredients" aria-label="Ingredients">
-          {ingredients.map((i) => (
-            <li key={i.id} class={i.heading ? "heading" : undefined}>
-              {i.heading ? i.text : <RuledIngredient line={i} factor={1} />}
-              {!i.heading && !i.skip && deals.has(i.text) && <small class="deal">{deals.get(i.text) ? `On offer, ${formatSaving(deals.get(i.text)!)} off` : "On offer"}</small>}
-            </li>
-          ))}
-        </ul>
-        {books.length > 1 && <p class="hint">In {store.get("book", recipe.scope)?.name}</p>}
-        {needsCredit(cost, offers) && <Credit />}
-      </div>
+      {reasons.length > 0 && <p class="hint reason">{reasons.join(" · ")}</p>}
+      {needsCredit(cost, offers) && <Credit />}
     </div>
   );
 }
@@ -428,9 +410,11 @@ function Look(props: { recipe: string; onClose: () => void }) {
   const full = readRecipe(store, props.recipe);
   if (!full) return null;
   const { recipe, ingredients } = full;
+  const books = store.all("book");
   return (
     <Sheet title={recipe.title} onClose={props.onClose}>
       <div class="picker">
+        {books.length > 1 && <p class="hint">In {store.get("book", recipe.scope)?.name}</p>}
         {ingredients.length === 0 && <p class="hint">No ingredients written down.</p>}
         <ul class="ingredients" aria-label="Ingredients">
           {applyRules(store, ingredients).map((i) => (
