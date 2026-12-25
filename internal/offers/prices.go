@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"regexp"
 	"slices"
 	"time"
@@ -59,6 +60,7 @@ func (s *Service) Prices(ctx context.Context, names []string) (map[string]Prices
 		return nil, store.ErrNotFound
 	}
 	out := map[string]Prices{}
+	asked := false
 	for _, name := range names {
 		if !priceName.MatchString(name) {
 			continue
@@ -80,8 +82,12 @@ func (s *Service) Prices(ctx context.Context, names []string) (map[string]Prices
 				s.names = append(s.names, name)
 			}
 			s.mu.Unlock()
-			poke(s.wakePrices)
+			asked = true
 		}
+	}
+	if asked {
+		poke(s.wakePrices)
+		s.Asked()
 	}
 	return out, nil
 }
@@ -89,23 +95,7 @@ func (s *Service) Prices(ctx context.Context, names []string) (map[string]Prices
 // readPrices reads the prices that were asked for until the context ends.
 func (s *Service) readPrices(ctx context.Context) {
 	for {
-		pause := checkEvery
-		for ctx.Err() == nil {
-			more, err := s.readPrice(ctx)
-			if errors.Is(err, errSpent) {
-				pause = time.Hour // offers may have been read by then
-				break
-			}
-			if errors.Is(err, ErrRefused) {
-				pause = retryFailed // the day's rows may be used up
-			}
-			if err != nil && ctx.Err() == nil {
-				slog.Warn("couldn't read prices", "err", err)
-			}
-			if err != nil || !more {
-				break
-			}
-		}
+		pause := s.readWaitingPrices(ctx, math.MaxInt)
 		wake := s.wakePrices
 		if pause != checkEvery {
 			wake = nil // new questions don't cut it short
@@ -117,6 +107,30 @@ func (s *Service) readPrices(ctx context.Context) {
 		case <-time.After(pause):
 		}
 	}
+}
+
+// readWaitingPrices reads what it may for now, up to a number of names. It
+// returns how long to wait before trying again, 0 if there's more to read.
+func (s *Service) readWaitingPrices(ctx context.Context, most int) time.Duration {
+	for range most {
+		if ctx.Err() != nil {
+			return checkEvery
+		}
+		more, err := s.readPrice(ctx)
+		if errors.Is(err, errSpent) {
+			return time.Hour // offers may have been read by then
+		}
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("couldn't read prices", "err", err)
+		}
+		if errors.Is(err, ErrRefused) {
+			return retryFailed // the day's rows may be used up
+		}
+		if err != nil || !more {
+			return checkEvery
+		}
+	}
+	return 0
 }
 
 // readPrice reads the prices of the name that has waited the longest, and says

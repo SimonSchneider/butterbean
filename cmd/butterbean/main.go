@@ -8,19 +8,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
-	"github.com/simonschneider/butterbean/internal/auth"
-	"github.com/simonschneider/butterbean/internal/offers"
-	"github.com/simonschneider/butterbean/internal/passkey"
-	"github.com/simonschneider/butterbean/internal/server"
+	"github.com/simonschneider/butterbean/internal/app"
 	"github.com/simonschneider/butterbean/internal/store"
-	"github.com/simonschneider/butterbean/web"
 )
 
 func main() {
@@ -41,104 +35,12 @@ func main() {
 	}
 }
 
-type config struct {
-	addr, db string
-	auth     auth.Config
-	chains   []offers.Source
-	primat   string // API key
-}
-
-func loadConfig() (config, error) {
-	var errs []error
-	required := func(name string) string {
-		v := os.Getenv(name)
-		if v == "" {
-			errs = append(errs, fmt.Errorf("%s is not set", name))
-		}
-		return v
-	}
-	c := config{
-		addr:   envOr("BUTTERBEAN_ADDR", ":8080"),
-		db:     databasePath(),
-		primat: os.Getenv("BUTTERBEAN_PRIMAT_KEY"),
-		auth: auth.Config{
-			Issuer:       os.Getenv("BUTTERBEAN_OIDC_ISSUER"),
-			ClientID:     os.Getenv("BUTTERBEAN_OIDC_CLIENT_ID"),
-			ClientSecret: os.Getenv("BUTTERBEAN_OIDC_CLIENT_SECRET"),
-			SetupCode:    os.Getenv("BUTTERBEAN_SETUP_CODE"),
-		},
-	}
-	for name, into := range map[string]*string{"BUTTERBEAN_OIDC_CLIENT_SECRET_FILE": &c.auth.ClientSecret, "BUTTERBEAN_PRIMAT_KEY_FILE": &c.primat, "BUTTERBEAN_SETUP_CODE_FILE": &c.auth.SetupCode} {
-		if file := os.Getenv(name); file != "" {
-			b, err := os.ReadFile(file)
-			if err != nil {
-				errs = append(errs, err)
-			}
-			*into = strings.TrimSpace(string(b))
-		}
-	}
-	if raw := required("BUTTERBEAN_URL"); raw != "" {
-		u, err := url.Parse(raw)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Trim(u.Path, "/") != "" {
-			errs = append(errs, fmt.Errorf("BUTTERBEAN_URL must look like https://food.example.com, got %q", raw))
-		}
-		c.auth.PublicURL = u
-	}
-	switch v := envOr("BUTTERBEAN_PASSKEYS", "off"); v {
-	case "on":
-		if c.auth.PublicURL != nil && c.auth.PublicURL.Host != "" {
-			site, err := passkey.NewSite(c.auth.PublicURL)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("BUTTERBEAN_URL: %w", err))
-			}
-			c.auth.Passkeys = &site
-		}
-	case "off":
-	default:
-		errs = append(errs, fmt.Errorf("BUTTERBEAN_PASSKEYS must be on or off, got %q", v))
-	}
-	if os.Getenv("BUTTERBEAN_PASSKEYS") != "on" || c.auth.Issuer != "" || c.auth.ClientID != "" {
-		required("BUTTERBEAN_OIDC_ISSUER")
-		required("BUTTERBEAN_OIDC_CLIENT_ID")
-	}
-	if n := len(c.auth.SetupCode); n > 0 && n < auth.MinSetupCode {
-		// Nothing else keeps strangers from trying codes.
-		errs = append(errs, fmt.Errorf("BUTTERBEAN_SETUP_CODE must have at least %d characters", auth.MinSetupCode))
-	}
-	switch v := envOr("BUTTERBEAN_OFFERS", "on"); v {
-	case "on":
-		c.chains = offers.Chains()
-		if c.primat != "" {
-			c.chains = append(c.chains, offers.PrimatChains(c.primat)...)
-		}
-	case "off":
-		c.primat = ""
-	default:
-		errs = append(errs, fmt.Errorf("BUTTERBEAN_OFFERS must be on or off, got %q", v))
-	}
-	ttl, err := time.ParseDuration(envOr("BUTTERBEAN_SESSION_TTL", "2160h"))
-	if err != nil || ttl <= 0 {
-		errs = append(errs, errors.New("BUTTERBEAN_SESSION_TTL must be a duration such as 720h"))
-	}
-	c.auth.SessionTTL = ttl
-	return c, errors.Join(errs...)
-}
-
-func databasePath() string { return envOr("BUTTERBEAN_DB", "butterbean.db") }
-
-func envOr(name, fallback string) string {
-	if v := os.Getenv(name); v != "" {
-		return v
-	}
-	return fallback
-}
-
 func serve() error {
-	cfg, err := loadConfig()
+	cfg, err := app.LoadConfig()
 	if err != nil {
 		return err
 	}
-	st, err := store.Open(cfg.db)
+	st, err := store.Open(cfg.DB)
 	if err != nil {
 		return err
 	}
@@ -146,17 +48,13 @@ func serve() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	of := offers.New(st, offers.NewClient(nil), cfg.chains...)
-	if cfg.primat != "" {
-		of.ReadPrices(cfg.primat)
-	}
-	handler, err := server.New(ctx, st, auth.New(cfg.auth, st), of, cfg.auth.PublicURL, web.Files())
+	handler, of, err := app.New(ctx, cfg, st)
 	if err != nil {
 		return err
 	}
 	go tidy(ctx, st)
 	srv := &http.Server{
-		Addr:              cfg.addr,
+		Addr:              cfg.Addr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       time.Minute,
@@ -168,7 +66,7 @@ func serve() error {
 	defer func() { stop(); <-reading }() // before the database closes
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
-	slog.Info("butterbean is running", "addr", cfg.addr, "url", cfg.auth.PublicURL.String(), "db", cfg.db)
+	slog.Info("butterbean is running", "addr", cfg.Addr, "url", cfg.Auth.PublicURL.String(), "db", cfg.DB)
 	select {
 	case err := <-failed:
 		return err
@@ -197,23 +95,23 @@ func tidy(ctx context.Context, st *store.Store) {
 
 // backup copies the database, also while a server is using it.
 func backup() error {
-	return store.Backup(context.Background(), databasePath(), os.Args[2])
+	return store.Backup(context.Background(), app.DatabasePath(), os.Args[2])
 }
 
 // recoverAccount prints a link that lets someone who lost their passkeys add a
 // new one, also while a server is using the database.
 func recoverAccount() error {
-	cfg, err := loadConfig()
+	cfg, err := app.LoadConfig()
 	if err != nil {
 		return err
 	}
-	if cfg.auth.Passkeys == nil {
+	if cfg.Auth.Passkeys == nil {
 		return errors.New("this only helps with passkeys, and BUTTERBEAN_PASSKEYS isn't on")
 	}
-	if _, err := os.Stat(cfg.db); err != nil {
+	if _, err := os.Stat(cfg.DB); err != nil {
 		return err // or this would make a new, empty database
 	}
-	st, err := store.Open(cfg.db)
+	st, err := store.Open(cfg.DB)
 	if err != nil {
 		return err
 	}
@@ -238,14 +136,14 @@ func recoverAccount() error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Send this link to %s only. It lets whoever opens it into the account, once, for 24 hours:\n\n  %s\n", users[0].Name, cfg.auth.PublicURL.JoinPath("passkey", token))
+	fmt.Printf("Send this link to %s only. It lets whoever opens it into the account, once, for 24 hours:\n\n  %s\n", users[0].Name, cfg.Auth.PublicURL.JoinPath("passkey", token))
 	return nil
 }
 
 // healthcheck asks a running server on this machine how it is doing. The
 // Docker image has no other tool that could.
 func healthcheck() error {
-	_, port, err := net.SplitHostPort(envOr("BUTTERBEAN_ADDR", ":8080"))
+	_, port, err := net.SplitHostPort(app.Address())
 	if err != nil {
 		return err
 	}

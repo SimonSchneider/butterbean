@@ -18,6 +18,20 @@ type Photo struct {
 // uploading a photo and saying what it belongs to.
 const unusedPhotoTTL = 30 * 24 * time.Hour
 
+const usersWithPhoto = `
+	SELECT DISTINCT a.user_id FROM entities e JOIN access a ON a.scope_id = e.scope_id
+	WHERE e.type = 'recipe' AND NOT e.deleted AND json_extract(e.fields, '$.photo') = ?`
+
+// noteUnusedPhotos takes the time.
+const noteUnusedPhotos = `
+	WITH used AS (
+		SELECT json_extract(e.fields, '$.photo') AS id
+		FROM entities e JOIN scopes s ON s.id = e.scope_id
+		WHERE e.type = 'recipe' AND NOT e.deleted AND s.deleted_at IS NULL AND json_extract(e.fields, '$.photo') IS NOT NULL
+	)
+	UPDATE photos SET unused_since = CASE WHEN unused_since IS NULL THEN ? END
+	WHERE (unused_since IS NULL) = (id NOT IN (SELECT id FROM used))`
+
 // AddPhoto keeps a photo under an id that the device made up. A photo never
 // changes, so adding it again does nothing. It returns the users who can see a
 // recipe with this photo, and may have looked for it already.
@@ -30,9 +44,7 @@ func (s *Store) AddPhoto(ctx context.Context, id string, p Photo) (affected []st
 			id, p.Type, s.now().UnixMilli(), p.Data); err != nil {
 			return err
 		}
-		affected, err = collect(ctx, tx, scanString, `
-			SELECT DISTINCT a.user_id FROM entities e JOIN access a ON a.scope_id = e.scope_id
-			WHERE e.type = 'recipe' AND NOT e.deleted AND json_extract(e.fields, '$.photo') = ?`, id)
+		affected, err = collect(ctx, tx, scanString, usersWithPhoto, id)
 		return err
 	})
 	return affected, err
@@ -54,14 +66,7 @@ func (s *Store) Photo(ctx context.Context, id string) (Photo, error) {
 func (s *Store) DeleteUnusedPhotos(ctx context.Context) error {
 	now := s.now()
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `
-			WITH used AS (
-				SELECT json_extract(e.fields, '$.photo') AS id
-				FROM entities e JOIN scopes s ON s.id = e.scope_id
-				WHERE e.type = 'recipe' AND NOT e.deleted AND s.deleted_at IS NULL AND json_extract(e.fields, '$.photo') IS NOT NULL
-			)
-			UPDATE photos SET unused_since = CASE WHEN unused_since IS NULL THEN ? END
-			WHERE (unused_since IS NULL) = (id NOT IN (SELECT id FROM used))`, now.UnixMilli()); err != nil {
+		if _, err := tx.ExecContext(ctx, noteUnusedPhotos, now.UnixMilli()); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM photos WHERE unused_since < ?`, now.Add(-unusedPhotoTTL).UnixMilli())

@@ -12,10 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"time"
-
-	_ "modernc.org/sqlite"
 )
 
 //go:embed migrations/*.sql
@@ -41,14 +38,7 @@ type Store struct {
 
 // Open opens the database file, creating or migrating it as needed.
 func Open(path string) (*Store, error) {
-	q := url.Values{}
-	// Every transaction may write, and taking the lock up front is what makes
-	// sequence numbers become visible in order.
-	q.Set("_txlock", "immediate")
-	for _, p := range []string{"busy_timeout(10000)", "journal_mode(WAL)", "synchronous(NORMAL)", "foreign_keys(ON)"} {
-		q.Add("_pragma", p)
-	}
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Opaque: (&url.URL{Path: path}).EscapedPath(), RawQuery: q.Encode()}).String())
+	db, err := openDB(path)
 	if err != nil {
 		return nil, err
 	}
@@ -80,8 +70,8 @@ func (s *Store) migrate() error {
 		return err
 	}
 	return s.tx(context.Background(), func(tx *sql.Tx) error {
-		var version int
-		if err := tx.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		version, err := schemaVersion(tx)
+		if err != nil {
 			return err
 		}
 		if version > len(files) {
@@ -100,7 +90,7 @@ func (s *Store) migrate() error {
 					return fmt.Errorf("%s: %w", files[version+i], err)
 				}
 			}
-			if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, version+i+1)); err != nil {
+			if err := setSchemaVersion(tx, version+i+1); err != nil {
 				return err
 			}
 		}

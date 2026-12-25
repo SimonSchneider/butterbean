@@ -53,16 +53,18 @@ func (s *Store) FailFeed(ctx context.Context, chain, branch string, retryAt time
 	return err
 }
 
+const chosenBranches = `
+	SELECT DISTINCT e.fields ->> 'branch' AS branch
+	FROM entities e JOIN scopes s ON s.id = e.scope_id AND s.deleted_at IS NULL
+	WHERE e.type = 'shop' AND NOT e.deleted AND e.fields ->> 'chain' = ? AND branch <> ''
+	ORDER BY branch`
+
 // ChosenBranches lists the branches of a chain that anyone's list uses. The
 // ids come from users and may not exist.
 func (s *Store) ChosenBranches(ctx context.Context, chain string) ([]string, error) {
 	var out []string
 	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
-		out, err = collect(ctx, tx, scanString, `
-			SELECT DISTINCT e.fields ->> 'branch' AS branch
-			FROM entities e JOIN scopes s ON s.id = e.scope_id AND s.deleted_at IS NULL
-			WHERE e.type = 'shop' AND NOT e.deleted AND e.fields ->> 'chain' = ? AND branch <> ''
-			ORDER BY branch`, chain)
+		out, err = collect(ctx, tx, scanString, chosenBranches, chain)
 		return err
 	})
 	return out, err

@@ -11,13 +11,13 @@ import (
 	"io"
 	"log/slog"
 	"mime"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/simonschneider/butterbean/internal/outbound"
 )
 
 // Errors that the user can do something about. Their texts are shown as they
@@ -47,28 +47,9 @@ type Importer struct {
 func New() *Importer { return newImporter(checkPublic) }
 
 func newImporter(check func(netip.AddrPort) error) *Importer {
-	dialer := &net.Dialer{
-		Timeout: timeout,
-		// This runs for every connection, after the name has been looked up. So
-		// neither redirects nor names that point to a private address get by.
-		ControlContext: func(_ context.Context, _, address string, _ syscall.RawConn) error {
-			addr, err := netip.ParseAddrPort(address)
-			if err != nil {
-				return err
-			}
-			return check(addr)
-		},
-	}
 	return &Importer{client: &http.Client{
-		Timeout: timeout,
-		// No Proxy: a proxy would make the connection for us, without the check.
-		Transport: &http.Transport{
-			DialContext:            dialer.DialContext,
-			ForceAttemptHTTP2:      true,
-			TLSHandshakeTimeout:    timeout,
-			MaxResponseHeaderBytes: 1 << 20,
-			DisableKeepAlives:      true,
-		},
+		Timeout:   timeout,
+		Transport: outbound.Checked(check, timeout),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) > maxRedirects {
 				return errors.New("too many redirects")
