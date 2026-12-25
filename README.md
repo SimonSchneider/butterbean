@@ -7,11 +7,11 @@ Butterbean is being built in stages. So far there are shared shopping lists, rec
 - One binary with everything inside, and one SQLite file for the data
 - Recipes [imported from websites](docs/architecture.md#online-only-features) and [from AnyList](docs/anylist.md)
 - Installable web app that opens and works without a connection
-- Sign-in through your own OpenID Connect provider, such as [PocketID](https://pocket-id.org)
+- Sign-in through your own OpenID Connect provider, such as [PocketID](https://pocket-id.org), with [passkeys](#passkeys), or both
 
 ## Run it
 
-You need https for both Butterbean and the login provider, because browsers only allow offline apps on https (or on localhost).
+You need https for both Butterbean and the login provider, because browsers only allow offline apps on https (or on localhost). To do without a login provider, see [passkeys](#passkeys).
 
 1. In PocketID, create an OIDC client with the callback URL `https://food.example.com/auth/callback`, using your own address. Limit the client to a user group if not everyone should get in.
 2. Build the image and start it:
@@ -33,10 +33,13 @@ If you don't have PocketID yet, [compose.yaml](compose.yaml) runs the two togeth
 | Variable | Meaning | Default |
 | --- | --- | --- |
 | `BUTTERBEAN_URL` | Address people open in the browser | required |
-| `BUTTERBEAN_OIDC_ISSUER` | Address of the login provider | required |
-| `BUTTERBEAN_OIDC_CLIENT_ID` | | required |
+| `BUTTERBEAN_OIDC_ISSUER` | Address of the login provider | required without passkeys |
+| `BUTTERBEAN_OIDC_CLIENT_ID` | | required without passkeys |
 | `BUTTERBEAN_OIDC_CLIENT_SECRET` | Leave out for a public client | |
 | `BUTTERBEAN_OIDC_CLIENT_SECRET_FILE` | File to read the secret from instead | |
+| `BUTTERBEAN_PASSKEYS` | `on` to let people sign in with passkeys | `off` |
+| `BUTTERBEAN_SETUP_CODE` | A secret of 16 characters or more, for creating the first account with a passkey | |
+| `BUTTERBEAN_SETUP_CODE_FILE` | File to read the code from instead | |
 | `BUTTERBEAN_DB` | Database file | `butterbean.db`, in Docker `/data/butterbean.db` |
 | `BUTTERBEAN_ADDR` | Address to listen on | `:8080` |
 | `BUTTERBEAN_SESSION_TTL` | How long a device stays signed in | `2160h` (90 days) |
@@ -45,6 +48,31 @@ If you don't have PocketID yet, [compose.yaml](compose.yaml) runs the two togeth
 | `BUTTERBEAN_PRIMAT_KEY_FILE` | File to read the key from instead | |
 
 Blocking someone in the login provider stops them from signing in again, but a device that is signed in stays so until its session ends. Remove them from your lists and households too.
+
+### Passkeys
+
+With passkeys, people sign in with their face, finger or screen lock, and you need no login provider:
+
+```sh
+docker run -d --name butterbean -p 127.0.0.1:8080:8080 -v butterbean:/data \
+  -e BUTTERBEAN_URL=https://food.example.com \
+  -e BUTTERBEAN_PASSKEYS=on \
+  -e BUTTERBEAN_SETUP_CODE=... \
+  butterbean
+```
+
+Make up a setup code, for example with `openssl rand -hex 16`. Open Butterbean and use it to create the first account. After that the code does nothing.
+
+- **Others need an invitation** to a list, recipe book, meal plan or household, which creates their account too. Anyone with an account can invite people to what they own, so accounts can spread beyond those you know. If you also have a login provider, invited people don't need an account there.
+- **On another device,** the passkey is often there already, as Apple, Google and password managers copy them. Otherwise go to Account, then Passkeys, and make a link.
+- **Lost every passkey?** Make a link that lets them add a new one. It gets whoever opens it into the account, so send it to the right person:
+
+  ```sh
+  docker exec butterbean /butterbean recover Anna
+  ```
+
+- **Keep the address.** Passkeys belong to the host name in `BUTTERBEAN_URL`, and stop working if that changes. An IP address doesn't work.
+- **With both,** people who sign in through the provider can add a passkey to the same account. It keeps working if you block them in the provider.
 
 ### Back up and restore
 

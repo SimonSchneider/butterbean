@@ -147,7 +147,7 @@ func (s *Store) DeleteInvite(ctx context.Context, userID, scopeID, inviteID stri
 func (s *Store) PreviewInvite(ctx context.Context, token string) (InvitePreview, error) {
 	var p InvitePreview
 	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
-		p, err = s.invite(ctx, tx, token)
+		p, err = s.invite(ctx, tx, hashToken(token))
 		return err
 	})
 	return p, err
@@ -159,33 +159,39 @@ func (s *Store) AcceptInvite(ctx context.Context, userID, token string) (InviteP
 	var p InvitePreview
 	var affected []string
 	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
-		if p, err = s.invite(ctx, tx, token); err != nil {
-			return err
-		}
-		// Access by way of a household doesn't count: a direct invitation
-		// should outlast leaving the household.
-		var direct Role
-		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(role), 0) FROM grants WHERE scope_id = ? AND user_id = ?`, p.Scope, userID).
-			Scan(&direct); err != nil || direct >= p.Role {
-			return err // nothing to gain, so leave the invitation for someone else
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE token_hash = ?`, hashToken(token)); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO grants (scope_id, user_id, role) VALUES (?, ?, ?)
-			ON CONFLICT (scope_id, user_id) DO UPDATE SET role = excluded.role`, p.Scope, userID, p.Role); err != nil {
-			return err
-		}
-		affected, err = usersWithAccess(ctx, tx, p.Scope)
+		p, affected, err = s.acceptInvite(ctx, tx, userID, hashToken(token))
 		return err
 	})
 	return p, affected, err
 }
 
+func (s *Store) acceptInvite(ctx context.Context, tx *sql.Tx, userID, tokenHash string) (InvitePreview, []string, error) {
+	p, err := s.invite(ctx, tx, tokenHash)
+	if err != nil {
+		return p, nil, err
+	}
+	// Access by way of a household doesn't count: a direct invitation
+	// should outlast leaving the household.
+	var direct Role
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(role), 0) FROM grants WHERE scope_id = ? AND user_id = ?`, p.Scope, userID).
+		Scan(&direct); err != nil || direct >= p.Role {
+		return p, nil, err // nothing to gain, so leave the invitation for someone else
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE token_hash = ?`, tokenHash); err != nil {
+		return p, nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO grants (scope_id, user_id, role) VALUES (?, ?, ?)
+		ON CONFLICT (scope_id, user_id) DO UPDATE SET role = excluded.role`, p.Scope, userID, p.Role); err != nil {
+		return p, nil, err
+	}
+	affected, err := usersWithAccess(ctx, tx, p.Scope)
+	return p, affected, err
+}
+
 // invite finds a usable invitation. It stops working if whoever made it is no
 // longer an owner.
-func (s *Store) invite(ctx context.Context, tx *sql.Tx, token string) (InvitePreview, error) {
+func (s *Store) invite(ctx context.Context, tx *sql.Tx, tokenHash string) (InvitePreview, error) {
 	var p InvitePreview
 	err := tx.QueryRowContext(ctx, `
 		SELECT s.id, s.type, coalesce(e.fields ->> 'name', ''), i.role, u.name
@@ -195,7 +201,7 @@ func (s *Store) invite(ctx context.Context, tx *sql.Tx, token string) (InvitePre
 		JOIN users u ON u.id = i.created_by
 		WHERE i.token_hash = ? AND i.expires_at > ?
 		  AND EXISTS (SELECT 1 FROM access a WHERE a.scope_id = i.scope_id AND a.user_id = i.created_by AND a.role = ?)`,
-		hashToken(token), s.now().UnixMilli(), Owner).Scan(&p.Scope, &p.Type, &p.Name, &p.Role, &p.InvitedBy)
+		tokenHash, s.now().UnixMilli(), Owner).Scan(&p.Scope, &p.Type, &p.Name, &p.Role, &p.InvitedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}

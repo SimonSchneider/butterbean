@@ -1,12 +1,19 @@
 import { render } from "preact";
 import { api, type User } from "./api.ts";
-import { App, openSession, Welcome } from "./app.tsx";
+import { App, openSession } from "./app.tsx";
+import { AddByLink, safeReturn, SignIn } from "./screens/SignIn.tsx";
 import { saveUser, savedUser } from "./session.ts";
 import { HttpError } from "./sync/syncer.ts";
+import { match } from "./ui/router.tsx";
 
 const root = document.getElementById("app")!;
 
 async function start(): Promise<void> {
+  // These come before anyone's data is opened, as they may be for someone else.
+  if (location.pathname === "/signin") return render(<SignIn returnTo={safeReturn(new URLSearchParams(location.search).get("return"))} asked />, root);
+  const link = match("/passkey/:token", location.pathname);
+  if (link) return render(<AddByLink token={link["token"]!} />, root);
+
   let user = savedUser();
   if (user) {
     // Start right away, and catch up on a changed name for next time.
@@ -27,7 +34,8 @@ async function firstLogin(): Promise<User | undefined> {
     saveUser(user);
     return user;
   } catch (err) {
-    render(<Welcome offline={!(err instanceof HttpError && err.status === 401)} />, root);
+    const offline = !(err instanceof HttpError && err.status === 401);
+    render(<SignIn returnTo={location.pathname + location.search} offline={offline} />, root);
     return undefined;
   }
 }

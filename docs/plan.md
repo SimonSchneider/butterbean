@@ -8,7 +8,7 @@ Butterbean replaces AnyList: a recipe collector, meal planner and shopping list 
 - **Web app:** TypeScript and Preact, designed for phones first and installable. A native app may come later.
 - **Offline first:** the app reads and writes a database on the device. Everything except imports, scraping and changing who has access works offline.
 - **Sync:** offline edits queue up and are sent on reconnecting; changes are pushed to other devices live. Edits to different items or fields all survive. On the same field, the last write wins.
-- **Login:** OpenID Connect only, with PocketID as the reference provider. No passwords are stored.
+- **Login:** OpenID Connect, with PocketID as the reference provider, or passkeys for those without a provider. No passwords are stored. With passkeys, accounts are by invitation, and anyone with an account may invite others.
 - **Sharing:** per list and per recipe book, with people or with whole households.
 - **Few dependencies.** Prefer the standard library and the browser. A new dependency needs a good reason.
 

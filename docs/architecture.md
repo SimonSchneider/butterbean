@@ -6,7 +6,8 @@ cmd/devoidc         login provider for development and browser tests
 cmd/genschema       writes web/src/schema.gen.ts
 internal/schema     every synced entity type, declared once
 internal/store      SQLite: users, sessions, sharing, sync
-internal/auth       OIDC sign-in and session cookies
+internal/auth       sign-in by OIDC or passkey, and session cookies
+internal/passkey    checks what browsers answer about passkeys
 internal/offers     store chains' discounts, one source per chain
 internal/webimport  reads recipes from websites
 internal/server     HTTP API, live updates, static files
@@ -146,6 +147,14 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 The OIDC provider is only involved in signing in. After that the device has Butterbean's own session cookie, valid for 90 days by default. The app opens with the on-device data without asking the server at all. If the session has ended, the app keeps working and holds on to edits until the user signs in again.
 
 Each user has a separate on-device database. The device names its user in every sync, and the server refuses if the session is someone else's, so edits can't end up in the wrong account.
+
+**Passkeys** are the other way to sign in, for servers without a provider or next to one. [passkeys.ts](../web/src/passkeys.ts) talks to the browser, [passkey.go](../internal/passkey/passkey.go) checks its answers with the standard library, and [store/passkeys.go](../internal/store/passkeys.go) decides who may have one.
+
+- Creating or using a passkey takes a challenge from the server, which works once and for five minutes. A challenge for a new passkey also remembers what entitles someone to it: the setup code while there are no users, an invitation, a link, or being signed in.
+- An invitation is used up in the same transaction that creates the account, so it never makes two. Joining and creating the account are one step.
+- A link adds a passkey to an account that exists. People make one for their other device, and `butterbean recover` makes one for someone who lost theirs.
+- A session remembers its passkey. Removing the passkey ends the session.
+- `/signin` and `/passkey/…` are shown before anyone's data is opened, as whoever signs in may be someone else than the device's last user.
 
 ## Online-only features
 

@@ -91,6 +91,28 @@ export function Confirm(props: { title: string; text: string; action: string; on
   );
 }
 
+/** A link to pass on. */
+export function CopyLink(props: { label: string; text: string; url: string }) {
+  const { toast } = useApp();
+  return (
+    <label class="field">
+      <span>{props.text}</span>
+      <input readOnly value={props.url} aria-label={props.label} onFocus={(e) => e.currentTarget.select()} />
+      <button
+        type="button"
+        onClick={() =>
+          navigator.clipboard.writeText(props.url).then(
+            () => toast({ text: "Link copied" }),
+            () => toast({ text: "Couldn’t copy. Select the link instead." }),
+          )
+        }
+      >
+        Copy link
+      </button>
+    </label>
+  );
+}
+
 /** A name field that saves when you leave it. */
 export function NameField(props: { label: string; value: string; maxLength: number; disabled: boolean; onSave: (value: string) => void }) {
   const [draft, setDraft] = useState<string | undefined>();

@@ -6,7 +6,7 @@ import type { Role } from "../sync/protocol.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Link, navigate } from "../ui/router.tsx";
-import { Confirm, count, Icon, NameField, Screen, Sheet } from "../ui/widgets.tsx";
+import { Confirm, CopyLink, count, Icon, NameField, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 
 const roleNames: Record<Role, string> = { viewer: "Can view", editor: "Can edit", owner: "Owner" };
@@ -168,23 +168,7 @@ function SharingOf({ root }: { root: Row<"list"> | Row<"book"> | Row<"plan"> | R
           Invite someone
         </button>
       )}
-      {link && (
-        <label class="field">
-          <span>Send this link to one person. It works once, for a week.</span>
-          <input readOnly value={link} aria-label="Invitation link" onFocus={(e) => e.currentTarget.select()} />
-          <button
-            type="button"
-            onClick={() =>
-              navigator.clipboard.writeText(link).then(
-                () => toast({ text: "Link copied" }),
-                () => toast({ text: "Couldn’t copy. Select the link instead." }),
-              )
-            }
-          >
-            Copy link
-          </button>
-        </label>
-      )}
+      {link && <CopyLink label="Invitation link" text="Send this link to one person. It works once, for a week." url={link} />}
 
       {isHousehold && <SharedWith household={root.id} disabled={!info} />}
 

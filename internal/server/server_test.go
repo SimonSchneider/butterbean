@@ -27,11 +27,14 @@ import (
 type env struct {
 	*testing.T
 	url      string
+	store    *store.Store
 	provider *oidctest.Provider
 	stop     func()
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvWith(t, func(*auth.Config) {}) }
+
+func newEnvWith(t *testing.T, change func(*auth.Config)) *env {
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +47,9 @@ func newEnv(t *testing.T) *env {
 	provider = p
 	public, _ := url.Parse(srv.URL)
 	ctx, stop := context.WithCancel(t.Context())
-	a := auth.New(auth.Config{PublicURL: public, Issuer: idp.URL, ClientID: "butterbean", ClientSecret: "s3cret", SessionTTL: time.Hour}, st)
+	cfg := auth.Config{PublicURL: public, Issuer: idp.URL, ClientID: "butterbean", ClientSecret: "s3cret", SessionTTL: time.Hour}
+	change(&cfg)
+	a := auth.New(cfg, st)
 	app, err = New(ctx, st, a, offers.New(st, offers.NewClient(nil)), public, fstest.MapFS{
 		"index.html":           {Data: []byte("<title>app</title>")},
 		"assets/app-1.js":      {Data: []byte("js")},
@@ -54,7 +59,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { stop(); srv.Close(); idp.Close(); st.Close() })
-	return &env{T: t, url: srv.URL, provider: p, stop: stop}
+	return &env{T: t, url: srv.URL, store: st, provider: p, stop: stop}
 }
 
 type client struct {

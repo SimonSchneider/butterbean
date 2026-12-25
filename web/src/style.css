@@ -1226,6 +1226,30 @@ main:has(.swipe) {
   padding: 0 2rem;
 }
 
+.welcome form {
+  width: min(100%, 22rem);
+}
+
+.welcome form .primary {
+  width: 100%;
+}
+
+.welcome form .hint {
+  margin-top: 0.75rem;
+}
+
+.welcome .field {
+  text-align: start;
+}
+
+.hint.lead {
+  margin-bottom: 0.75rem;
+}
+
+.wide.below {
+  margin-top: 0.625rem;
+}
+
 @media (min-width: 40rem) {
   .sheet {
     margin: auto;
