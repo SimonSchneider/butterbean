@@ -87,6 +87,19 @@ Run it daily from cron or your NAS, and have your usual backup tool take the cop
 
 To restore, stop Butterbean, delete `butterbean.db-wal` and `butterbean.db-shm`, put the copy in place of `butterbean.db`, and start it again. Devices then send edits they hadn't synced yet, but not what the server had already confirmed after the backup. The same goes for photos.
 
+### Move to another server
+
+To take a household from one Butterbean to another, whichever way each of them runs:
+
+1. Update both to the latest version.
+2. On the old one, go to Account, then Export and import, and press "Export". You get one file with your households, lists, recipe books and meal plans, photos included. You can leave some of them out. The file isn't encrypted, so keep it private.
+3. On the new one, go to the same page and choose the file. If you have a household there already, you can add everything to that one.
+4. Keep Butterbean open until Account says that it's up to date and no photos are waiting.
+
+It makes a copy, so importing a file twice gives you everything twice, and later changes on the old server don't follow. Your own ratings stay yours. Those of others still count, but as someone else's, since accounts don't move: invite people to the new household again. Something that several households use is only shared with one of them afterwards.
+
+On Cloudflare's free plan, importing a few hundred recipes takes roughly a third of the database writes allowed in a day, so don't repeat it many times on the same day.
+
 ## Run it on Cloudflare instead
 
 If you have no server, Butterbean also runs on [Cloudflare Workers](https://workers.cloudflare.com), database included. A household should fit in the free plan. This is new, so keep a copy of what you can't lose.
@@ -121,7 +134,7 @@ npx wrangler secret put BUTTERBEAN_SETUP_CODE
 
 - **Settings** are the variables above, except those about files, the database and the address to listen on. Change them in the dashboard, under the Worker's settings. They stay when a new version is deployed.
 - **Lost every passkey?** Set `BUTTERBEAN_RECOVER` to the person's name and open Butterbean. The link is then in the Worker's logs. Remove the setting afterwards, as it makes a new link every time Butterbean starts.
-- **Backups:** Cloudflare can take the database back to any moment in the last 30 days, but there's no `backup` command, and no way yet to move the data to a server of your own or back.
+- **Backups:** Cloudflare can take the database back to any moment in the last 30 days, but there's no `backup` command. An [export](#move-to-another-server) is a copy you can keep, and also how to move to a server of your own or back.
 - **Use one address.** Butterbean remembers the first one that's opened. If you want a domain of your own, set it up before that, or set `BUTTERBEAN_URL` to it before anyone creates a passkey.
 
 ## Work on it

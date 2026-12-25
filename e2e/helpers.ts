@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 /** A name nobody else in the shared database has. */
 export function unique(name: string): string {
   return `${name}-${randomUUID().slice(0, 6)}`;
 }
 
-/** Signs in on a device of its own. */
-export async function signIn(browser: Browser, name: string, path = "/"): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+/** Signs in on a device of its own, or the given one. */
+export async function signIn(on: Browser | BrowserContext, name: string, path = "/"): Promise<Page> {
+  const context = "newContext" in on ? await on.newContext() : on;
+  const page = await context.newPage();
   await page.goto(path);
   await page.getByRole("link", { name: "Sign in" }).click();
   await page.getByLabel("Name").fill(name);

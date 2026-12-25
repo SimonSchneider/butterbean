@@ -6,6 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
 const port = 8095;
 const loginPort = 8096;
 
+/** The server that most tests use, with a login provider. */
+export const providerUrl = `http://localhost:${port}`;
 /** Another server, where people sign in with passkeys only. */
 export const passkeysUrl = "http://localhost:8097";
 export const setupCode = "setup-code-for-tests";
@@ -41,14 +43,14 @@ export default defineConfig({
   forbidOnly: !!process.env["CI"],
   reporter: "list",
   outputDir: "../test-results",
-  use: { ...devices["Pixel 7"], baseURL: `http://localhost:${port}`, trace: "retain-on-failure" },
+  use: { ...devices["Pixel 7"], baseURL: providerUrl, trace: "retain-on-failure" },
   webServer: [
     {
       command: `go run ./cmd/devoidc -addr localhost:${loginPort}`,
       cwd: "..",
       url: `http://localhost:${loginPort}/jwks`,
     },
-    server(`http://localhost:${port}`, {
+    server(providerUrl, {
       BUTTERBEAN_OIDC_ISSUER: `http://localhost:${loginPort}`,
       BUTTERBEAN_OIDC_CLIENT_ID: "butterbean",
       BUTTERBEAN_OIDC_CLIENT_SECRET: "dev-secret",

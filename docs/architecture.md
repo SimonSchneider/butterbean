@@ -20,6 +20,7 @@ web/src/names.ts    what an ingredient or item is, going by its name
 web/src/lists.ts    what shopping lists can do, for every screen that uses them
 web/src/plan.ts     what meal plans can do
 web/src/suggest.ts  which recipes to suggest, and why
+web/src/transfer.ts takes data to another server, in a file
 web/src/screens     one file per screen
 e2e                 browser tests
 testdata            merge cases that the Go and TypeScript code must agree on
@@ -145,6 +146,15 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 - People can leave out tags and whole books, as `leftOut` entities in the plan, so that goes for everyone in it. Choosing such a tag or book to swipe through still shows all of it.
 - Answers are `swipe` entities in the plan, one per person and recipe. They only affect that person's suggestions.
 - What's on offer comes from the `OfferIndex` of each real store that the user's lists refer to. Without any, offers don't count.
+
+## Export and import
+
+[transfer.ts](../web/src/transfer.ts) takes scopes to another server in one file. Both ends work on the device: an export is what the device has, and an import is ordinary edits and photos to upload. So the server needs nothing for it, and the size of a request never matters, which it would on Cloudflare.
+
+- **What's imported gets new ids**, so a file can't change anything that exists, and importing it always works. References follow. Ids that follow from what an entity is about are made again in the same way.
+- **The exporter's ratings and swipes** become those of whoever imports the file. Others' ratings keep the id of a user who doesn't exist here, and others' swipes aren't exported.
+- **A household** in the file can become one that the user already has. That one's own rules go before the file's.
+- **The file** is JSON followed by the photos, which are read one at a time. Types and fields that the app doesn't know are left out.
 
 ## Signing in
 

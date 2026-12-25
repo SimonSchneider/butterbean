@@ -152,7 +152,7 @@ export function mealsToShop(store: Store, plan: string, days: string[], now = to
 
 // The queue
 
-const queuedId = (plan: string, recipe: string) => `${plan}-q-${hash(recipe)}`;
+export const queuedId = (plan: string, recipe: string) => `${plan}-q-${hash(recipe)}`;
 /** Where a person's answers about a recipe are, see suggest.ts. */
 export const swipeId = (plan: string, user: string, recipe: string) => `${plan}-w-${hash(`${user} ${recipe}`)}`;
 

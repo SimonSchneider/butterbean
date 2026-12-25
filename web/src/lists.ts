@@ -18,8 +18,13 @@ export const chains = { hemkop: "Hemköp", coop: "Coop", lidl: "Lidl", ica: "ICA
 
 const categoryId = (list: string, key: BuiltIn) => `${list}-c-${key}`;
 const productId = (list: string, name: string) => `${list}-p-${hash(sameName(name))}`;
-const productShopId = (list: string, name: string, shop: string) => `${list}-s-${hash(`${shop} ${sameName(name)}`)}`;
-const aisleId = (list: string, shop: string, category: string) => `${list}-a-${hash(`${shop} ${category}`)}`;
+export const productShopId = (list: string, name: string, shop: string) => `${list}-s-${hash(`${shop} ${sameName(name)}`)}`;
+export const aisleId = (list: string, shop: string, category: string) => `${list}-a-${hash(`${shop} ${category}`)}`;
+
+/** Names by the id that their product has, given lists and names on them. */
+export function hashedNames(names: [list: string, name: string][]): Map<string, string> {
+  return new Map(names.map(([list, name]) => [productId(list, name), name]));
+}
 
 /** One spelling for a name. Ids follow from it, so it isn't for telling whether two names mean the same: names.ts is. */
 export function sameName(name: string): string {
