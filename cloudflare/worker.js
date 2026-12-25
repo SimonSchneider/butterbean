@@ -7,6 +7,9 @@ import { DurableObject } from "cloudflare:workers";
 // More than the application accepts anywhere. The object's memory is limited.
 const maxBody = 9 << 20;
 
+const minute = 60_000;
+const day = 24 * 60 * minute;
+
 export default {
   /** @param {Request} request */
   fetch(request, env) {
@@ -15,20 +18,19 @@ export default {
 };
 
 export class Butterbean extends DurableObject {
-  /** The running program's function that answers requests, once it's ready. */
+  /** The running program's functions, once it's ready. */
   #program;
+  /** Whether there's background work that shouldn't wait for the next alarm. */
+  #asked = false;
+  #working = false;
 
   /** @param {Request} request */
   async fetch(request) {
     const body = await read(request);
     if (!body) return new Response("Too large\n", { status: 413 });
-    this.#program ??= this.#start().catch((err) => {
-      this.#program = undefined; // the next request tries again
-      throw err;
-    });
     let serve;
     try {
-      serve = await this.#program;
+      ({ serve } = await this.#running());
     } catch (err) {
       console.error(err);
       return new Response("Butterbean couldn't start. The Worker's logs say why.\n", { status: 500 });
@@ -63,6 +65,36 @@ export class Butterbean extends DurableObject {
     });
   }
 
+  /**
+   * Works in the background, such as reading offers, and sets the alarm for the
+   * next time. In between, the object can sleep, which costs nothing.
+   */
+  async alarm() {
+    const { storage } = this.ctx;
+    await storage.setAlarm(Date.now() + 60 * minute); // in case this one fails
+    const { work } = await this.#running();
+    const tidy = Date.now() - ((await storage.get("tidied")) ?? 0) > day;
+    this.#working = true;
+    this.#asked = false;
+    let wait = await new Promise((done) => work(tidy, done));
+    this.#working = false;
+    if (this.#asked) wait = 0;
+    if (tidy) await storage.put("tidied", Date.now());
+    await storage.setAlarm(Date.now() + wait);
+  }
+
+  async #firstAlarm() {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + minute);
+  }
+
+  #running() {
+    this.#program ??= this.#start().catch((err) => {
+      this.#program = undefined; // the next request tries again
+      throw err;
+    });
+    return this.#program;
+  }
+
   /** Starts the program. This takes a request, as nothing may run before one. */
   #start() {
     const { storage } = this.ctx;
@@ -74,9 +106,15 @@ export class Butterbean extends DurableObject {
       }
       // The program picks this up right away, before anything else can run.
       const host = {
-        ready(serve) {
+        ready: (serve, work) => {
           running = true;
-          ready(serve);
+          ready({ serve, work });
+          this.ctx.waitUntil(this.#firstAlarm());
+        },
+        /** Asks for background work soon. */
+        wake: () => {
+          this.#asked = true;
+          if (!this.#working) this.ctx.waitUntil(storage.setAlarm(Date.now()));
         },
         failed: (message) => failed(new Error(message)),
         exec(query, ...values) {

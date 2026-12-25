@@ -188,4 +188,6 @@ What differs is in files that end in `_js.go`:
 - [open_js.go](../internal/store/open_js.go) is a `database/sql` driver for the object's SQLite. It has no `PRAGMA`s for migrations to use, always enforces foreign keys and takes at most 100 parameters in a query. Transactions can't be nested and run one at a time, so don't make requests to other websites in one.
 - [outbound_js.go](../internal/outbound/outbound_js.go) makes requests with `fetch`. It can't check what a name leads to, but nothing private can be reached from there.
 
-There's no command line and there are no files, so `backup` and `recover` don't exist there. `make e2e-worker` runs the browser tests against it, in Cloudflare's own runtime on your computer. Wrangler, the tool for that and for deploying, is only installed in [cloudflare](../cloudflare).
+While nobody has the app open, the object sleeps and the program is gone. So nothing may rely on being remembered between requests, and work in the background goes by the object's alarm: each one reads one list of offers or a few prices, as a Worker may only make so many requests at a time, and then sets the next.
+
+There's no command line and there are no files. The setting `BUTTERBEAN_RECOVER` replaces `recover`, and there's no `backup`. `make e2e-worker` runs the browser tests against it, in Cloudflare's own runtime on your computer. Wrangler, the tool for that and for deploying, is only installed in [cloudflare](../cloudflare).
