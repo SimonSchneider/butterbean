@@ -289,6 +289,24 @@ func TestParseMicrodata(t *testing.T) {
 	}
 }
 
+func TestParsePortionsInScript(t *testing.T) {
+	const script = `<script>
+	window.recipeSettings = {
+		ingredients: [{"part_name":"","part":[{"amount":"2","unit":"port","type":"ris","alternative":false}]}],
+		multiplier: 4,
+		unit: "portioner",
+		unitSingle: "portion",
+		steps: null                    }
+	</script>`
+	const recipe = `<div itemscope itemtype="http://schema.org/Recipe"><b itemprop="name">A</b><b itemprop="recipeIngredient">2 port ris</b>`
+	if r := parsed(t, recipe+script); r.Servings != "4 portioner" {
+		t.Errorf("%q", r.Servings)
+	}
+	if r := parsed(t, recipe+`<b itemprop="recipeYield">6 bitar</b>`+script); r.Servings != "6 bitar" {
+		t.Errorf("what the recipe states goes first: %q", r.Servings)
+	}
+}
+
 func TestParseHostilePages(t *testing.T) {
 	const recipe = `<div itemscope itemtype="https://schema.org/Recipe">`
 	for name, page := range map[string]string{

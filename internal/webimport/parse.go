@@ -43,6 +43,10 @@ var (
 	content  = regexp.MustCompile(`(?is)\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 )
 
+// undertian.com only says how many portions the amounts are for in a script,
+// which lets people change it.
+var portionen = regexp.MustCompile(`(?s)\bwindow\.recipeSettings\s*=.*?\bmultiplier:\s*(\d+),\s*unit:\s*("[^"]*")`)
+
 type object = map[string]any
 
 func parse(page []byte, address *url.URL) (Recipe, bool) {
@@ -66,6 +70,14 @@ func parse(page []byte, address *url.URL) (Recipe, bool) {
 	}
 	if best.Title == "" {
 		return Recipe{}, false
+	}
+	if best.Servings == "" {
+		if m := portionen.FindSubmatch(page); m != nil {
+			var unit string
+			if json.Unmarshal(m[2], &unit) == nil {
+				best.Servings = line(string(m[1]) + " " + unit)
+			}
+		}
 	}
 	if m := siteName.Find(page); m != nil {
 		if c := content.FindSubmatch(m); c != nil {
