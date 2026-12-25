@@ -166,7 +166,7 @@ Imports, scraping and sharing are ordinary JSON endpoints, called through [api.t
 
 **Offers.** The server reads the discounts of the store chains from their websites. A chain is a `Source` in [internal/offers](../internal/offers/offers.go), which lists the chain's branches and the offers in one of them. The rest is shared:
 
-- Once a day the server reads the branches that some list's shops refer to, and no others. It stores the result as is in the table `feeds`. A failed attempt leaves the previous offers in place. `Run` does this all the time, and `Round` once, for hosts that sleep in between.
+- Once a day the server reads the branches that some list's shops refer to, and no others. It stores the result as is in the table `feeds`. A failed attempt leaves the previous offers in place. `Run` does this all the time, and `Step` a small part of it, for hosts that sleep in between.
 - All requests go through [client.go](../internal/offers/client.go). It follows robots.txt, including delays and visiting hours, and backs off for a day when a site refuses. Don't work around bot protection or logins: a chain that needs that isn't supported.
 - So far there's [Coop](../internal/offers/coop.go), with offers per store, and [Lidl](../internal/offers/lidl.go), with the same ones everywhere.
 - Chains without a source don't exist for `/api/chains`, and the app then says nothing about offers. A source is added only after it has read the real website.

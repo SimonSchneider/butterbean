@@ -347,7 +347,7 @@ func TestTinsArePricedByTheSizeInTheirName(t *testing.T) {
 	}
 }
 
-func TestRoundsReadPrices(t *testing.T) {
+func TestStepsReadPrices(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 		if err != nil {
@@ -359,19 +359,25 @@ func TestRoundsReadPrices(t *testing.T) {
 		service.ReadPrices("key")
 		asked := 0
 		service.Asked = func() { asked++ }
-		service.Prices(t.Context(), []string{"smör", "mjölk"})
+		var names []string
+		for i := range pricesPerStep + 1 {
+			names = append(names, fmt.Sprint("vara ", i))
+		}
+		service.Prices(t.Context(), names)
 		if asked != 1 {
 			t.Error("asked", asked)
 		}
-		service.Round(t.Context())
-		if got, err := service.Prices(t.Context(), []string{"smör", "mjölk"}); err != nil || len(got) != 2 {
+		if !service.Step(t.Context()) || service.Step(t.Context()) {
+			t.Error("should take two steps")
+		}
+		if got, err := service.Prices(t.Context(), names); err != nil || len(got) != len(names) {
 			t.Error(got, err)
 		}
 		s.asked()
 		s.refuse(429)
 		service.Prices(t.Context(), []string{"ost"})
 		for range 3 {
-			service.Round(t.Context())
+			service.Step(t.Context())
 			sleep(CheckEvery)
 		}
 		if n := len(s.asked()); n > 1 {

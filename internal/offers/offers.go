@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -95,7 +96,7 @@ type Service struct {
 	sources []Source
 
 	// Asked is called when somebody asks for what has to be read first. A host
-	// that calls Round itself should then do that soon.
+	// that calls Step itself should then do that soon.
 	Asked func()
 
 	wake   chan struct{}
@@ -108,7 +109,7 @@ type Service struct {
 	names      []string // asked for, with mu held
 	rows       int      // of the day's rows, what prices may still use for sure
 	rowsDay    time.Time
-	pauseUntil time.Time // only for Round
+	pauseUntil time.Time // only for Step
 }
 
 // New returns a service that reads nothing until Run.
@@ -132,7 +133,7 @@ func (s *Service) Run(ctx context.Context) {
 		wakes[i] = make(chan struct{}, 1)
 		wg.Go(func() {
 			for {
-				s.refreshOrLog(ctx, src)
+				s.refreshOrLog(ctx, src, math.MaxInt)
 				select {
 				case <-ctx.Done():
 					return
@@ -154,25 +155,38 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// Round does once what Run keeps doing, for hosts that can't keep a program
-// running. Call it every CheckEvery, one at a time.
-func (s *Service) Round(ctx context.Context) {
-	var wg sync.WaitGroup
-	defer wg.Wait()
+// pricesPerStep is how many names a Step looks up, each with up to two
+// requests.
+const pricesPerStep = 15
+
+// Step does a small part of what Run keeps doing, for hosts that can't keep a
+// program running or only allow it so many requests at a time: it reads one
+// list of offers, or a few prices. It says whether there's more to do now. If
+// not, call it again after CheckEvery. It isn't safe for concurrent use.
+func (s *Service) Step(ctx context.Context) (more bool) {
 	for _, src := range s.sources {
-		wg.Go(func() { s.refreshOrLog(ctx, src) })
-	}
-	if s.primat != nil && !time.Now().Before(s.pauseUntil) {
-		if pause := s.readWaitingPrices(ctx); pause != checkEvery {
-			s.pauseUntil = time.Now().Add(pause)
+		if s.refreshOrLog(ctx, src, 1) > 0 {
+			return true
 		}
 	}
+	if s.primat == nil || time.Now().Before(s.pauseUntil) {
+		return false
+	}
+	pause := s.readWaitingPrices(ctx, pricesPerStep)
+	if pause > checkEvery {
+		s.pauseUntil = time.Now().Add(pause)
+	}
+	return pause == 0
 }
 
-func (s *Service) refreshOrLog(ctx context.Context, src Source) {
-	if err := s.refresh(ctx, src); err != nil && ctx.Err() == nil {
+// refreshOrLog returns how many feeds it read.
+func (s *Service) refreshOrLog(ctx context.Context, src Source, most int) int {
+	n, err := s.refresh(ctx, src, most)
+	if err != nil && ctx.Err() == nil {
 		slog.Error("offers", "chain", src.Chain(), "err", err)
+		return 0
 	}
+	return n
 }
 
 func poke(c chan struct{}) {
@@ -259,12 +273,13 @@ func (s *Service) Offers(ctx context.Context, chain, branch string) (Current, er
 	return out, nil
 }
 
-// refresh reads what is due from one chain, if anybody uses it.
-func (s *Service) refresh(ctx context.Context, src Source) error {
+// refresh reads what is due from one chain, if anybody uses it, up to a number
+// of feeds. It returns how many it read, or tried to.
+func (s *Service) refresh(ctx context.Context, src Source, most int) (n int, err error) {
 	chain := src.Chain()
 	branches, err := s.store.ChosenBranches(ctx, chain)
 	if err != nil {
-		return err
+		return n, err
 	}
 	s.mu.Lock()
 	used := len(branches) > 0
@@ -279,56 +294,65 @@ func (s *Service) refresh(ctx context.Context, src Source) error {
 	}
 	s.mu.Unlock()
 	if !used {
-		return nil
+		return n, nil
 	}
 	monthly := func(read time.Time) time.Time { return read.Add(branchesLife) }
 	due := func(read time.Time) time.Time { return read.Add(offersLife) }
 	if own, ok := src.(scheduler); ok {
 		due = own.Due
 	}
-	err = s.read(ctx, chain, "", monthly, func() (any, int, error) {
+	read, err := s.read(ctx, chain, "", monthly, func() (any, int, error) {
 		b, err := src.Branches(ctx, s.client)
 		return b, len(b), err
 	})
 	if err != nil {
-		return err
+		return n, err
+	}
+	if read {
+		n++
 	}
 	known, err := s.branches(ctx, chain)
 	if err != nil {
-		return err
+		return n, err
 	}
 	for _, id := range branches {
+		if n >= most {
+			break
+		}
 		if !slices.ContainsFunc(known, func(b Branch) bool { return b.ID == id }) {
 			continue // an id from a user mustn't end up in a request
 		}
-		err := s.read(ctx, chain, id, due, func() (any, int, error) {
+		read, err := s.read(ctx, chain, id, due, func() (any, int, error) {
 			o, err := src.Offers(ctx, s.client, id)
 			return o, len(o), err
 		})
 		if err != nil {
-			return err
+			return n, err
+		}
+		if read {
+			n++
 		}
 		s.mu.Lock()
 		delete(s.wanted, [2]string{chain, id})
 		s.mu.Unlock()
 	}
-	return nil
+	return n, nil
 }
 
 // read fetches one feed if it's due. Problems with the website are logged and
-// tried again later; the error is for problems of our own.
-func (s *Service) read(ctx context.Context, chain, branch string, due func(read time.Time) time.Time, fetch func() (any, int, error)) error {
+// tried again later; the error is for problems of our own. It says whether it was due.
+func (s *Service) read(ctx context.Context, chain, branch string, due func(read time.Time) time.Time, fetch func() (any, int, error)) (bool, error) {
 	feed, err := s.store.Feed(ctx, chain, branch)
 	now := time.Now()
 	if err != nil || now.Before(feed.RetryAt) || now.Before(due(feed.FetchedAt)) {
-		return err
+		return false, err
 	}
 	found, n, err := fetch()
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return false, ctx.Err()
 	}
 	if errors.Is(err, ErrClosed) {
-		return nil // the next check may be at the right time
+		return false, nil // the next check may be at the right time
 	}
 	if err == nil && n == 0 {
 		// More likely a changed website than a store without any offers.
@@ -340,12 +364,12 @@ func (s *Service) read(ctx context.Context, chain, branch string, due func(read 
 			retry = retryRefused
 		}
 		slog.Warn("couldn't read offers", "chain", chain, "branch", branch, "retry", retry, "err", err)
-		return s.store.FailFeed(ctx, chain, branch, time.Now().Add(retry))
+		return true, s.store.FailFeed(ctx, chain, branch, time.Now().Add(retry))
 	}
 	data, err := json.Marshal(found)
 	if err != nil {
-		return fmt.Errorf("encode %s offers: %w", chain, err)
+		return false, fmt.Errorf("encode %s offers: %w", chain, err)
 	}
 	slog.Info("read offers", "chain", chain, "branch", branch, "count", n)
-	return s.store.SaveFeed(ctx, chain, branch, data, time.Now())
+	return true, s.store.SaveFeed(ctx, chain, branch, data, time.Now())
 }

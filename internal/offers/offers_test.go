@@ -153,7 +153,7 @@ func TestKeepsOldOffersWhenTheWebsiteChangesOrRefuses(t *testing.T) {
 	})
 }
 
-func TestRoundsReadWhatWasAskedFor(t *testing.T) {
+func TestStepsReadWhatWasAskedFor(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 		if err != nil {
@@ -164,7 +164,13 @@ func TestRoundsReadWhatWasAskedFor(t *testing.T) {
 		service := New(st, NewClient(s), &fake{})
 		asked := 0
 		service.Asked = func() { asked++ }
-		service.Round(t.Context())
+		step := func(want bool) {
+			t.Helper()
+			if service.Step(t.Context()) != want {
+				t.Error("more to do:", !want)
+			}
+		}
+		step(false)
 		if len(s.log) != 0 || asked != 0 {
 			t.Error("read what nobody asked for:", s.log)
 		}
@@ -172,10 +178,14 @@ func TestRoundsReadWhatWasAskedFor(t *testing.T) {
 		if asked != 1 {
 			t.Error("the host doesn't know about the question")
 		}
-		service.Round(t.Context())
+		step(true)
+		step(false)
+		service.Offers(t.Context(), "hemkop", "1")
 		service.Offers(t.Context(), "hemkop", "2")
-		service.Round(t.Context())
-		if got, err := service.Offers(t.Context(), "hemkop", "2"); err != nil || len(got.Offers) != 1 || asked != 2 {
+		step(true)
+		step(true)
+		step(false)
+		if got, err := service.Offers(t.Context(), "hemkop", "2"); err != nil || len(got.Offers) != 1 || asked != 3 {
 			t.Error(got, asked, err)
 		}
 	})
