@@ -3,6 +3,7 @@
 ```
 cmd/butterbean      the application
 cmd/devoidc         login provider for development and browser tests
+cmd/worker          the application as WebAssembly, for Cloudflare Workers
 cmd/genschema       writes web/src/schema.gen.ts
 internal/schema     every synced entity type, declared once
 internal/app        settings, and how the parts fit together
@@ -13,6 +14,7 @@ internal/offers     store chains' discounts, one source per chain
 internal/webimport  reads recipes from websites
 internal/outbound   how the server connects to other websites
 internal/server     HTTP API, live updates, static files
+cloudflare          runs cmd/worker in a Durable Object
 web/src/sync        on-device database, merging, talking to the server
 web/src/names.ts    what an ingredient or item is, going by its name
 web/src/lists.ts    what shopping lists can do, for every screen that uses them
@@ -176,3 +178,14 @@ Imports, scraping and sharing are ordinary JSON endpoints, called through [api.t
 ## The app shell
 
 [sw.ts](../web/src/sw.ts) caches the app's own files, never data. A new version is fetched in the background and used the next time the app opens.
+
+## On Cloudflare Workers
+
+The same Go code also runs on Cloudflare, compiled to WebAssembly. Every request goes to one Durable Object, which holds the database and keeps live updates open. One object is enough for a household, and it means there's still a single place that decides the order of edits. [worker.js](../cloudflare/worker.js) starts the program and passes requests on to it.
+
+What differs is in files that end in `_js.go`:
+
+- [open_js.go](../internal/store/open_js.go) is a `database/sql` driver for the object's SQLite. It has no `PRAGMA`s for migrations to use, always enforces foreign keys and takes at most 100 parameters in a query. Transactions can't be nested and run one at a time, so don't make requests to other websites in one.
+- [outbound_js.go](../internal/outbound/outbound_js.go) makes requests with `fetch`. It can't check what a name leads to, but nothing private can be reached from there.
+
+There's no command line and there are no files, so `backup` and `recover` don't exist there. `make e2e-worker` runs the browser tests against it, in Cloudflare's own runtime on your computer. Wrangler, the tool for that and for deploying, is only installed in [cloudflare](../cloudflare).

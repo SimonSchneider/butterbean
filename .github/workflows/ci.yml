@@ -29,7 +29,12 @@ jobs:
       - run: make test
 
   e2e:
+    name: ${{ matrix.target }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [e2e, e2e-worker]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -41,14 +46,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: make e2e
+      - run: make ${{ matrix.target }}
       - name: Show the pages of failed tests
         if: failure()
         run: find test-results -name error-context.md -exec cat {} +
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: test-results
+          name: test-results-${{ matrix.target }}
           path: test-results
 
   image:
