@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"sync"
 	"time"
+
+	"github.com/simonschneider/butterbean/internal/outbound"
 )
 
 const (
@@ -46,6 +48,9 @@ type host struct {
 
 // NewClient returns a client. A nil transport is the default one.
 func NewClient(transport http.RoundTripper) *Client {
+	if transport == nil {
+		transport = outbound.Default()
+	}
 	return &Client{hosts: map[string]*host{}, http: &http.Client{
 		Timeout:   30 * time.Second,
 		Transport: transport,

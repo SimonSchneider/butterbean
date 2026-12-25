@@ -76,10 +76,13 @@ type Offer struct {
 // Chains returns every chain whose own website we can read.
 func Chains() []Source { return []Source{Coop{}, Lidl{}} }
 
+// CheckEvery is how often to look for something that is due.
+const CheckEvery = 15 * time.Minute
+
 const (
 	branchesLife = 30 * 24 * time.Hour
 	offersLife   = 20 * time.Hour // so that it's read daily, a bit earlier every time if need be
-	checkEvery   = 15 * time.Minute
+	checkEvery   = CheckEvery
 
 	retryFailed  = 6 * time.Hour
 	retryRefused = 24 * time.Hour
@@ -91,6 +94,10 @@ type Service struct {
 	client  *Client
 	sources []Source
 
+	// Asked is called when somebody asks for what has to be read first. A host
+	// that calls Round itself should then do that soon.
+	Asked func()
+
 	wake   chan struct{}
 	mu     sync.Mutex
 	wanted map[[2]string]bool // asked for, in case the list hasn't synced yet
@@ -101,11 +108,12 @@ type Service struct {
 	names      []string // asked for, with mu held
 	rows       int      // of the day's rows, what prices may still use for sure
 	rowsDay    time.Time
+	pauseUntil time.Time // only for Round
 }
 
 // New returns a service that reads nothing until Run.
 func New(st *store.Store, client *Client, sources ...Source) *Service {
-	return &Service{store: st, client: client, sources: sources, wake: make(chan struct{}, 1), wakePrices: make(chan struct{}, 1), wanted: map[[2]string]bool{}}
+	return &Service{Asked: func() {}, store: st, client: client, sources: sources, wake: make(chan struct{}, 1), wakePrices: make(chan struct{}, 1), wanted: map[[2]string]bool{}}
 }
 
 // ReadPrices makes ordinary prices available too. Call it before Run.
@@ -124,9 +132,7 @@ func (s *Service) Run(ctx context.Context) {
 		wakes[i] = make(chan struct{}, 1)
 		wg.Go(func() {
 			for {
-				if err := s.refresh(ctx, src); err != nil && ctx.Err() == nil {
-					slog.Error("offers", "chain", src.Chain(), "err", err)
-				}
+				s.refreshOrLog(ctx, src)
 				select {
 				case <-ctx.Done():
 					return
@@ -145,6 +151,27 @@ func (s *Service) Run(ctx context.Context) {
 				poke(w)
 			}
 		}
+	}
+}
+
+// Round does once what Run keeps doing, for hosts that can't keep a program
+// running. Call it every CheckEvery, one at a time.
+func (s *Service) Round(ctx context.Context) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for _, src := range s.sources {
+		wg.Go(func() { s.refreshOrLog(ctx, src) })
+	}
+	if s.primat != nil && !time.Now().Before(s.pauseUntil) {
+		if pause := s.readWaitingPrices(ctx); pause != checkEvery {
+			s.pauseUntil = time.Now().Add(pause)
+		}
+	}
+}
+
+func (s *Service) refreshOrLog(ctx context.Context, src Source) {
+	if err := s.refresh(ctx, src); err != nil && ctx.Err() == nil {
+		slog.Error("offers", "chain", src.Chain(), "err", err)
 	}
 }
 
@@ -183,6 +210,7 @@ func (s *Service) want(chain, branch string) {
 	s.wanted[[2]string{chain, branch}] = true
 	s.mu.Unlock()
 	poke(s.wake)
+	s.Asked()
 }
 
 func (s *Service) branches(ctx context.Context, chain string) ([]Branch, error) {

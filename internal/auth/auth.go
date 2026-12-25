@@ -26,6 +26,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
+	"github.com/simonschneider/butterbean/internal/outbound"
 	"github.com/simonschneider/butterbean/internal/passkey"
 	"github.com/simonschneider/butterbean/internal/store"
 )
@@ -226,7 +227,7 @@ func (a *Auth) client(ctx context.Context) (*oidc.Provider, *oauth2.Config, erro
 	if a.provider == nil {
 		// The provider keeps this context for fetching keys later, so it must
 		// outlive the request. The client's timeout bounds each call instead.
-		ctx = oidc.ClientContext(context.WithoutCancel(ctx), &http.Client{Timeout: 10 * time.Second})
+		ctx = oidc.ClientContext(context.WithoutCancel(ctx), &http.Client{Timeout: 10 * time.Second, Transport: outbound.Default()})
 		provider, err := oidc.NewProvider(ctx, a.cfg.Issuer)
 		if err != nil {
 			return nil, nil, err
