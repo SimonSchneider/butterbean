@@ -98,12 +98,12 @@ You need a Cloudflare account and a copy (fork) of this repository on GitHub. No
 
    | | |
    | --- | --- |
-   | Name | `butterbean` |
+   | Project name | `butterbean` |
    | Build command | `make -C .. worker` |
    | Deploy command | `npx wrangler deploy` |
-   | Root directory | `cloudflare` |
+   | Path, under "Advanced settings" | `/cloudflare` |
 
-   Turn off builds for other branches than `main`, and deploy.
+   Leave "Enable Preview builds" off, and press "Deploy".
 3. In the Worker's settings, under "Variables and Secrets", add a secret called `BUTTERBEAN_SETUP_CODE`. Make up at least 16 characters that nobody can guess.
 4. Open the address, enter your name and the setup code, and create your passkey. After that the code does nothing.
 
