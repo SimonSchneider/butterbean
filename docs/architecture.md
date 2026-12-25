@@ -181,7 +181,7 @@ Imports, scraping and sharing are ordinary JSON endpoints, called through [api.t
 
 ## On Cloudflare Workers
 
-The same Go code also runs on Cloudflare, compiled to WebAssembly. Every request goes to one Durable Object, which holds the database and keeps live updates open. One object is enough for a household, and it means there's still a single place that decides the order of edits. [worker.js](../cloudflare/worker.js) starts the program and passes requests on to it.
+The same Go code also runs on Cloudflare, compiled to WebAssembly. Every request goes to one Durable Object, which holds the database and keeps live updates open. One object is enough for a household, and it means there's still a single place that decides the order of edits. [worker.js](../cloudflare/worker.js) starts the program and passes requests on to it. It also has defaults for settings, so that a new installation needs only a setup code.
 
 What differs is in files that end in `_js.go`:
 

@@ -15,14 +15,14 @@ function server(url: string, settings: Record<string, string>) {
   const data = mkdtempSync(join(tmpdir(), "butterbean-e2e-"));
   const { host, port } = new URL(url);
   const env = {
-    BUTTERBEAN_URL: url,
     BUTTERBEAN_OFFERS: "off", // tests mustn't bother real stores
     ...settings,
   };
   const ready = `${url}/healthz`;
   if (!process.env["E2E_WORKER"]) {
-    return { url: ready, cwd: "..", command: "./butterbean", env: { ...env, BUTTERBEAN_ADDR: host, BUTTERBEAN_DB: join(data, "test.db") } };
+    return { url: ready, cwd: "..", command: "./butterbean", env: { ...env, BUTTERBEAN_URL: url, BUTTERBEAN_ADDR: host, BUTTERBEAN_DB: join(data, "test.db") } };
   }
+  // It finds out its address by itself.
   const vars = Object.entries(env).map(([name, value]) => `--var ${name}:${value}`);
   return {
     url: ready,
