@@ -134,7 +134,8 @@ func (im *Importer) Import(ctx context.Context, address string) (Recipe, error) 
 
 // Photo fetches an image, and returns it with its type.
 func (im *Importer) Photo(ctx context.Context, address string) (data []byte, contentType string, err error) {
-	res, err := im.get(ctx, address, "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.5")
+	// Some servers refuse a request that doesn't end with "anything".
+	res, err := im.get(ctx, address, "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.5,*/*;q=0.1")
 	if err != nil {
 		return nil, "", err
 	}
