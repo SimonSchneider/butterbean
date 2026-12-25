@@ -60,6 +60,29 @@ export class Photos {
     void this.sync();
   }
 
+  /** The photo itself, from the server if it isn't here yet. Undefined if neither works. */
+  async read(id: string): Promise<Blob | undefined> {
+    const photo = await this.storage.get(id);
+    if (photo) return new Blob([photo.data], { type: photo.type });
+    return this.transport.getPhoto(id).catch(() => undefined);
+  }
+
+  /** Adds photos that already have an id, all or none. They're sent with the next sync. */
+  async restore(photos: { id: string; data: Blob }[]): Promise<void> {
+    const here = new Set(await this.storage.ids());
+    const added: string[] = [];
+    try {
+      for (const { id, data } of photos) {
+        if (here.has(id)) continue;
+        await this.storage.put({ id, type: data.type, data: await data.arrayBuffer(), waiting: 1, addedAt: Date.now() });
+        added.push(id);
+      }
+    } catch (err) {
+      await this.storage.remove(added);
+      throw err;
+    }
+  }
+
   /** An address for an <img>, or undefined while the photo isn't on this device. */
   async url(id: string): Promise<string | undefined> {
     const photo = this.urls.has(id) ? undefined : await this.storage.get(id);
@@ -183,7 +206,7 @@ export class Photos {
 
 /** Whether trying again would give the same answer. */
 function isFinal(err: unknown): boolean {
-  if (err instanceof HttpError) return err.status >= 400 && err.status < 500 && err.status !== 401;
+  if (err instanceof HttpError) return err.status >= 400 && err.status < 500 && ![401, 408, 429].includes(err.status);
   return err instanceof NotAPhoto;
 }
 

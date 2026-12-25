@@ -39,6 +39,15 @@ export function Account() {
             <Icon name="next" />
           </Link>
         </li>
+        <li>
+          <Link href="/account/move" class="row-link">
+            <span>
+              Export and import
+              <small>Take a household to another Butterbean, recipes and all</small>
+            </span>
+            <Icon name="next" />
+          </Link>
+        </li>
         {passkeys && (
           <li>
             <Link href="/account/passkeys" class="row-link">

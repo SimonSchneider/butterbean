@@ -93,7 +93,7 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
 /** A whole book by its id, or everything with a tag. */
 export type Group = { book: string } | { tag: string };
 
-const leftOutId = (plan: string, group: Group) => `${plan}-x-${hash("book" in group ? `book ${group.book}` : `tag ${tagKey(group.tag)}`)}`;
+export const leftOutId = (plan: string, group: Group) => `${plan}-x-${hash("book" in group ? `book ${group.book}` : `tag ${tagKey(group.tag)}`)}`;
 
 export function isLeftOut(store: Store, plan: string, group: Group): boolean {
   return store.get("leftOut", leftOutId(plan, group)) !== undefined;
