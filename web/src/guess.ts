@@ -25,7 +25,7 @@ export type BuiltIn = keyof typeof builtIn;
 const words: Record<BuiltIn, string> = {
   produce: `frukt, grönsak, grönsaker, äpple, äpplen, päron, banan, apelsin, clementin, citron, lime, vindruvor, druvor, melon, ananas, mango,
     kiwi, avokado, persika, nektarin, plommon, bär, jordgubbar, jordgubb, smultron, körsbär, blåbär, hallon, tomat, gurka, sallad, sallat, ruccola, rucola, spenat, lök, purjo,
-    vitlök, potatis, sötpotatis, morot, morötter, palsternacka, rödbeta, rotselleri, selleri, paprika, chili, chilipeppar, broccoli, blomkål, kål, zucchini,
+    vitlök, potatis, sötpotatis, morot, morötter, palsternacka, rödbeta, rotselleri, selleri, paprika, chili, chilipeppar, chilli, chillipeppar, chilli peppar, chili peppar, peppar röd, peppar grön, spansk peppar, broccoli, blomkål, kål, zucchini,
     aubergine, squash, pumpa, svamp, champinjon, champinjoner, kantarell, portabello, portobello, shiitake, ingefära, majskolv, sparris, färska örter, basilika, persilja, koriander,
     dill, gräslök, mynta, rosmarin, timjan, rädisa, fänkål, sockerärtor, haricots verts, avocado, granatäpple, groddar,
     fruit, vegetable, veg, apple, pear, banana, orange, clementine, lemon, grape, pineapple, peach, nectarine, plum, berry, strawberry, blueberry,

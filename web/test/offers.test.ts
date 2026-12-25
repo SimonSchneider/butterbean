@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { departmentCategory } from "../src/guess.ts";
 import { OfferIndex } from "../src/offers/match.ts";
 import { typicalPrice } from "../src/offers/regular.ts";
+import { readName } from "../src/names.ts";
 import { priceName } from "../src/recipes/cost.ts";
 import { lookupName, parseIngredient } from "../src/recipes/ingredient.ts";
 import { Offers, type BranchOffers } from "../src/offers/offers.ts";
@@ -112,4 +113,21 @@ test("a wrong product is worse than none", () => {
     ["200 g frysta gröna ärtor", "Ärtor Frysta"], ["2 dl pärlcouscous", "Pärlcouscous"], ["400 g laxfilé(er)", "Laxfilé"], ["1 st, röd/röda Chilipeppar", "Chilipeppar Röd"], ["3.2 dl torkade svarta bönor", "Svarta Bönor Torkade"],
     ["4 dl kronärtskockhjärtan", "Kronärtskockshjärtan"], ["1 tsk chipotle", "Chipotle Paste Hot"],
   ] as const) assert.equal(price(line, name), name, line);
+});
+
+test("chili is sold as pepper, and forms in a name don't matter", () => {
+  const typical = (line: string, names: string[]) => {
+    const { variety } = readName(lookupName(parseIngredient(line)));
+    return typicalPrice(priceName(lookupName(parseIngredient(line))), names.map((name, i) => ({ name, compare: 10 + i, comparePer: "kg" })), variety)?.name;
+  };
+  const chili = ["Peppar Röd Klass 1", "Peppar Grön Klass 1", "Chillipeppar Mix", "Svartpeppar Hel", "Chilli Flakes"];
+  for (const [line, names, right] of [
+    ["1 st, röd/röda Chilipeppar", chili, "Peppar Röd Klass 1"], ["1 röd chili", chili, "Peppar Röd Klass 1"], ["1 grön chili", chili, "Peppar Grön Klass 1"], ["2 chilipeppar", chili, "Peppar Grön Klass 1"],
+    ["1 röd chili", ["Chilli Peppar Röd Kl1"], "Chilli Peppar Röd Kl1"], ["1 röd paprika", chili, undefined], ["1 chili", ["Chilli Flakes"], undefined], ["1 dl kakao", ["Kakao Pulver"], "Kakao Pulver"],
+    ["250 g tinad, fryst bladspenat", ["Flankstek Frystinad", "Bladspenat Fryst"], "Bladspenat Fryst"], ["1 dl vodka", ["Salsa Pineapple Vodka"], undefined],
+    ["1 dl fryst dill (eller annan ört)", ["Fiskgratäng Dill Fryst", "Dill Finhackad Fryst"], "Dill Finhackad Fryst"], ["1 msk rosmarin, grovhackad", ["Rosmarin Fröknäcke 8-pack", "Rosmarin Klass 1"], "Rosmarin Klass 1"],
+    ["2 Färska salsiccia korv", ["Varmkorv", "Salsiccia Fänkål"], "Salsiccia Fänkål"], ["1 dl pumpafrön", ["Müsli Pumpafrön", "Pumpakärnor"], "Pumpakärnor"], ["400 g quornfärs", ["Färs Mince Fryst"], "Färs Mince Fryst"],
+    ["2 liten /små bakpotatis", ["Bakpotatis Klass 1"], "Bakpotatis Klass 1"], ["1 liten/litet naanbröd", ["Naanbröd Vitlök"], undefined], ["1 liten/litet naanbröd", ["Naanbröd"], "Naanbröd"],
+    ["1 burk avrunnen/avrunnet kronärtskocka i vatten", ["Kronärtskocks- Hjärtan"], "Kronärtskocks- Hjärtan"], ["avrunnen/avrunnet kronärtskocka à 400 g", ["Kronärtskocks- Hjärtan"], "Kronärtskocks- Hjärtan"],
+  ] as [string, string[], string | undefined][]) assert.equal(typical(line, names), right, line);
 });

@@ -39,6 +39,8 @@ const synonyms: Record<string, string[]> = {
   pecorinoost: ["pecorino"],
   färskpotatis: ["delikatesspotatis"],
   solroskärnor: ["solrosfrön"],
+  pumpakärnor: ["pumpafrön"],
+  quorn: ["färs mince"],
   kokos: ["kokosflingor"],
   citronsaft: ["citronjuice"],
   limejuice: ["limesaft"],
@@ -109,6 +111,7 @@ export class OfferIndex<T extends Named> {
   /** Whether another food in the offer's name says that it's a dish or a flavour: "Yoghurt jordgubb", "Nötkorv persilja & vitlök". */
   private tastesOf(wanted: string[], offered: string[], category: BuiltIn | undefined): boolean {
     return offered.some((o) => {
+      if (o === "fryst") return false; // no flavour
       if (wanted.some((w) => o === w || o.endsWith(w) || w.endsWith(o) || w.startsWith(o) || alsoCalled.get(w)?.some((other) => other.includes(o)))) return false;
       const other = guessCategory(o);
       return other !== undefined && other !== category;
@@ -126,7 +129,7 @@ export class OfferIndex<T extends Named> {
       if (!fits(variety, offered)) continue;
       if (category === "produce" && !wanted.some((w) => altered.has(w)) && stems.some((s) => preserved.has(s) && !wanted.includes(s))) continue;
       if (stems.some((s) => altered.has(s) && !wanted.includes(s) && !wanted.some((w) => usuallySo.some((u) => w.endsWith(u))))) continue;
-      if (stems.some((s) => dishes.has(s) && !wanted.includes(s))) continue;
+      if (stems.some((s) => isDish(s, wanted))) continue;
       const sure = anyKind.has(wanted[0]!) && stems[0] === wanted[0];
       if (!sure && this.tastesOf(wanted, stems, category)) continue;
       if (!sure && other !== category && (flavoured.has(other) || flavoured.has(category) || (other && category))) continue;
@@ -146,13 +149,22 @@ const altered = new Set(["inlagd", "inlagt", "picklad", "syrad", "rökt", "kallr
 const usuallySo = ["skinka", "korv", "fläsk", "sill", "makrill", "kassler", "bacon", "chorizo", "salami"].map(stem);
 
 // Made from it, though the name may put what it's made from last.
-const dishes = new Set(["potatissallad", "crostini", "krispig", "gratäng", "paj", "röra", "dressing", "biffar", "nuggets", "mayo", "majonnäs", "knäckebröd", "müsli", "granola", "kex", "carne", "salsiccia", "gröt"].map(stem));
+const dishes = new Set(["potatissallad", "crostini", "krispig", "gratäng", "paj", "röra", "dressing", "biffar", "nuggets", "mayo", "majonnäs", "knäckebröd", "müsli", "granola", "kex", "carne", "salsiccia", "gröt", "knäcke", "salsa"].map(stem));
+
+/** Whether it's a dish or a compound of one, such as "fiskgratäng", that isn't what's wanted. */
+function isDish(offered: string, wanted: string[]): boolean {
+  for (let cut = 0; cut === 0 || cut <= offered.length - 4; cut++) {
+    const dish = offered.slice(cut);
+    if (dishes.has(dish)) return !wanted.some((w) => w.endsWith(dish));
+  }
+  return false;
+}
 
 // Whatever starts with these is one, whether it's frozen or tastes of basil.
-const anyKind = new Set(["quorn", "tempeh", "pastasås", "pesto"].map(stem));
+const anyKind = new Set(["quorn", "tempeh", "pastasås", "pesto", "salsiccia"].map(stem));
 
 // Not what a recipe means by a vegetable or a herb, unless it says so.
-const preserved = new Set(["malen", "torkad", "soltorkad", "klassisk", "burk", stem("bitar"), "konserverad"]);
+const preserved = new Set(["malen", "torkad", "soltorkad", "klassisk", "burk", stem("bitar"), "konserverad", ...["flakes", "flingor", "pulver"].map(stem)]);
 
 /** Undefined unless the offer covers every word. Lower is closer. */
 function closeness(wanted: string[], offered: string[], compounds: boolean): number | undefined {

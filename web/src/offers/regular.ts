@@ -32,7 +32,7 @@ const MONTH = 30 * 24 * HOUR;
 const AT_ONCE = 50;
 
 // A search for the first gives soft drinks. The other one finds it.
-const foundUnder: Record<string, string> = { citronsaft: "citron", limejuice: "lime", "torkade kidneybönor": "kidneybönor", "torkade svarta bönor": "svarta bönor", "frysta gröna ärtor": "ärtor", laxfilé: "lax" };
+const foundUnder: Record<string, string> = { citronsaft: "citron", limejuice: "lime", "torkade kidneybönor": "kidneybönor", "torkade svarta bönor": "svarta bönor", "frysta gröna ärtor": "ärtor", laxfilé: "lax", pumpakärnor: "pumpafrön" };
 
 /** Where else the products may be: shops have frozen peas among the peas. */
 const elsewhere = (name: string) => foundUnder[name] ?? name.replace(/^(?:fryst|frysta|frozen) /, "");

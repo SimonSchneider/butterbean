@@ -56,7 +56,9 @@ citron, lemon
 apelsin, orange fruit
 äpple, apple
 ingefära, ginger
-chili, chilipeppar, chilifrukt, chilli, chili pepper, chilli pepper
+röd chili, peppar röd
+grön chili, peppar grön
+chili, chilipeppar, chillipeppar, chilli peppar, chili peppar, spansk peppar, chilifrukt, chilli, chili pepper, chilli pepper
 jalapeño chili, jalapeño, jalapeno, jalapeno chili
 habanero chili, habanero
 röd paprika, red bell pepper
@@ -109,7 +111,7 @@ spiskummin, cumin
 `;
 
 // How big it is or what to do with it in the kitchen.
-const preparation = `medelstor medelstort medelstora färsk färska färskt fresh stor stora stort liten litet små mogen mogna moget large small ripe hackad hackade hackat finhackad finhackade finhackat
+const preparation = `tinad tinade tinat thawed avrunnet medelstor medelstort medelstora färsk färska färskt fresh stor stora stort liten litet små mogen mogna moget large small ripe hackad hackade hackat finhackad finhackade finhackat
   grovhackad grovhackade grovhackat riven rivet rivna finriven finrivet finrivna grovriven grovrivet grovrivna skivad skivade skivat tärnad tärnade tärnat
   strimlad strimlade strimlat skalad skalade skalat delad delade delat klyftad klyftade pressad pressade pressat rumsvarm rumsvarmt smält kall kallt kylskåpskall kylskåpskallt
   nymald nymalen nymalet kokt kokta hel hela helt sköljd sköljda sköljt avrunnen avrunna urkärnad urkärnade

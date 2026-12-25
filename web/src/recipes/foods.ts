@@ -36,7 +36,7 @@ export const foods = `
 124 56 103 - yoghurt, naturell yoghurt, yogurt, natural yoghurt, plain yogurt
 6113 109 103 - turkisk yoghurt, grekisk yoghurt, greek yogurt, greek yoghurt, matlagningsyoghurt, matyoghurt
 3243 64 100 - kvarg, kesella, quark
-700 48 103 - havremjölk, havredryck, havredryck naturell, oat milk
+700 48 103 - havremjölk, havredryck, havredryck naturell, oat milk, växtbaserad mjölkdryck, växtbaserad dryck
 5150 26 103 - mandelmjölk, mandeldryck
 6902 33 103 - sojamjölk, sojadryck, soy milk
 101 343 100 - mascarpone, mascarponeost
@@ -129,7 +129,7 @@ export const foods = `
 3602 625 100 - tahini
 1573 644 60 - sesamfrön, sesamfrö, sesame seeds
 1574 618 60 - solroskärnor, solrosfrön, sunflower seeds
-1571 573 60 - pumpafrön, pumpakärnor, pumpkin seeds
+1571 573 60 - pumpakärnor, pumpafrön, pumpkin seeds
 1567 522 65 - linfrön, linfrö, flax seeds
 6157 448 70 - chiafrön, chia seeds
 1565 352 - 400 kokosnöt
@@ -166,7 +166,7 @@ export const foods = `
 1503 259 - 50 wienerkorv
 1500 274 - 50 varmkorv, korv, hot dog
 1516 268 - 12 prinskorv
-1518 270 - 100 salsiccia, färskkorv, sausage
+1518 270 - 100 salsiccia, salsiccia korv, färskkorv, sausage
 2238 160 - 100 chorizo
 1514 372 - 90 kabanoss, cabanossi
 1498 430 - 5 salami
@@ -204,6 +204,7 @@ export const foods = `
 1381 84 90 - stenbitsrom
 1382 126 90 - löjrom
 6675 48 115 - fisksås, fish sauce
+4457 79 - 250 bakpotatis, bakpotatisar
 4457 79 - 90 potatis, potatisar, potato, kokt potatis
 4512 59 - 40 färskpotatis, new potatoes, delikatesspotatis
 4515 89 - 40 mandelpotatis
@@ -306,7 +307,7 @@ export const foods = `
 881 331 85 - torkade kikärtor, dried chickpeas
 3816 110 65 - kidneybönor, röda bönor, kidney beans
 3817 111 65 - svarta bönor, black beans
-492 52 65 - kronärtskockhjärtan, kronärtskockshjärtan, artichoke hearts
+492 52 65 - kronärtskockhjärtan, kronärtskockshjärtan, kronärtskocka, kronärtskockor, artichoke hearts
 3761 107 65 - vita bönor, stora vita bönor, cannellinibönor, bönor, white beans, beans
 884 339 85 - röda linser, linser, gröna linser, belugalinser, svarta linser, lentils, red lentils
 3823 89 65 - kokta linser, kokta gröna linser, kokta belugalinser, kokta svarta linser, kokta röda linser
@@ -381,6 +382,7 @@ export const foods = `
 202 284 - 30 vitt bröd, bröd, formbröd, bread, toast, rostbröd, brödskivor
 198 256 - 250 ciabatta, surdegsbröd, lantbröd
 193 274 - 70 pitabröd, pita
+193 274 - 100 naanbröd, naan, naan bread
 194 285 - 35 korvbröd
 194 285 - 60 hamburgerbröd, briochebröd, burger buns
 5974 306 - 45 tortilla, tortillabröd, vetetortilla, tortillas

@@ -150,6 +150,13 @@ export function parseIngredient(line: string): Ingredient {
 // Written after a comma, these say what to buy and not what to do with it.
 const kinds = /^(?:lätt|light|mager|torka[dt]e?|inlag[dt]a?|pickla[dt]e?|(?:kall|varm)?rökta?|frysta?|färska?|laktosfri(?:tt|a)?|röda?|rött|gula?|gult|gröna?|grönt|svarta?|vita?|vitt)$/i;
 
+/** Without a choice of forms and what else recipe sites put in: "liten /små bakpotatis", "avrunnen/avrunnet kronärtskocka à 400 g". */
+function plain(name: string): string {
+  const forms = /^\s*(\p{L}+)\s*\/\s*(\p{L}+)\s+(?=\p{L})/u.exec(name);
+  const rest = forms && isPreparation(forms[1]!) && isPreparation(forms[2]!) ? name.slice(forms[0].length) : name;
+  return rest.replace(/\s+à\s+\d.*$/i, "").replace(/(?<=\p{L})\s+i vatten$/iu, "");
+}
+
 /**
  * The name to look an ingredient up by. "Kokosmjölk, lätt" is lätt kokosmjölk,
  * but if people said what the name is the same as, that's what it is.
@@ -159,7 +166,7 @@ export function lookupName({ name, note }: Pick<Ingredient, "name" | "note">, me
   if (meant !== name) return meant;
   const kind = note.split(", ").filter((part) => kinds.test(part) && !name.toLowerCase().includes(part.toLowerCase()));
   if (/(?<!\p{L})(?:konserverade?|på burk|tinned|canned)(?!\p{L})/iu.test(note) && !kind.length) kind.push("konserverade");
-  return [...kind, name].join(" ");
+  return [...kind, plain(name)].join(" ");
 }
 
 /** Rewrites the amount in a line for more or fewer servings. */
