@@ -65,8 +65,7 @@ test("recipes are swiped into the queue offline", async ({ browser }) => {
 
   // Looking closer and coming back keeps the place.
   expect(await topCard(page)).toBe(second);
-  await expect(page.getByRole("article", { name: second }).getByRole("list", { name: "Ingredients" }).getByRole("listitem")).toHaveText(["2 dl beans", "1 onion"]);
-  await page.getByRole("article", { name: second }).getByRole("button", { name: "Details" }).click();
+  await page.getByRole("article", { name: second }).getByRole("button", { name: "Ingredients" }).click();
   await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["2 dl beans", "1 onion"]);
   await page.getByRole("button", { name: "Open the recipe" }).click();
   await expect(page.getByRole("region", { name: "Ingredients" })).toBeVisible();
@@ -125,11 +124,10 @@ test("recipes with ingredients on offer say so", async ({ browser }) => {
   await page.getByRole("button", { name: "Start a meal plan" }).click();
   await page.getByRole("button", { name: "Create plan" }).click();
   await page.getByRole("link", { name: "Swipe" }).click();
-  await expect(page.getByRole("list", { name: "Why this one" })).toContainText("On offer: rödlök");
+  await expect(page.getByText("On offer: rödlök")).toBeVisible();
   const card = page.getByRole("article", { name: "Linssoppa" });
-  await expect(card.getByRole("listitem").filter({ hasText: "1 rödlök" })).toContainText(/On offer, .* kr off/);
-  await expect(card.locator(".facts")).toContainText(/Offers−\d+% .* kr in all/);
-  await page.getByRole("button", { name: "Details" }).click();
+  await expect(card.locator(".facts")).toContainText(/offers−\d+%/);
+  await page.getByRole("button", { name: "Ingredients" }).click();
   await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["3 dl linser", "1 rödlökHemköp · Rödlök · 10 kr/kg"]);
 });
 

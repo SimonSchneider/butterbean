@@ -2,7 +2,7 @@
 import { useState } from "preact/hooks";
 import { meaning } from "../lists.ts";
 import { offersOn, myBranches, type Offers } from "../offers/offers.ts";
-import { comparable, estimateCost, priceName, roundCost, savePrice, type Cost as Estimate, type CostLine } from "../recipes/cost.ts";
+import { comparable, estimateCost, formatShare, priceName, roundCost, savePrice, savings, type Cost as Estimate, type CostLine } from "../recipes/cost.ts";
 import { estimateEnergy, roundEnergy, statedEnergy } from "../recipes/energy.ts";
 import { servingOf, parseIngredient, scaleIngredient } from "../recipes/ingredient.ts";
 import type { Line } from "../recipes/lines.ts";
@@ -86,6 +86,7 @@ export function Cost(props: { recipe: Row<"recipe">; ingredients: Line[]; factor
   const cost = useCost(props.ingredients, recipe.scope);
   if (cost.lines.length === 0 || (cost.unsure && !canEdit)) return null;
   const missing = cost.lines.length - cost.known;
+  const saving = savings(cost);
   return (
     <details class="estimate">
       <summary>{cost.unsure ? `Cost: ${cost.known} of ${cost.lines.length} prices known` : `${sums(recipe, factor, cost.kronor, formatCost)}${missing > 0 ? `, ${count(missing, "price")} missing` : ""}`}</summary>
@@ -107,6 +108,12 @@ export function Cost(props: { recipe: Row<"recipe">; ingredients: Line[]; factor
           </li>
         ))}
       </ul>
+      {saving && saving.kronor > 0 && (
+        <p class="hint">
+          Offers take off {formatSaving(saving.kronor * factor)}
+          {saving.share !== undefined && `, ${formatShare(saving.share)} of the cost`}.{saving.unknown > 0 && " It may be more, as some usual prices aren’t known."}
+        </p>
+      )}
       {cost.skipped.length > 0 && <p class="hint">Not counted: {cost.skipped.map((s) => scaleIngredient(s, factor)).join("; ")}</p>}
       <p class="hint">An estimate, for the amounts in the recipe and not for whole packages. A price you add counts in all your recipes.</p>
       {needsCredit(cost, offers) && <Credit />}
