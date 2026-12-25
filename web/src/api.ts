@@ -10,6 +10,33 @@ export interface User {
   email: string;
 }
 
+/** How people can sign in on this server. */
+export interface SignInOptions {
+  provider: boolean;
+  passkeys: boolean;
+  /** Nobody has an account yet. */
+  setup: boolean;
+}
+
+export interface Passkey {
+  id: string;
+  name: string;
+  createdAt: number;
+  usedAt: number;
+}
+
+/** Something for a passkey to sign. */
+export interface Challenge {
+  challenge: string;
+  site: string;
+  /** For a new passkey. */
+  user?: User;
+  known?: string[];
+}
+
+/** What entitles someone to a new passkey, unless they're signed in. */
+export type Entitlement = { setup: string; name: string } | { invite: string; name: string } | { link: string } | Record<string, never>;
+
 export interface Sharing {
   members: { id: string; name: string; role: Role }[];
   households: { id: string; name: string; role: Role }[];
@@ -70,6 +97,18 @@ export const api = {
   sync: (req: SyncRequest) => call<SyncResponse>("POST", "/api/sync", req),
   logout: () => call<void>("POST", "/auth/logout"),
 
+  signInOptions: () => call<SignInOptions>("GET", "/auth/options"),
+  signInChallenge: () => call<Challenge>("POST", "/auth/passkeys/signin/challenge"),
+  signIn: (answer: unknown) => call<User>("POST", "/auth/passkeys/signin", answer),
+  passkeyChallenge: (by: Entitlement) => call<Challenge>("POST", "/auth/passkeys/challenge", by),
+  addPasskey: (answer: unknown) => call<{ user: User; scope?: string; type?: string }>("POST", "/auth/passkeys", answer),
+  passkeys: () => call<Passkey[]>("GET", "/auth/passkeys"),
+  removePasskey: (passkey: string) => call<void>("DELETE", `/auth/passkeys/${id(passkey)}`),
+  createPasskeyLink: () => call<{ token: string }>("POST", "/auth/links"),
+  previewPasskeyLink: (token: string) => call<{ name: string }>("GET", `/auth/links/${id(token)}`),
+  /** Like previewInvite, for someone who isn't signed in. Only on servers with passkeys. */
+  previewInviteToNewcomer: (token: string) => call<InvitePreview>("GET", `/auth/invites/${id(token)}`),
+
   sharing: (scope: string) => call<Sharing>("GET", `/api/scopes/${id(scope)}/sharing`),
   createInvite: (scope: string, role: Role) => call<{ token: string }>("POST", `/api/scopes/${id(scope)}/invites`, { role }),
   deleteInvite: (scope: string, invite: string) => call<void>("DELETE", `/api/scopes/${id(scope)}/invites/${id(invite)}`),
@@ -108,6 +147,12 @@ export function errorMessage(err: unknown): string {
   return "This needs a connection to the server. Try again when you’re online.";
 }
 
+/** The screen where people sign in, in whichever way the server offers. */
 export function loginUrl(returnTo = location.pathname + location.search): string {
+  return `/signin?return=${encodeURIComponent(returnTo)}`;
+}
+
+/** Signs in through the login provider. */
+export function providerUrl(returnTo: string): string {
   return `/auth/login?return=${encodeURIComponent(returnTo)}`;
 }

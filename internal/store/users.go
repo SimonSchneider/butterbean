@@ -27,17 +27,24 @@ func (s *Store) UpsertUser(ctx context.Context, issuer, subject, name, email str
 }
 
 // CreateSession returns a new session token for the user.
-func (s *Store) CreateSession(ctx context.Context, userID string, ttl time.Duration) (string, error) {
-	token, hash := newToken()
-	now := s.now()
-	return token, s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now.UnixMilli()); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
-			hash, userID, now.UnixMilli(), now.Add(ttl).UnixMilli())
+func (s *Store) CreateSession(ctx context.Context, userID string, ttl time.Duration) (token string, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) (err error) {
+		token, err = s.createSession(ctx, tx, userID, "", ttl)
 		return err
 	})
+	return token, err
+}
+
+// createSession also notes which passkey was used, if any.
+func (s *Store) createSession(ctx context.Context, tx *sql.Tx, userID, passkeyID string, ttl time.Duration) (string, error) {
+	token, hash := newToken()
+	now := s.now()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now.UnixMilli()); err != nil {
+		return "", err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, created_at, expires_at, passkey_id) VALUES (?, ?, ?, ?, nullif(?, ''))`,
+		hash, userID, now.UnixMilli(), now.Add(ttl).UnixMilli(), passkeyID)
+	return token, err
 }
 
 // Session resolves a session token to its user and expiry time.

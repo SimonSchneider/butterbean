@@ -25,7 +25,10 @@ func TestPlainText(t *testing.T) {
 // upgrade opens the database again as if it came from before migration 004.
 func (f *fixture) upgrade() {
 	f.Helper()
-	_, err := f.db.Exec(`PRAGMA user_version = 3`)
+	_, err := f.db.Exec(`
+		DROP TABLE sessions; DROP TABLE passkeys; DROP TABLE passkey_challenges; DROP TABLE passkey_links;
+		CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL) STRICT;
+		PRAGMA user_version = 3`)
 	f.must(err)
 	f.must(f.Store.Close())
 	f.Store, err = Open(f.path)

@@ -1,5 +1,5 @@
-import { useState } from "preact/hooks";
-import { errorMessage } from "../api.ts";
+import { useEffect, useState } from "preact/hooks";
+import { api, errorMessage } from "../api.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { useWaitingPhotos } from "../ui/photo.tsx";
 import { Link } from "../ui/router.tsx";
@@ -10,6 +10,8 @@ export function Account() {
   const waiting = useStore().unsyncedCount;
   const photos = useWaitingPhotos();
   const [confirming, setConfirming] = useState(false);
+  const [passkeys, setPasskeys] = useState(false);
+  useEffect(() => void api.signInOptions().then((o) => setPasskeys(o.passkeys), () => {}), []);
   const leave = () => signOut().catch((err) => toast({ text: errorMessage(err) }));
   return (
     <Screen title="Account">
@@ -17,7 +19,7 @@ export function Account() {
         <li>
           <span>
             {user.name}
-            <small>{user.email}</small>
+            {user.email && <small>{user.email}</small>}
           </span>
         </li>
         <li>
@@ -37,6 +39,17 @@ export function Account() {
             <Icon name="next" />
           </Link>
         </li>
+        {passkeys && (
+          <li>
+            <Link href="/account/passkeys" class="row-link">
+              <span>
+                Passkeys
+                <small>Sign in on other devices, or remove a lost one</small>
+              </span>
+              <Icon name="next" />
+            </Link>
+          </li>
+        )}
         {photos > 0 && (
           <li>
             <span>Photos</span>

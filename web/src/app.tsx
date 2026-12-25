@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { api, loginUrl, type User } from "./api.ts";
+import { api, type User } from "./api.ts";
 import { Photos } from "./photos/photos.ts";
 import { PhotoStorage } from "./photos/storage.ts";
 import { Account } from "./screens/Account.tsx";
@@ -12,6 +12,7 @@ import { List } from "./screens/List.tsx";
 import { Lists } from "./screens/Lists.tsx";
 import { Missing } from "./screens/Missing.tsx";
 import { EditRecipe, NewRecipe } from "./screens/EditRecipe.tsx";
+import { Passkeys } from "./screens/Passkeys.tsx";
 import { Plan } from "./screens/Plan.tsx";
 import { Swipe } from "./screens/Swipe.tsx";
 import { Recipe } from "./screens/Recipe.tsx";
@@ -148,6 +149,7 @@ function Screens(props: { onJoined: () => void }) {
   if ((params = match("/books/:id", path))) return <Book key={path} id={params["id"]!} />;
   if (path === "/plan/swipe") return <Swipe />;
   if (path === "/account/ingredients") return <Rules />;
+  if (path === "/account/passkeys") return <Passkeys />;
   if ((params = match("/sharing/:id", path))) return <Sharing key={path} id={params["id"]!} />;
   if ((params = match("/invite/:token", path))) return <Invite token={params["token"]!} onAccepted={props.onJoined} />;
   return (
@@ -170,24 +172,5 @@ function Tab(props: { href: string; path: string; icon: "list" | "recipe" | "pla
       <Icon name={props.icon} />
       {props.label}
     </Link>
-  );
-}
-
-export function Welcome(props: { offline: boolean }) {
-  return (
-    <main class="welcome">
-      <img src="/icon.svg" alt="" width="96" height="96" />
-      <h1>Butterbean</h1>
-      <p>{props.offline ? "Butterbean can’t reach its server. You need a connection to sign in the first time." : "Recipes, meal plans and shopping lists for your household."}</p>
-      {props.offline ? (
-        <button type="button" class="primary" onClick={() => location.reload()}>
-          Try again
-        </button>
-      ) : (
-        <a class="button primary" href={loginUrl()}>
-          Sign in
-        </a>
-      )}
-    </main>
   );
 }

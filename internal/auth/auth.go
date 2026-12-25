@@ -1,5 +1,6 @@
-// Package auth signs people in through an OpenID Connect provider and keeps
-// them signed in with Butterbean's own session cookie.
+// Package auth signs people in through an OpenID Connect provider, with a
+// passkey, or either, and keeps them signed in with Butterbean's own session
+// cookie.
 //
 // The provider is only needed at the moment of signing in. If it is down,
 // existing sessions carry on.
@@ -25,6 +26,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
+	"github.com/simonschneider/butterbean/internal/passkey"
 	"github.com/simonschneider/butterbean/internal/store"
 )
 
@@ -35,26 +37,35 @@ const (
 	callbackPath  = "/auth/callback"
 )
 
-// Config describes the OIDC client.
+// Config says how people can sign in.
 type Config struct {
 	PublicURL    *url.URL
-	Issuer       string
+	Issuer       string // of the OIDC provider, empty to do without
 	ClientID     string
 	ClientSecret string // empty for a public client; PKCE is always used
 	SessionTTL   time.Duration
+
+	Passkeys *passkey.Site // nil to do without
+	// SetupCode is a secret that lets someone create the first account with a
+	// passkey. Everyone else is invited.
+	SetupCode string
 }
 
 // Auth serves the /auth/ routes and authenticates requests.
 type Auth struct {
 	cfg   Config
 	store *store.Store
+	// Notify wakes the devices of users who have something new to fetch.
+	Notify func(userIDs []string)
 
 	mu       sync.Mutex
 	provider *oidc.Provider // nil until first needed
 }
 
 // New does not contact the provider, so the app can start before it does.
-func New(cfg Config, st *store.Store) *Auth { return &Auth{cfg: cfg, store: st} }
+func New(cfg Config, st *store.Store) *Auth {
+	return &Auth{cfg: cfg, store: st, Notify: func([]string) {}}
+}
 
 // Session is an authenticated request's identity.
 type Session struct {
@@ -74,8 +85,14 @@ func (a *Auth) Session(r *http.Request) (Session, error) {
 
 // Register adds the /auth/ routes.
 func (a *Auth) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /auth/login", a.login)
-	mux.HandleFunc("GET "+callbackPath, a.callback)
+	if a.cfg.Issuer != "" {
+		mux.HandleFunc("GET /auth/login", a.login)
+		mux.HandleFunc("GET "+callbackPath, a.callback)
+	}
+	if a.cfg.Passkeys != nil {
+		a.registerPasskeys(mux)
+	}
+	mux.HandleFunc("GET /auth/options", a.options)
 	mux.HandleFunc("POST /auth/logout", a.logout)
 }
 
@@ -125,7 +142,7 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "Something went wrong.", err)
 		return
 	}
-	a.setCookie(w, sessionCookie, "/", token, a.cfg.SessionTTL)
+	a.setSession(w, token)
 	http.Redirect(w, r, p.Return, http.StatusFound)
 }
 
@@ -223,6 +240,10 @@ func (a *Auth) client(ctx context.Context) (*oidc.Provider, *oauth2.Config, erro
 		RedirectURL:  a.cfg.PublicURL.JoinPath(callbackPath).String(),
 		Scopes:       []string{oidc.ScopeOpenID, "profile", "email"},
 	}, nil
+}
+
+func (a *Auth) setSession(w http.ResponseWriter, token string) {
+	a.setCookie(w, sessionCookie, "/", token, a.cfg.SessionTTL)
 }
 
 func (a *Auth) setCookie(w http.ResponseWriter, name, path, value string, ttl time.Duration) {

@@ -41,6 +41,7 @@ type Server struct {
 // so that they don't hold up a shutdown.
 func New(done context.Context, st *store.Store, a *auth.Auth, of *offers.Service, publicURL *url.URL, webApp fs.FS) (http.Handler, error) {
 	s := &Server{store: st, auth: a, offers: of, hub: newHub(), web: webimport.New(), done: done}
+	a.Notify = func(users []string) { s.hub.notify(users, "") }
 	mux := http.NewServeMux()
 	a.Register(mux)
 	mux.HandleFunc("GET /healthz", s.health)
@@ -63,7 +64,9 @@ func New(done context.Context, st *store.Store, a *auth.Auth, of *offers.Service
 	mux.HandleFunc("GET /api/chains/{chain}/branches/{branch}/offers", s.signedIn(s.branchOffers))
 	mux.HandleFunc("GET /api/prices", s.signedIn(s.prices))
 	mux.HandleFunc("POST /api/import/photo", s.signedIn(s.importPhoto))
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeError(w, store.ErrNotFound) })
+	for _, unknown := range []string{"/api/", "/auth/"} {
+		mux.HandleFunc(unknown, func(w http.ResponseWriter, r *http.Request) { writeError(w, store.ErrNotFound) })
+	}
 	mux.Handle("/", staticFiles(webApp))
 
 	csrf := http.NewCrossOriginProtection()

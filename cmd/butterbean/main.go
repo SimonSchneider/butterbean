@@ -17,6 +17,7 @@ import (
 
 	"github.com/simonschneider/butterbean/internal/auth"
 	"github.com/simonschneider/butterbean/internal/offers"
+	"github.com/simonschneider/butterbean/internal/passkey"
 	"github.com/simonschneider/butterbean/internal/server"
 	"github.com/simonschneider/butterbean/internal/store"
 	"github.com/simonschneider/butterbean/web"
@@ -28,8 +29,10 @@ func main() {
 		run = healthcheck
 	} else if len(os.Args) == 3 && os.Args[1] == "backup" {
 		run = backup
+	} else if len(os.Args) == 3 && os.Args[1] == "recover" {
+		run = recoverAccount
 	} else if len(os.Args) > 1 {
-		fmt.Fprintln(os.Stderr, "usage: butterbean [healthcheck | backup FILE]\n\nSettings are read from the environment, see the README.")
+		fmt.Fprintln(os.Stderr, "usage: butterbean [healthcheck | backup FILE | recover NAME]\n\nSettings are read from the environment, see the README.")
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
@@ -59,12 +62,13 @@ func loadConfig() (config, error) {
 		db:     databasePath(),
 		primat: os.Getenv("BUTTERBEAN_PRIMAT_KEY"),
 		auth: auth.Config{
-			Issuer:       required("BUTTERBEAN_OIDC_ISSUER"),
-			ClientID:     required("BUTTERBEAN_OIDC_CLIENT_ID"),
+			Issuer:       os.Getenv("BUTTERBEAN_OIDC_ISSUER"),
+			ClientID:     os.Getenv("BUTTERBEAN_OIDC_CLIENT_ID"),
 			ClientSecret: os.Getenv("BUTTERBEAN_OIDC_CLIENT_SECRET"),
+			SetupCode:    os.Getenv("BUTTERBEAN_SETUP_CODE"),
 		},
 	}
-	for name, into := range map[string]*string{"BUTTERBEAN_OIDC_CLIENT_SECRET_FILE": &c.auth.ClientSecret, "BUTTERBEAN_PRIMAT_KEY_FILE": &c.primat} {
+	for name, into := range map[string]*string{"BUTTERBEAN_OIDC_CLIENT_SECRET_FILE": &c.auth.ClientSecret, "BUTTERBEAN_PRIMAT_KEY_FILE": &c.primat, "BUTTERBEAN_SETUP_CODE_FILE": &c.auth.SetupCode} {
 		if file := os.Getenv(name); file != "" {
 			b, err := os.ReadFile(file)
 			if err != nil {
@@ -79,6 +83,27 @@ func loadConfig() (config, error) {
 			errs = append(errs, fmt.Errorf("BUTTERBEAN_URL must look like https://food.example.com, got %q", raw))
 		}
 		c.auth.PublicURL = u
+	}
+	switch v := envOr("BUTTERBEAN_PASSKEYS", "off"); v {
+	case "on":
+		if c.auth.PublicURL != nil && c.auth.PublicURL.Host != "" {
+			site, err := passkey.NewSite(c.auth.PublicURL)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("BUTTERBEAN_URL: %w", err))
+			}
+			c.auth.Passkeys = &site
+		}
+	case "off":
+	default:
+		errs = append(errs, fmt.Errorf("BUTTERBEAN_PASSKEYS must be on or off, got %q", v))
+	}
+	if os.Getenv("BUTTERBEAN_PASSKEYS") != "on" || c.auth.Issuer != "" || c.auth.ClientID != "" {
+		required("BUTTERBEAN_OIDC_ISSUER")
+		required("BUTTERBEAN_OIDC_CLIENT_ID")
+	}
+	if n := len(c.auth.SetupCode); n > 0 && n < auth.MinSetupCode {
+		// Nothing else keeps strangers from trying codes.
+		errs = append(errs, fmt.Errorf("BUTTERBEAN_SETUP_CODE must have at least %d characters", auth.MinSetupCode))
 	}
 	switch v := envOr("BUTTERBEAN_OFFERS", "on"); v {
 	case "on":
@@ -173,6 +198,48 @@ func tidy(ctx context.Context, st *store.Store) {
 // backup copies the database, also while a server is using it.
 func backup() error {
 	return store.Backup(context.Background(), databasePath(), os.Args[2])
+}
+
+// recoverAccount prints a link that lets someone who lost their passkeys add a
+// new one, also while a server is using the database.
+func recoverAccount() error {
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	if cfg.auth.Passkeys == nil {
+		return errors.New("this only helps with passkeys, and BUTTERBEAN_PASSKEYS isn't on")
+	}
+	if _, err := os.Stat(cfg.db); err != nil {
+		return err // or this would make a new, empty database
+	}
+	st, err := store.Open(cfg.db)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	ctx := context.Background()
+	users, err := st.FindUsers(ctx, os.Args[2])
+	if err != nil {
+		return err
+	}
+	switch len(users) {
+	case 0:
+		return fmt.Errorf("there's nobody called %q", os.Args[2])
+	case 1:
+	default:
+		fmt.Fprintln(os.Stderr, "Several people have that name. Use one of these ids instead:")
+		for _, u := range users {
+			fmt.Fprintf(os.Stderr, "  %s  %s %s\n", u.ID, u.Name, u.Email)
+		}
+		return errors.New("no link was made")
+	}
+	token, err := st.CreatePasskeyLink(ctx, users[0].ID, store.RecoveryLinkTTL)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Send this link to %s only. It lets whoever opens it into the account, once, for 24 hours:\n\n  %s\n", users[0].Name, cfg.auth.PublicURL.JoinPath("passkey", token))
+	return nil
 }
 
 // healthcheck asks a running server on this machine how it is doing. The
