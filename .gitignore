@@ -10,3 +10,5 @@ node_modules/
 /playwright-report/
 .env
 .DS_Store
+/cloudflare/build/
+.wrangler/

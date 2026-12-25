@@ -207,6 +207,7 @@ test("leaving a household can take back what it uses", async ({ browser }) => {
   const link = await invite(anna);
   const bert = await signIn(browser, unique("Bert"));
   await join(bert, link);
+  await expect(bert.getByRole("link", { name: /Oat Lane 7/ })).toBeVisible(); // or the list would be private
   await newList(bert, "Bert's list");
   await synced(bert);
   await anna.goto("/");
