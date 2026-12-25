@@ -175,9 +175,12 @@ func TestPasskeysOfAnAccount(t *testing.T) {
 	e.anonymous().call("POST", "/auth/passkeys/challenge", body{"link": link.Token}, 404, nil)
 	list(3)
 
-	// Removing one signs out what used it, and nothing else.
+	// Removing one signs out what used it, and nothing else. A link that it
+	// made just before is no way back in.
+	other.call("POST", "/auth/links", nil, 200, &link)
 	anna.call("DELETE", path(tablet), nil, 204, nil)
 	other.call("GET", "/api/me", nil, 401, nil)
+	other.call("GET", "/auth/links/"+link.Token, nil, 404, nil)
 	other.signIn(tablet, 422)
 	list(2)
 

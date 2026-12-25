@@ -1,8 +1,8 @@
 import { render } from "preact";
 import { api, type User } from "./api.ts";
 import { App, openSession } from "./app.tsx";
-import { AddByLink, safeReturn, SignIn } from "./screens/SignIn.tsx";
-import { saveUser, savedUser } from "./session.ts";
+import { AddByLink, SignIn } from "./screens/SignIn.tsx";
+import { safeReturn, saveUser, savedUser } from "./session.ts";
 import { HttpError } from "./sync/syncer.ts";
 import { match } from "./ui/router.tsx";
 
@@ -10,7 +10,7 @@ const root = document.getElementById("app")!;
 
 async function start(): Promise<void> {
   // These come before anyone's data is opened, as they may be for someone else.
-  if (location.pathname === "/signin") return render(<SignIn returnTo={safeReturn(new URLSearchParams(location.search).get("return"))} asked />, root);
+  if (location.pathname === "/signin") return render(<SignIn returnTo={safeReturn(new URLSearchParams(location.search).get("return"), location.origin)} asked />, root);
   const link = match("/passkey/:token", location.pathname);
   if (link) return render(<AddByLink token={link["token"]!} />, root);
 

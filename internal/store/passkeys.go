@@ -248,12 +248,18 @@ func (s *Store) Passkeys(ctx context.Context, userID string) ([]Passkey, error) 
 }
 
 // RemovePasskey removes one of a user's passkeys, and signs out the devices
-// that used it. canLogin says whether people can sign in through a login
+// that used it. Whatever such a device may have started, to get in again
+// another way, stops working too. canLogin says whether people can sign in through a login
 // provider too.
 func (s *Store) RemovePasskey(ctx context.Context, userID, id string, canLogin bool) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := expectRow(tx.ExecContext(ctx, `DELETE FROM passkeys WHERE id = ? AND user_id = ?`, id, userID)); err != nil {
 			return err
+		}
+		for _, q := range []string{`DELETE FROM passkey_links WHERE user_id = ?`, `DELETE FROM passkey_challenges WHERE user_id = ?`} {
+			if _, err := tx.ExecContext(ctx, q, userID); err != nil {
+				return err
+			}
 		}
 		var issuer string
 		var left int

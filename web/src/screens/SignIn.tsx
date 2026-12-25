@@ -6,17 +6,6 @@ import { HttpError } from "../sync/syncer.ts";
 import { match } from "../ui/router.tsx";
 import { InvitedTo, joined, usedUp } from "./Invite.tsx";
 
-/** Only paths of this site, as the address may come from anyone. */
-export function safeReturn(path: string | null): string {
-  try {
-    const url = new URL(path ?? "/", location.origin);
-    if (url.origin === location.origin && url.pathname !== "/signin") return url.pathname + url.search;
-  } catch {
-    // not an address
-  }
-  return "/";
-}
-
 /** For people who aren't signed in. `asked` is when they chose to sign in, rather than just opened the app. */
 export function SignIn(props: { returnTo: string; asked?: boolean; offline?: boolean }) {
   const { returnTo } = props;
