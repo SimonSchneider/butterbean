@@ -8,6 +8,8 @@
   // Settings are the environment variables in the README. They're kept outside
   // this file, so that deploying a new version leaves them alone.
   "keep_vars": true,
+  // Every version would have an address of its own, but they'd share the data.
+  "preview_urls": false,
   "send_metrics": false,
   "observability": { "enabled": true }
 }

@@ -30,7 +30,7 @@ export class Butterbean extends DurableObject {
     if (!body) return new Response("Too large\n", { status: 413 });
     let serve;
     try {
-      ({ serve } = await this.#running());
+      ({ serve } = await this.#running(new URL(request.url)));
     } catch (err) {
       console.error(err);
       return new Response("Butterbean couldn't start. The Worker's logs say why.\n", { status: 500 });
@@ -87,23 +87,46 @@ export class Butterbean extends DurableObject {
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + minute);
   }
 
-  #running() {
-    this.#program ??= this.#start().catch((err) => {
+  /** @param {URL} [opened] the address that somebody opened */
+  #running(opened) {
+    this.#program ??= this.#settings(opened).then((settings) => this.#start(settings)).catch((err) => {
       this.#program = undefined; // the next request tries again
       throw err;
     });
     return this.#program;
   }
 
+  /**
+   * The settings for the program, with defaults that make sense here. Without
+   * BUTTERBEAN_URL, it's the first address that somebody opened. That's kept, as
+   * passkeys belong to an address.
+   * @param {URL} [opened]
+   */
+  async #settings(opened) {
+    const settings = {};
+    for (const [name, value] of Object.entries(this.env)) {
+      if (name.startsWith("BUTTERBEAN_") && typeof value === "string") settings[name] = value;
+    }
+    if (!settings.BUTTERBEAN_OIDC_ISSUER) settings.BUTTERBEAN_PASSKEYS ??= "on"; // or nobody could sign in
+    if (!settings.BUTTERBEAN_URL) {
+      let address = await this.ctx.storage.get("address");
+      if (!address && opened) {
+        if (opened.hostname !== "localhost") opened.protocol = "https:";
+        address = opened.origin;
+        await this.ctx.storage.put("address", address);
+      }
+      if (address) settings.BUTTERBEAN_URL = address;
+    }
+    return settings;
+  }
+
   /** Starts the program. This takes a request, as nothing may run before one. */
-  #start() {
+  #start(settings) {
     const { storage } = this.ctx;
     return new Promise((ready, failed) => {
       const go = new Go();
       let running = false;
-      for (const [name, value] of Object.entries(this.env)) {
-        if (name.startsWith("BUTTERBEAN_") && typeof value === "string") go.env[name] = value;
-      }
+      Object.assign(go.env, settings);
       // The program picks this up right away, before anything else can run.
       const host = {
         ready: (serve, work) => {

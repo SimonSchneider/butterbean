@@ -91,23 +91,38 @@ To restore, stop Butterbean, delete `butterbean.db-wal` and `butterbean.db-shm`,
 
 If you have no server, Butterbean also runs on [Cloudflare Workers](https://workers.cloudflare.com), database included. A household should fit in the free plan. This is new, so keep a copy of what you can't lose.
 
-You need a Cloudflare account, Go, Node 22 and make. The address is `https://butterbean.<your subdomain>.workers.dev`. You find or choose the subdomain in Cloudflare's dashboard, under Workers.
+You need a Cloudflare account and a copy (fork) of this repository on GitHub. No terminal is needed, so a phone will do.
+
+1. In Cloudflare, open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages). The address will be `https://butterbean.<your subdomain>.workers.dev`. To change the subdomain, do it now: passkeys stop working if the address changes.
+2. Choose "Create application", then GitHub, and pick the repository. Set:
+
+   | | |
+   | --- | --- |
+   | Name | `butterbean` |
+   | Build command | `make -C .. worker` |
+   | Deploy command | `npx wrangler deploy` |
+   | Root directory | `cloudflare` |
+
+   Turn off builds for other branches than `main`, and deploy.
+3. In the Worker's settings, under "Variables and Secrets", add a secret called `BUTTERBEAN_SETUP_CODE`. Make up at least 16 characters that nobody can guess.
+4. Open the address, enter your name and the setup code, and create your passkey. After that the code does nothing.
+
+Passkeys are on by default here, unless you set up a login provider. Cloudflare builds and deploys every change to `main` by itself.
+
+With a terminal, Go, Node 22 and make, this does the same:
 
 ```sh
 make worker
 cd cloudflare
 npx wrangler login
-npx wrangler deploy --var BUTTERBEAN_URL:https://butterbean.example.workers.dev --var BUTTERBEAN_PASSKEYS:on
+npx wrangler deploy
 npx wrangler secret put BUTTERBEAN_SETUP_CODE
 ```
 
-Make up the setup code as for [passkeys](#passkeys), then open the address and create the first account with it.
-
-- **Settings** are the variables above, except those about files, the database and the address to listen on. Change them in the dashboard, under the Worker's settings, and use `npx wrangler secret put` for secrets. They stay when you deploy again.
-- **To update,** get the new version, then run `make worker` and `npx wrangler deploy` in `cloudflare`.
+- **Settings** are the variables above, except those about files, the database and the address to listen on. Change them in the dashboard, under the Worker's settings. They stay when a new version is deployed.
 - **Lost every passkey?** Set `BUTTERBEAN_RECOVER` to the person's name and open Butterbean. The link is then in the Worker's logs. Remove the setting afterwards, as it makes a new link every time Butterbean starts.
 - **Backups:** Cloudflare can take the database back to any moment in the last 30 days, but there's no `backup` command, and no way yet to move the data to a server of your own or back.
-- **Use one address.** A domain of your own is better chosen before people create passkeys, as those belong to the address.
+- **Use one address.** Butterbean remembers the first one that's opened. If you want a domain of your own, set it up before that, or set `BUTTERBEAN_URL` to it before anyone creates a passkey.
 
 ## Work on it
 
