@@ -131,7 +131,7 @@ function ofOffers(names: string[]): Part {
 /** From -2 points for one star to 2 for five. */
 function ofRating(average: number | undefined): Part {
   if (average === undefined) return { points: 0 };
-  return { points: average - 3, reason: `★ ${Number(average.toFixed(1))}` };
+  return { points: average - 3, reason: `★\u00a0${Number(average.toFixed(1))}` };
 }
 
 /** From -3 points for cooked this week to 1 for not in three months. */
