@@ -87,6 +87,28 @@ Run it daily from cron or your NAS, and have your usual backup tool take the cop
 
 To restore, stop Butterbean, delete `butterbean.db-wal` and `butterbean.db-shm`, put the copy in place of `butterbean.db`, and start it again. Devices then send edits they hadn't synced yet, but not what the server had already confirmed after the backup. The same goes for photos.
 
+## Run it on Cloudflare instead
+
+If you have no server, Butterbean also runs on [Cloudflare Workers](https://workers.cloudflare.com), database included. A household should fit in the free plan. This is new, so keep a copy of what you can't lose.
+
+You need a Cloudflare account, Go, Node 22 and make. The address is `https://butterbean.<your subdomain>.workers.dev`. You find or choose the subdomain in Cloudflare's dashboard, under Workers.
+
+```sh
+make worker
+cd cloudflare
+npx wrangler login
+npx wrangler deploy --var BUTTERBEAN_URL:https://butterbean.example.workers.dev --var BUTTERBEAN_PASSKEYS:on
+npx wrangler secret put BUTTERBEAN_SETUP_CODE
+```
+
+Make up the setup code as for [passkeys](#passkeys), then open the address and create the first account with it.
+
+- **Settings** are the variables above, except those about files, the database and the address to listen on. Change them in the dashboard, under the Worker's settings, and use `npx wrangler secret put` for secrets. They stay when you deploy again.
+- **To update,** get the new version, then run `make worker` and `npx wrangler deploy` in `cloudflare`.
+- **Lost every passkey?** Set `BUTTERBEAN_RECOVER` to the person's name and open Butterbean. The link is then in the Worker's logs. Remove the setting afterwards, as it makes a new link every time Butterbean starts.
+- **Backups:** Cloudflare can take the database back to any moment in the last 30 days, but there's no `backup` command, and no way yet to move the data to a server of your own or back.
+- **Use one address.** A domain of your own is better chosen before people create passkeys, as those belong to the address.
+
 ## Work on it
 
 You need Go, Node 22 and make.
@@ -96,6 +118,7 @@ make dev-login   # a login provider that lets you in under any name
 make dev         # in another terminal: the app on http://localhost:8080
 make check test  # formatting, types, unit tests
 make e2e         # browser tests against the real binary
+make e2e-worker  # the same against the version for Cloudflare
 ```
 
 Read [the architecture](docs/architecture.md) first, then [how to add a synced entity](docs/adding-an-entity.md), which most features start with.

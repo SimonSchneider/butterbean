@@ -105,9 +105,6 @@ func recoverAccount() error {
 	if err != nil {
 		return err
 	}
-	if cfg.Auth.Passkeys == nil {
-		return errors.New("this only helps with passkeys, and BUTTERBEAN_PASSKEYS isn't on")
-	}
 	if _, err := os.Stat(cfg.DB); err != nil {
 		return err // or this would make a new, empty database
 	}
@@ -116,27 +113,11 @@ func recoverAccount() error {
 		return err
 	}
 	defer st.Close()
-	ctx := context.Background()
-	users, err := st.FindUsers(ctx, os.Args[2])
+	text, err := app.Recover(context.Background(), cfg, st, os.Args[2])
 	if err != nil {
 		return err
 	}
-	switch len(users) {
-	case 0:
-		return fmt.Errorf("there's nobody called %q", os.Args[2])
-	case 1:
-	default:
-		fmt.Fprintln(os.Stderr, "Several people have that name. Use one of these ids instead:")
-		for _, u := range users {
-			fmt.Fprintf(os.Stderr, "  %s  %s %s\n", u.ID, u.Name, u.Email)
-		}
-		return errors.New("no link was made")
-	}
-	token, err := st.CreatePasskeyLink(ctx, users[0].ID, store.RecoveryLinkTTL)
-	if err != nil {
-		return err
-	}
-	fmt.Printf("Send this link to %s only. It lets whoever opens it into the account, once, for 24 hours:\n\n  %s\n", users[0].Name, cfg.Auth.PublicURL.JoinPath("passkey", token))
+	fmt.Println(text)
 	return nil
 }
 

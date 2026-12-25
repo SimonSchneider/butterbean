@@ -128,3 +128,31 @@ func New(done context.Context, cfg Config, st *store.Store) (http.Handler, *offe
 	handler, err := server.New(done, st, auth.New(cfg.Auth, st), of, cfg.Auth.PublicURL, web.Files())
 	return handler, of, err
 }
+
+// Recover makes a link that lets someone who lost their passkeys add a new one,
+// given their name, email address or id. It returns what to tell whoever asked.
+func Recover(ctx context.Context, cfg Config, st *store.Store, who string) (string, error) {
+	if cfg.Auth.Passkeys == nil {
+		return "", errors.New("this only helps with passkeys, and BUTTERBEAN_PASSKEYS isn't on")
+	}
+	users, err := st.FindUsers(ctx, who)
+	if err != nil {
+		return "", err
+	}
+	switch len(users) {
+	case 0:
+		return "", fmt.Errorf("there's nobody called %q", who)
+	case 1:
+	default:
+		var ids strings.Builder
+		for _, u := range users {
+			fmt.Fprintf(&ids, "\n  %s  %s %s", u.ID, u.Name, u.Email)
+		}
+		return "", fmt.Errorf("several people are called %q. Use one of these ids instead:%s", who, ids.String())
+	}
+	token, err := st.CreatePasskeyLink(ctx, users[0].ID, store.RecoveryLinkTTL)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Send this link to %s only. It lets whoever opens it into the account, once, for 24 hours:\n\n  %s", users[0].Name, cfg.Auth.PublicURL.JoinPath("passkey", token)), nil
+}

@@ -4,7 +4,7 @@ Butterbean replaces AnyList: a recipe collector, meal planner and shopping list 
 
 ## Decisions
 
-- **Backend:** Go, compiled to a single binary with the web app embedded. SQLite. A small Docker image.
+- **Backend:** Go, compiled to a single binary with the web app embedded. SQLite. A small Docker image. The same code also runs on Cloudflare Workers, for those without a server.
 - **Web app:** TypeScript and Preact, designed for phones first and installable. A native app may come later.
 - **Offline first:** the app reads and writes a database on the device. Everything except imports, scraping and changing who has access works offline.
 - **Sync:** offline edits queue up and are sent on reconnecting; changes are pushed to other devices live. Edits to different items or fields all survive. On the same field, the last write wins.
