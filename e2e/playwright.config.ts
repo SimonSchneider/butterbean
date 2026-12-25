@@ -10,6 +10,8 @@ const loginPort = 8096;
 export const passkeysUrl = "http://localhost:8097";
 export const setupCode = "setup-code-for-tests";
 
+const worker = !!process.env["E2E_WORKER"];
+
 /** The binary, or the version for Cloudflare Workers, with a fresh database. */
 function server(url: string, settings: Record<string, string>) {
   const data = mkdtempSync(join(tmpdir(), "butterbean-e2e-"));
@@ -19,10 +21,10 @@ function server(url: string, settings: Record<string, string>) {
     ...settings,
   };
   const ready = `${url}/healthz`;
-  if (!process.env["E2E_WORKER"]) {
+  if (!worker) {
     return { url: ready, cwd: "..", command: "./butterbean", env: { ...env, BUTTERBEAN_URL: url, BUTTERBEAN_ADDR: host, BUTTERBEAN_DB: join(data, "test.db") } };
   }
-  // It finds out its address by itself.
+  // It finds out its address by itself, and that it needs passkeys.
   const vars = Object.entries(env).map(([name, value]) => `--var ${name}:${value}`);
   return {
     url: ready,
@@ -51,6 +53,6 @@ export default defineConfig({
       BUTTERBEAN_OIDC_CLIENT_ID: "butterbean",
       BUTTERBEAN_OIDC_CLIENT_SECRET: "dev-secret",
     }),
-    server(passkeysUrl, { BUTTERBEAN_PASSKEYS: "on", BUTTERBEAN_SETUP_CODE: setupCode }),
+    server(passkeysUrl, { ...(!worker && { BUTTERBEAN_PASSKEYS: "on" }), BUTTERBEAN_SETUP_CODE: setupCode }),
   ],
 });

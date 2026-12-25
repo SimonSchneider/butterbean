@@ -107,7 +107,7 @@ You need a Cloudflare account and a copy (fork) of this repository on GitHub. No
 3. In the Worker's settings, under "Variables and Secrets", add a secret called `BUTTERBEAN_SETUP_CODE`. Make up at least 16 characters that nobody can guess.
 4. Open the address, enter your name and the setup code, and create your passkey. After that the code does nothing.
 
-Passkeys are on unless you set `BUTTERBEAN_PASSKEYS` to `off`. Cloudflare builds and deploys every change to `main` by itself.
+Passkeys are on by default here, unless you set up a login provider. Cloudflare builds and deploys every change to `main` by itself.
 
 With a terminal, Go, Node 22 and make, this does the same:
 

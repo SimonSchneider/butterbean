@@ -103,10 +103,11 @@ export class Butterbean extends DurableObject {
    * @param {URL} [opened]
    */
   async #settings(opened) {
-    const settings = { BUTTERBEAN_PASSKEYS: "on" };
+    const settings = {};
     for (const [name, value] of Object.entries(this.env)) {
       if (name.startsWith("BUTTERBEAN_") && typeof value === "string") settings[name] = value;
     }
+    if (!settings.BUTTERBEAN_OIDC_ISSUER) settings.BUTTERBEAN_PASSKEYS ??= "on"; // or nobody could sign in
     if (!settings.BUTTERBEAN_URL) {
       let address = await this.ctx.storage.get("address");
       if (!address && opened) {
