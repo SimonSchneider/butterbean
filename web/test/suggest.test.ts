@@ -31,7 +31,7 @@ test("better rated recipes come first", async () => {
   rate(store, bad, store.userId, 1);
   rate(store, good, store.userId, 5);
   assert.deepEqual(titles(), ["Good", "Unknown", "Bad"]);
-  assert.deepEqual(reasons("Good"), ["★ 5"]);
+  assert.deepEqual(reasons("Good"), ["★\u00a05"]);
 });
 
 test("what was cooked lately comes last", async () => {

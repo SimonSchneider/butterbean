@@ -334,6 +334,7 @@ function Card(props: {
     else setBy(0);
   };
 
+  const hasIngredients = (readRecipe(store, recipe.id)?.ingredients.length ?? 0) > 0;
   const canTag = store.can("editor", recipe.scope);
   return (
     <article
@@ -363,11 +364,17 @@ function Card(props: {
       }}
       onClick={(e) => !dragged.current && !leaving.current && !(e.target as Element).closest("a") && props.onOpen()}
     >
-      {recipe.photo && <Photo id={recipe.photo} class="suggestion-photo" />}
+      {recipe.photo ? (
+        <Photo id={recipe.photo} class="suggestion-photo" />
+      ) : (
+        <div class="suggestion-photo none">
+          <Icon name="recipe" />
+        </div>
+      )}
       {Math.abs(by) > 30 && <span class={by > 0 ? "verdict yes" : "verdict"}>{by > 0 ? "Yes" : "Not now"}</span>}
       {summary}
       <div class="card-actions">
-        <button type="button">Ingredients</button>
+        <button type="button">{hasIngredients ? "Ingredients" : "Details"}</button>
         {canTag && (
           <button
             type="button"
