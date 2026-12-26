@@ -98,6 +98,8 @@ To take a household from one Butterbean to another, whichever way each of them r
 
 It makes a copy, so importing a file twice gives you everything twice, and later changes on the old server don't follow. Your own ratings stay yours. Those of others still count, but as someone else's, since accounts don't move: invite people to the new household again. Something that several households use is only shared with one of them afterwards.
 
+You can also import a file where it was exported, to go back to how things were. Choose "Replace it" there, and Butterbean shows what will be deleted before it does anything. Sharing and ratings stay.
+
 On Cloudflare's free plan, importing a few hundred recipes takes roughly a third of the database writes allowed in a day, so don't repeat it many times on the same day.
 
 ## Run it on Cloudflare instead

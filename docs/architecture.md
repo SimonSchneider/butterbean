@@ -165,9 +165,10 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 
 [transfer.ts](../web/src/transfer.ts) takes scopes to another server in one file. Both ends work on the device: an export is what the device has, and an import is ordinary edits and photos to upload. So the server needs nothing for it, and the size of a request never matters, which it would on Cloudflare.
 
-- **What's imported gets new ids**, so a file can't change anything that exists, and importing it always works. References follow. Ids that follow from what an entity is about are made again in the same way.
+- **What's imported gets new ids**, so a file can't change anything that exists, and importing it always works. The exception is replacing, below. References follow. Ids that follow from what an entity is about are made again in the same way.
 - **The exporter's ratings and swipes** become those of whoever imports the file. Others' ratings keep the id of a user who doesn't exist here, and others' swipes aren't exported.
 - **A household** in the file can become one that the user already has. That one's own rules go before the file's.
+- **Replacing** is for a file that was exported from the same household, book, list or plan, which it knows by the id. These keep their ids and who they're shared with, and only what differs from the file is written. Ratings and swipes that are here already stay, unless their recipe goes. What the file has and isn't here any more becomes a copy, as a deleted scope can't come back. Lists, books and plans that aren't in the file are left alone. The app first shows what will be deleted (`previewReplacement`).
 - **The file** is JSON followed by the photos, which are read one at a time. Types and fields that the app doesn't know are left out.
 
 ## Signing in
