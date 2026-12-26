@@ -126,7 +126,7 @@ test("recipes with ingredients on offer say so", async ({ browser }) => {
   await page.getByRole("link", { name: "Swipe" }).click();
   await expect(page.getByText("On offer: rödlök")).toBeVisible();
   const card = page.getByRole("article", { name: "Linssoppa" });
-  await expect(card.locator(".facts")).toContainText(/offers−\d+%/);
+  await expect(card).toContainText(/−\d+% with offers/);
   await page.getByRole("button", { name: "Ingredients" }).click();
   await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["3 dl linser", "1 rödlökHemköp · Rödlök · 10 kr/kg"]);
 });

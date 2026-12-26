@@ -73,8 +73,7 @@ test("meals are planned offline, from recipes and the queue", async ({ browser }
   await thursday.getByRole("button", { name: "Stew" }).click();
   await page.getByRole("button", { name: "To the queue" }).click();
   await expect(page.getByRole("link", { name: "Queue · 1" })).toBeVisible();
-  await thursday.getByRole("button", { name: "Soup" }).click();
-  await page.getByRole("link", { name: "Open the recipe" }).click();
+  await thursday.getByRole("link", { name: "Soup" }).click();
   await expect(page.getByRole("region", { name: "Ingredients" }).getByRole("status")).toHaveText("5 servings");
 
   await page.context().setOffline(false);
@@ -138,7 +137,7 @@ test("a week's meals go on a shopping list once", async ({ browser }) => {
   await page.getByRole("button", { name: "Shop for this week" }).click();
   await page.getByRole("list", { name: "Stew, Today" }).getByText("1 onion").click();
   await page.getByRole("button", { name: "Add 3 ingredients" }).click();
-  await expect(page.getByRole("region", { name: "Wednesday 23 December" }).getByRole("listitem")).toContainText("on a shopping list");
+  await expect(page.getByRole("region", { name: "Wednesday 23 December" }).getByRole("listitem")).toContainText("on a list");
   await page.getByRole("button", { name: "Open" }).click();
   await expect(page.getByRole("checkbox", { name: /beans/ })).toHaveAccessibleName(/5 dl/);
   await expect(page.getByRole("checkbox", { name: /onion/ })).toHaveAccessibleName(/1[.,]5/);

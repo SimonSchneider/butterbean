@@ -181,6 +181,14 @@ export function scaleIngredient(line: string, factor: number): string {
   return line.slice(0, a.start) + amount + (/^\p{L}/u.test(after) ? " " : "") + after;
 }
 
+/** Splits a line as it's written into the amount it starts with, if any, and the rest. */
+export function splitAmount(line: string): { amount: string; rest: string } {
+  const a = findAmount(line);
+  const rest = a?.rest.trim();
+  if (!a || !rest || !line.trimEnd().endsWith(rest)) return { amount: "", rest: line };
+  return { amount: line.trimEnd().slice(0, -rest.length).trim(), rest };
+}
+
 /** Puts another name after the amount in a line, without what the line says about preparing it. */
 export function renameIngredient(line: string, name: string): string {
   const a = findAmount(line);

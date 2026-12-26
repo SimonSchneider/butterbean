@@ -18,16 +18,18 @@ import {
   slotOf,
   slots,
   titleOf,
+  toDate,
   today,
   weekOf,
   type Slot,
 } from "../plan.ts";
-import { formatMinutes } from "../recipes/recipes.ts";
+import { formatMinutes, ratings } from "../recipes/recipes.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
+import { Photo, Thumbnail } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
-import { count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
+import { count, Icon, Screen, Sheet, Stars } from "../ui/widgets.tsx";
 import { sharedWith } from "./Lists.tsx";
 import { NewShared } from "./NewShared.tsx";
 import { Days } from "./PlanRecipe.tsx";
@@ -180,30 +182,11 @@ function Calendar(props: { plan: string }) {
           <Icon name="next" />
         </button>
       </div>
-      {days.map((day) => (
-        <section key={day} class={`day${day < now ? " past" : day === now ? " today" : ""}`} aria-label={formatDay(day)}>
-          <div class="with-action">
-            <h2>
-              {day === now && "Today, "}
-              {formatDay(day)}
-            </h2>
-            {canEdit && (
-              <button type="button" class="icon-button" aria-label={`Add to ${formatDay(day)}`} onClick={() => setAdding(day)}>
-                <Icon name="plus" />
-              </button>
-            )}
-          </div>
-          {meals.has(day) && (
-            <ul class="rows">
-              {meals.get(day)!.map((m) => (
-                <li key={m.id}>
-                  <MealRow meal={m} onEdit={canEdit ? () => setEditing(m.id) : undefined} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ))}
+      <div class="days">
+        {days.map((day) => (
+          <Day key={day} day={day} now={now} meals={meals.get(day) ?? []} onAdd={canEdit ? () => setAdding(day) : undefined} onEdit={canEdit ? setEditing : undefined} />
+        ))}
+      </div>
       {toShop.length > 0 && (
         <button type="button" class="primary wide shop" onClick={() => setShopping(true)}>
           <Icon name="list" /> Shop for {isNow ? "this week" : "these meals"}
@@ -230,34 +213,84 @@ function Calendar(props: { plan: string }) {
 
 const recipeLink = (meal: Row<"meal">) => `/recipes/${meal.recipe}${meal.servings ? `?servings=${meal.servings}` : ""}`;
 
+function Day(props: { day: string; now: string; meals: Row<"meal">[]; onAdd: (() => void) | undefined; onEdit: ((meal: string) => void) | undefined }) {
+  const { day, now, meals, onAdd, onEdit } = props;
+  const weekday = toDate(day).toLocaleDateString("en-GB", { weekday: "short" });
+  const add = `Add to ${formatDay(day)}`;
+  return (
+    <section class={`day${day < now ? " past" : day === now ? " today" : ""}`} aria-label={formatDay(day)} aria-current={day === now ? "date" : undefined}>
+      {onAdd && meals.length > 0 ? (
+        <button type="button" class="weekday" aria-label={add} onClick={onAdd}>
+          {weekday}
+          <Icon name="plus" />
+        </button>
+      ) : (
+        <span class="weekday">{weekday}</span>
+      )}
+      {meals.length > 0 ? (
+        <ul>
+          {meals.map((m) => (
+            <li key={m.id}>
+              <MealRow meal={m} onEdit={onEdit && (() => onEdit(m.id))} />
+            </li>
+          ))}
+        </ul>
+      ) : onAdd ? (
+        <button type="button" class="nothing" aria-label={add} onClick={onAdd}>
+          <Icon name="plus" /> Add a meal
+        </button>
+      ) : (
+        <span class="nothing">Nothing planned</span>
+      )}
+    </section>
+  );
+}
+
+/** Opens the recipe. What's no recipe, or one that this user can't see, opens the meal itself. */
 function MealRow(props: { meal: Row<"meal">; onEdit: (() => void) | undefined }) {
   const store = useStore();
-  const { meal } = props;
+  const { meal, onEdit } = props;
   const slot = slotOf(meal);
-  const details = [slot !== "dinner" && slots[slot], meal.recipe && meal.servings && count(meal.servings, "serving"), meal.shoppedAt && "on a shopping list", meal.note].filter(Boolean).join(" · ");
+  const title = titleOf(store, meal);
+  const recipe = meal.recipe ? store.get("recipe", meal.recipe) : undefined;
+  const minutes = (recipe?.prepMinutes ?? 0) + (recipe?.cookMinutes ?? 0);
+  const details = [
+    slot !== "dinner" && slots[slot],
+    minutes > 0 && formatMinutes(minutes),
+    meal.recipe && meal.servings && meal.servings !== recipe?.servings && count(meal.servings, "serving"),
+    meal.shoppedAt && "on a list",
+    meal.note,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const text = (
     <span>
-      {titleOf(store, meal)}
+      <strong>{title}</strong>
       {details && <small>{details}</small>}
     </span>
   );
-  if (props.onEdit) {
+  if (recipe) {
     return (
-      <button type="button" class="row-link meal" onClick={props.onEdit}>
-        {text}
-        <Icon name="more" />
-      </button>
+      <>
+        <Link href={recipeLink(meal)} class="meal">
+          <Thumbnail recipe={recipe} />
+          {text}
+        </Link>
+        {onEdit && (
+          <button type="button" class="icon-button quiet" aria-label={`Change ${title}`} onClick={onEdit}>
+            <Icon name="more" />
+          </button>
+        )}
+      </>
     );
   }
-  if (meal.recipe && store.get("recipe", meal.recipe)) {
-    return (
-      <Link href={recipeLink(meal)} class="row-link meal">
-        {text}
-        <Icon name="next" />
-      </Link>
-    );
-  }
-  return <div class="row-link meal">{text}</div>;
+  if (!onEdit) return <div class="meal">{text}</div>;
+  return (
+    <button type="button" class="meal" onClick={onEdit}>
+      {text}
+      <Icon name="more" />
+    </button>
+  );
 }
 
 function SlotField(props: { value: Slot; onChange: (slot: Slot) => void }) {
@@ -410,6 +443,7 @@ function AddMeal(props: { plan: string; day: string; onClose: () => void }) {
                       props.onClose();
                     }}
                   >
+                    <Thumbnail recipe={q.recipe ? store.get("recipe", q.recipe) : undefined} />
                     <span>{titleOf(store, q)}</span>
                     <Icon name="plus" />
                   </button>
@@ -448,6 +482,7 @@ function RecipeChoices(props: { query: string; except: Set<string | null>; onCho
         {found.slice(0, MOST).map((r) => (
           <li key={r.id}>
             <button type="button" class="row-link" onClick={() => props.onChoose(r)}>
+              <Thumbnail recipe={r} />
               <span>
                 {r.title}
                 <small>{details(r, cooked.get(r.id))}</small>
@@ -477,33 +512,37 @@ function Queue(props: { plan: string }) {
   const waiting = queue(store, props.plan);
   const canEdit = store.can("editor", props.plan);
   const cooked = lastCooked(store);
+  const stars = ratings(store);
   const chosen = waiting.find((q) => q.id === planning);
   return (
     <>
       {waiting.length === 0 && <p class="empty">Nothing in the queue. It’s for recipes you want to cook, but not on a certain day. Swipe through your recipes to fill it.</p>}
-      <ul class="rows" aria-label="Queue">
+      <ul class="tiles" aria-label="Queue">
         {waiting.map((q) => {
           const title = titleOf(store, q);
           const recipe = q.recipe ? store.get("recipe", q.recipe) : undefined;
-          const text = (
-            <span>
-              {title}
+          const average = recipe && stars.get(recipe.id)?.average;
+          const tile = (
+            <>
+              {recipe?.photo ? (
+                <Photo id={recipe.photo} class="tile" />
+              ) : (
+                <div class="tile beans" aria-hidden="true">
+                  {title}
+                </div>
+              )}
+              <strong>{title}</strong>
+              {average !== undefined && <Stars value={average} />}
               <small>{recipe ? details(recipe, cooked.get(recipe.id)) : "In a book that isn’t shared with you, or deleted"}</small>
-            </span>
+            </>
           );
           return (
             <li key={q.id}>
-              {recipe ? (
-                <Link href={`/recipes/${recipe.id}`} class="row-link">
-                  {text}
-                </Link>
-              ) : (
-                <div class="row-link">{text}</div>
-              )}
+              {recipe ? <Link href={`/recipes/${recipe.id}`}>{tile}</Link> : <div>{tile}</div>}
               {canEdit && (
-                <span class="actions">
-                  <button type="button" aria-label={`Plan ${title}`} onClick={() => setPlanning(q.id)}>
-                    Plan
+                <>
+                  <button type="button" class="round primary" aria-label={`Plan ${title}`} onClick={() => setPlanning(q.id)}>
+                    <Icon name="plan" />
                   </button>
                   <button
                     type="button"
@@ -516,7 +555,7 @@ function Queue(props: { plan: string }) {
                   >
                     <Icon name="close" />
                   </button>
-                </span>
+                </>
               )}
             </li>
           );

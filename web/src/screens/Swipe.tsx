@@ -7,13 +7,13 @@ import { allTags, readRecipe, setTag, tagKey } from "../recipes/recipes.ts";
 import { isPantry } from "../recipes/shopping.ts";
 import { maxLength } from "../schema.gen.ts";
 import { answer, isLeftOut, leaveOut, suggest, type Suggestion } from "../suggest.ts";
-import type { Row } from "../sync/store.ts";
+import type { Row, Store } from "../sync/store.ts";
 import { useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
-import { count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
+import { count, Credit, Icon, Screen, Sheet, Stars } from "../ui/widgets.tsx";
 import { needsCredit, useCost } from "./Estimates.tsx";
-import { Facts } from "./Facts.tsx";
+import { Facts, takenOff } from "./Facts.tsx";
 import { Missing } from "./Missing.tsx";
 import { RuledIngredient } from "./Rules.tsx";
 
@@ -35,13 +35,18 @@ export function Swipe() {
           Queue{waiting > 0 && ` · ${waiting}`}
         </Link>
       }
+      heading={hasGroups(store, plan.id) && <Source plan={plan} value={from} onChange={setFrom} />}
     >
       <div class="swipe">
-        <Source plan={plan} value={from} onChange={setFrom} />
         <Deck key={`${plan.id} ${from}`} plan={plan.id} from={from} />
       </div>
     </Screen>
   );
+}
+
+/** Whether there's anything to choose from, or to leave out. */
+function hasGroups(store: Store, plan: string): boolean {
+  return store.all("book").length > 1 || allTags(store).size > 0 || store.all("leftOut", plan).length > 0;
 }
 
 /** Chooses a book or a tag, as "book:…" or "tag:…", or "" for everything. */
@@ -51,7 +56,6 @@ function Source(props: { plan: Row<"plan">; value: string; onChange: (from: stri
   const plan = props.plan.id;
   const books = store.all("book").sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
   const tags = [...allTags(store)].sort(([a], [b]) => a.localeCompare(b));
-  if (books.length < 2 && tags.length === 0 && store.all("leftOut", plan).length === 0) return null;
   const without = [
     ...books.filter((b) => isLeftOut(store, plan, { book: b.id })).map((b) => b.name),
     ...tags.filter(([tag]) => isLeftOut(store, plan, { tag })).map(([, name]) => name),
@@ -263,13 +267,22 @@ function Deck(props: { plan: string; from: string }) {
       </div>
       <div class="answers">
         <button type="button" disabled={cards.length === 0} onClick={() => top.current?.leave(false)}>
-          <Icon name="close" /> Not now
+          <span>
+            <Icon name="close" />
+          </span>
+          Not now
         </button>
-        <button type="button" class="icon-button" aria-label="Undo" disabled={undos.length === 0} onClick={undo}>
-          <Icon name="undo" />
+        <button type="button" class="undo" disabled={undos.length === 0} onClick={undo}>
+          <span>
+            <Icon name="undo" />
+          </span>
+          Undo
         </button>
-        <button type="button" class="primary" disabled={cards.length === 0} onClick={() => top.current?.leave(true)}>
-          <Icon name="check" /> Yes
+        <button type="button" class="yes" disabled={cards.length === 0} onClick={() => top.current?.leave(true)}>
+          <span>
+            <Icon name="check" />
+          </span>
+          Yes
         </button>
       </div>
       {looking && <Look recipe={looking} onClose={() => setLooking(undefined)} />}
@@ -301,7 +314,7 @@ function Card(props: {
   onAnswer: (yes: boolean) => void;
 }) {
   const store = useStore();
-  const { recipe, reasons } = props.suggestion;
+  const { recipe, reasons, stars } = props.suggestion;
   const card = useRef<HTMLElement>(null);
   const drag = useRef<{ x: number; at: number; moved: boolean }>(undefined);
   const dragged = useRef(false);
@@ -322,7 +335,7 @@ function Card(props: {
   });
 
   // The same element every time, so that dragging doesn't work it all out again.
-  const summary = useMemo(() => <Summary recipe={recipe} reasons={reasons} />, [recipe, reasons.join("\n")]);
+  const summary = useMemo(() => <Summary recipe={recipe} reasons={reasons} stars={stars} />, [recipe, stars, reasons.join("\n")]);
 
   const release = (e: PointerEvent) => {
     const d = drag.current;
@@ -339,7 +352,7 @@ function Card(props: {
   return (
     <article
       ref={card}
-      class={`suggestion${props.behind ? " behind" : ""}${by === 0 ? " settled" : ""}`}
+      class={`suggestion${recipe.photo ? "" : " beans"}${props.behind ? " behind" : ""}${by === 0 ? " settled" : ""}`}
       aria-label={recipe.title}
       inert={props.behind}
       style={{ transform: by === 0 ? undefined : `translateX(${by}px) rotate(${by / 25}deg)` }}
@@ -364,21 +377,17 @@ function Card(props: {
       }}
       onClick={(e) => !dragged.current && !leaving.current && !(e.target as Element).closest("a") && props.onOpen()}
     >
-      {recipe.photo ? (
-        <Photo id={recipe.photo} class="suggestion-photo" />
-      ) : (
-        <div class="suggestion-photo none">
-          <Icon name="recipe" />
-        </div>
-      )}
+      {recipe.photo && <Photo id={recipe.photo} class="suggestion-photo" />}
       {Math.abs(by) > 30 && <span class={by > 0 ? "verdict yes" : "verdict"}>{by > 0 ? "Yes" : "Not now"}</span>}
       {summary}
       <div class="card-actions">
-        <button type="button">{hasIngredients ? "Ingredients" : "Details"}</button>
+        <button type="button">
+          {hasIngredients ? "Ingredients" : "Details"} <Icon name="up" />
+        </button>
         {canTag && (
           <button
             type="button"
-            class="icon-button"
+            class="round"
             aria-label="Tags"
             onClick={(e) => {
               e.stopPropagation();
@@ -394,17 +403,23 @@ function Card(props: {
 }
 
 /** Just what helps to decide. The ingredients are a tap away. */
-function Summary(props: { recipe: Row<"recipe">; reasons: string[] }) {
+function Summary(props: { recipe: Row<"recipe">; reasons: string[]; stars: number | undefined }) {
   const store = useStore();
   const offers = useOffers();
-  const { recipe, reasons } = props;
+  const { recipe, reasons, stars } = props;
   const used = applyRules(store, readRecipe(store, recipe.id)?.ingredients ?? []).filter((i) => !i.skip);
   const cost = useCost(used, recipe.scope);
+  const off = takenOff(cost);
   return (
     <div class="suggestion-text">
-      <h2>{recipe.title}</h2>
+      {off && <p class="off">{off} with offers</p>}
+      <h2 class={recipe.title.length > 32 ? "long" : undefined}>{recipe.title}</h2>
       <Facts recipe={recipe} ingredients={used} cost={cost} />
-      {reasons.length > 0 && <p class="hint reason">{reasons.join(" · ")}</p>}
+      {(stars !== undefined || reasons.length > 0) && (
+        <p class="reason">
+          {stars !== undefined && <Stars value={stars} />} {reasons.join(" · ")}
+        </p>
+      )}
       {needsCredit(cost, offers) && <Credit />}
     </div>
   );

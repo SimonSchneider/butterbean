@@ -12,19 +12,41 @@ export function Screen(props: {
   action?: ComponentChildren;
   children: ComponentChildren;
   footer?: ComponentChildren;
+  /** In place of the title, which is then only read aloud. */
+  heading?: ComponentChildren;
+  /** A photo that fills the top of the screen. The screen's own h1 goes below it or on it. */
+  hero?: ComponentChildren;
 }) {
   useEffect(() => {
     document.title = `${props.title} · Butterbean`;
   }, [props.title]);
+  const back = props.back && (
+    <Link href={props.back} class="icon-button" aria-label="Back" onFollow={props.returns ? (href) => goBack(href) : navigate}>
+      <Icon name="back" />
+    </Link>
+  );
+  if (props.hero) {
+    return (
+      <>
+        <header class="top floating">
+          {back}
+          {props.action}
+        </header>
+        {props.hero}
+        <main class="over-hero">
+          <SyncBanner />
+          {props.children}
+        </main>
+        {props.footer}
+      </>
+    );
+  }
   return (
     <>
       <header class="top">
-        {props.back && (
-          <Link href={props.back} class="icon-button" aria-label="Back" onFollow={props.returns ? (href) => goBack(href) : navigate}>
-            <Icon name="back" />
-          </Link>
-        )}
-        <h1>{props.title}</h1>
+        {back}
+        <h1 class={props.heading ? "unseen" : undefined}>{props.title}</h1>
+        {props.heading}
         {props.action}
       </header>
       <SyncBanner />
@@ -214,6 +236,7 @@ const icons = {
   more: "M5 12h.01M12 12h.01M19 12h.01",
   handle: "M5 9h14M5 15h14",
   next: "M9 5l7 7-7 7",
+  up: "M5 15l7-7 7 7",
   undo: "M9 5L4 10l5 5M4 10h10a5.500 5.500 0 010 11h-3",
   tag: "M4 4.500h7.500L20 13l-7 7-8.500-8.500zM8.500 8.500h.01",
   settings: "M4 8h8M18 8h2M4 16h2M12 16h8M15 5.500v5M9 13.500v5",
@@ -226,6 +249,11 @@ export function Icon(props: { name: keyof typeof icons }) {
       <path d={icons[props.name]} />
     </svg>
   );
+}
+
+/** A rating as stars, also with a part of one for an average. */
+export function Stars(props: { value: number }) {
+  return <span class="stars" role="img" aria-label={`Rated ${Number(props.value.toFixed(1))} of 5`} style={{ "--rated": `${props.value * 20}%` }} />;
 }
 
 export function count(n: number, noun: string): string {
