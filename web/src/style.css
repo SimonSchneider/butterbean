@@ -488,6 +488,44 @@ button.row-link {
   border-color: transparent;
 }
 
+button.home-card {
+  width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+.home-card > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-card .icon:first-child {
+  color: var(--accent);
+}
+
+/* Green, as butter is for what's on offer. */
+.from-home {
+  display: flex;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--accent);
+}
+
+.from-home .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.suggestion-text .from-home {
+  font-size: 0.9375rem;
+  color: #fff;
+}
+
 .with-button {
   display: flex;
   gap: 0.5rem;

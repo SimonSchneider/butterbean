@@ -121,7 +121,7 @@ test("staples aren't bought for a recipe, unless ticked, also offline", async ({
   const recipe = page.url();
 
   await page.goto("/account");
-  await page.getByRole("button", { name: /^Always at home/ }).click();
+  await page.getByRole("button", { name: /^What’s at home/ }).click();
   await page.getByRole("group", { name: "From your recipes" }).getByRole("button", { name: "socker" }).click();
   await page.getByRole("button", { name: "Add 2 staples" }).click();
   await expect(page.getByRole("list", { name: "Always at home" }).getByRole("listitem")).toHaveText(["rapsolja", "vetemjöl"]);

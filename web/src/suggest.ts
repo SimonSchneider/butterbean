@@ -4,7 +4,7 @@ import { hash } from "./lists.ts";
 import { dequeue, enqueue, formatDay, isQueued, lastCooked, swipeId, toDate, toDay } from "./plan.ts";
 import { ratings, tagKey } from "./recipes/recipes.ts";
 import { applyRules } from "./recipes/rules.ts";
-import { stockOf } from "./recipes/home.ts";
+import { needsByRecipe, stockOf, type Needs } from "./recipes/home.ts";
 import type { Row, Store } from "./sync/store.ts";
 
 const DAY = 86_400_000;
@@ -16,6 +16,8 @@ export interface Suggestion {
   reasons: string[];
   /** The average rating, if there is any. */
   stars?: number | undefined;
+  /** What it uses from home, and how much there is to buy. */
+  needs?: Needs | undefined;
 }
 
 export interface Suggestions {
@@ -32,6 +34,8 @@ export interface Options {
   /** Only recipes of this book, or with this tag. */
   book?: string | undefined;
   tag?: string | undefined;
+  /** Only recipes that use something that's at home now, staples aside. */
+  fromHome?: boolean | undefined;
   /** Brings back what the user passed on before this time. */
   againSince?: number | undefined;
   /** Whether an ingredient of this name is on offer somewhere the user shops. */
@@ -54,6 +58,8 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
   const liking = likingByTag(answers, tags);
   const offers = options.isOnOffer ? offersByRecipe(store, options.isOnOffer) : new Map<string, string[]>();
 
+  const needs = needsByRecipe(store);
+
   const isLeftOut = leavesOut(store, plan, options);
 
   const recipes: Suggestion[] = [];
@@ -63,6 +69,7 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
     const { id } = recipe;
     const own = tags.get(id) ?? [];
     if (options.tag !== undefined && !own.some((t) => tagKey(t) === tagKey(options.tag!))) continue;
+    if (options.fromHome && !needs.get(id)?.uses.length) continue;
     if (planned.has(id) || isQueued(store, plan, id)) continue;
     if (isLeftOut(recipe, own)) {
       leftOut++;
@@ -74,6 +81,7 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
       continue;
     }
     const parts = [
+      ofHome(needs.get(id)),
       ofOffers(offers.get(id) ?? []),
       ofRating(stars.get(id)?.average),
       ofCooking(cooked.get(id), today, cooked.size > 0),
@@ -87,6 +95,7 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
       points: parts.reduce((sum, p) => sum + p.points, 0),
       reasons: parts.flatMap((p) => p.reason ?? []),
       stars: stars.get(id)?.average,
+      needs: needs.get(id),
     });
   }
   recipes.sort((a, b) => b.points - a.points || (a.recipe.id < b.recipe.id ? -1 : 1));
@@ -122,6 +131,12 @@ function leavesOut(store: Store, plan: string, { book, tag }: Options): (recipe:
 interface Part {
   points: number;
   reason?: string;
+}
+
+/** From 1.5 points for one thing to 3 for three. Using something up is worth more than a discount. */
+function ofHome(needs: Needs | undefined): Part {
+  const n = Math.min(needs?.uses.length ?? 0, 3);
+  return { points: n === 0 ? 0 : 0.75 * (n + 1) };
 }
 
 /** Up to 2.25 points, for three ingredients. */
@@ -183,7 +198,7 @@ function offersByRecipe(store: Store, isOnOffer: (name: string) => boolean): Map
   const out = new Map<string, string[]>();
   const has = stockOf(store);
   for (const { recipe, name, heading, skip } of applyRules(store, store.all("ingredient"))) {
-    // An offer on flour is no reason to bake: people don't need to buy it.
+    // An offer on flour is no reason to bake: people needn't buy it.
     if (!recipe || heading || skip || !name || has(name) || !isOnOffer(name)) continue;
     const names = out.get(recipe) ?? [];
     if (!names.includes(name)) out.set(recipe, [...names, name]);

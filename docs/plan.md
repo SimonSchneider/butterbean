@@ -19,6 +19,6 @@ Butterbean replaces AnyList: a recipe collector, meal planner and shopping list 
 3. **Recipes:** recipe books, ratings, import from websites, adding ingredients to a list, importing existing AnyList data, always skipping or replacing an ingredient, and staples that needn't be bought, a screen to cook from (built).
 4. **Planning** (calendar and queue built): a meal calendar and a queue.
 5. **Prices** (Coop and Lidl offers, cost and calories built): store discounts, estimated cost and calories per recipe, recipe suggestions based on discounts. Scrapers break when stores change their sites, so each store is a separate plug-in. The stores that matter, most important first: Hemköp, Coop, Lidl, ICA.
-6. **Swipe mode** (built): surfaces recipes one at a time; a yes puts the recipe in the queue. It starts with simple, explainable scoring on ratings, how recently a recipe was cooked, discounts and past swipes.
+6. **Swipe mode** (built): surfaces recipes one at a time; a yes puts the recipe in the queue. It starts with simple, explainable scoring on what's at home, ratings, how recently a recipe was cooked, discounts and past swipes.
 
 Each feature is a pull request of its own, merged once CI passes.

@@ -110,7 +110,7 @@ Ordinary prices come from Primat's API, if there's a key. [regular.ts](../web/sr
 
 Adding ingredients to a shopping list goes through `addItem` of the list model, which combines quantities. What people have at home starts unticked there, under "You have these", so that they can still refill it.
 
-**At home.** Water, salt and pepper always count as being at home. People add their other staples, such as flour, as `atHome` entities, in the same places as rules: a household's scope, or their own `tastes`. There are no amounts, as this isn't an inventory. Ask `stockOf` in [home.ts](../web/src/recipes/home.ts) whether something is there. Staples still count in the cost, so that recipes can be compared, and in what offers save. But an offer on one gives a recipe no points.
+**At home.** Water, salt and pepper always count as being at home. People add their other staples, such as flour, as `atHome` entities, in the same places as rules: a household's scope, or their own `tastes`. Without `always`, an entity is something that's there now, which people take off when it's gone. There are no amounts and nothing changes by itself, as this isn't an inventory. Ask `stockOf` in [home.ts](../web/src/recipes/home.ts) whether something is there. Everything at home still counts in the cost, so that recipes can be compared, and in what offers save. But an offer on it gives a recipe no points. `needsByRecipe` says which things that are there now a recipe uses, and how many are left to buy. What uses the most of them comes first in the queue on screen (`homeFirst`), and `queue` itself keeps the order people added recipes in.
 
 Moving a recipe to another book gives it a new id, as entities can't change scope.
 
@@ -142,7 +142,8 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 
 | What | Points |
 | --- | --- |
-| Ingredients on offer that aren't staples | 0.75 each, for up to three |
+| Things at home now that it uses | 1.5 for one, 2.25 for two, 3 for more |
+| Ingredients on offer that aren't at home | 0.75 each, for up to three |
 | Average rating | -2 to 2, and 0 without one |
 | Last cooked | -3 for this week, rising to 1 after three months. Never is 0.5 |
 | Earlier answers about the recipe | -0.5 for each no since the last yes, up to four, or else 0.5 for a yes |
