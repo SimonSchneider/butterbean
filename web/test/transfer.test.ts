@@ -7,13 +7,13 @@ import { PhotoStorage } from "../src/photos/storage.ts";
 import { addMeal, enqueue, isQueued, lastCooked, mealsToShop, swipeId } from "../src/plan.ts";
 import { addAtHome, staples } from "../src/recipes/home.ts";
 import { savePrice } from "../src/recipes/cost.ts";
-import { createRecipe, rate, ratings, readRecipe } from "../src/recipes/recipes.ts";
+import { createRecipe, rate, ratings, readRecipe, removeRecipe } from "../src/recipes/recipes.ts";
 import { rules, saveRule } from "../src/recipes/rules.ts";
 import { answer, isLeftOut, leaveOut } from "../src/suggest.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
 import { HttpError } from "../src/sync/syncer.ts";
-import { exportFile, importFile, NotAnExport, readExport, transferable } from "../src/transfer.ts";
+import { exportFile, importFile, NotAnExport, previewReplacement, readExport, transferable } from "../src/transfer.ts";
 
 let users = 0;
 
@@ -119,7 +119,7 @@ test("a household can be added to one that's there, whose rules stay", async () 
   const mine = store.createRoot("household", { name: "Ours" });
   saveRule(store, mine, { ingredient: "cilantro", replacement: "parsley" });
   saveRule(store, "", { ingredient: "milk", replacement: "" });
-  const ids = await importFile(store, photos, await readExport(file), everything(from.store), { [from.home]: mine });
+  const ids = await importFile(store, photos, await readExport(file), everything(from.store), { into: { [from.home]: mine } });
   assert.deepEqual(store.all("household").map((h) => h.name), ["Ours"]);
   assert.deepEqual(store.scope(ids.get(from.book)!)?.households, [mine]);
   assert.equal(store.all("tastes").length, 1);
@@ -170,4 +170,77 @@ test("what this version doesn't know is left out", async () => {
   });
   const { entities } = await readExport(new Blob([`Butterbean export 1 ${json.length}\n${json}`]));
   assert.deepEqual(entities, [{ id: "list-0001", type: "list", scope: "list-0001", fields: { name: "Food" } }]);
+});
+
+/** All that's there, to compare. */
+const contents = (store: Store) =>
+  (["household", "list", "listItem", "itemRecipe", "shop", "category", "aisle", "product", "productShop", "book", "recipe", "ingredient", "step", "recipeTag", "price", "plan", "meal", "queued", "leftOut", "tastes", "ingredientRule", "atHome", "ingredientCategory", "rating", "swipe"] as const)
+    .flatMap((type) => store.all(type) as { id: string }[])
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+
+test("replacing with an unchanged file changes nothing", async () => {
+  const { store, photos } = await household();
+  const before = contents(store);
+  const file = await readExport((await exportFile(store, photos, everything(store))).file);
+  assert.deepEqual(previewReplacement(store, file, everything(store)), { removed: [], changedRecipes: 0, changedOthers: 0 });
+  const edits = store.unsyncedCount;
+  await importFile(store, photos, file, everything(store), { replace: true });
+  assert.equal(store.unsyncedCount, edits);
+  assert.deepEqual(contents(store), before);
+});
+
+test("replacing takes back what changed since the export, except ratings and answers", async () => {
+  const { store, photos, user, book, list, plan, home } = await household();
+  const before = contents(store).filter((e) => !["rating", "swipe"].includes((e as unknown as { type: string }).type));
+  const file = await readExport((await exportFile(store, photos, everything(store))).file);
+  const [stew, soup] = ["Stew", "Soup"].map((t) => store.all("recipe").find((r) => r.title === t)!);
+
+  store.update(stew!, { title: "Better stew", notes: "New" });
+  store.remove(readRecipe(store, stew!.id)!.ingredients[0]!);
+  store.create("step", book, { recipe: stew!.id, position: 9, text: "Eat." });
+  removeRecipe(store, soup!);
+  const ramen = createRecipe(store, book, { fields: { title: "Ramen" }, ingredients: [{ text: "noodles", heading: false }], steps: [], tags: [] });
+  rate(store, { id: ramen, scope: book }, user, 3);
+  rate(store, { id: stew!.id, scope: book }, user, 1);
+  rate(store, { id: stew!.id, scope: book }, "third-person", 4);
+  addItem(store, list, { name: "Candles" });
+  store.update(store.get("household", home)!, { name: "Castle" });
+  const other = store.createRoot("list", { name: "Mine" });
+
+  const { removed, changedRecipes, changedOthers } = previewReplacement(store, file, [home, list, book, plan]);
+  assert.deepEqual(removed.map((r) => r.type).sort(), ["ingredient", "listItem", "rating", "recipe", "step"]);
+  assert.deepEqual([changedRecipes, changedOthers], [1, 1]);
+
+  await importFile(store, photos, file, everything(store).filter((id) => id !== other), { replace: true });
+  const after = contents(store).filter((e) => e.id !== other && !["rating", "swipe"].includes((e as unknown as { type: string }).type));
+  assert.deepEqual(after, before);
+  const stars = Object.fromEntries(store.all("rating", book).map((r) => [r.user, r.stars]));
+  assert.deepEqual(stars, { [user]: 1, "someone-else": 2, "third-person": 4 });
+  assert.equal(store.all("swipe").length, 2);
+  assert.ok(store.get("list", other)); // what isn't in the file stays
+});
+
+test("when replacing, what was deleted comes back as a copy that the rest refers to", async () => {
+  const { store, photos, book, plan, home } = await household();
+  const roots = everything(store);
+  const file = await readExport((await exportFile(store, photos, roots)).file);
+  store.remove(store.get("book", book)!);
+  const ids = await importFile(store, photos, file, roots, { replace: true });
+  const copy = ids.get(book)!;
+  assert.notEqual(copy, book);
+  assert.deepEqual(store.scope(copy)?.households, [home]);
+  const recipes = new Set(store.all("recipe", copy).map((r) => r.id));
+  assert.ok(store.all("meal", plan).every((m) => recipes.has(m.recipe!)));
+  const soup = store.all("recipe").find((r) => r.title === "Soup")!;
+  assert.equal(store.all("queued", plan).length, 1);
+  assert.ok(isQueued(store, plan, soup.id));
+  assert.ok(isLeftOut(store, plan, { book: copy }));
+});
+
+test("someone else in the household can replace it, and ratings stay with who gave them", async () => {
+  const { store, photos, user, book } = await household();
+  const file = await readExport((await exportFile(store, photos, [book])).file);
+  const theirs = { ...file, user: "someone-else" };
+  await importFile(store, photos, theirs, [book], { replace: true });
+  assert.deepEqual(store.all("rating").map((r) => r.user).sort(), ["someone-else", user].sort());
 });

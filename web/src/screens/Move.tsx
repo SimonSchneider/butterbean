@@ -1,11 +1,11 @@
 import { useState } from "preact/hooks";
 import { openPlan, today } from "../plan.ts";
-import type { RootTypeName } from "../schema.gen.ts";
-import type { Store } from "../sync/store.ts";
-import { exportFile, importFile, isRoot, NotAnExport, readExport, transferable, type ExportFile } from "../transfer.ts";
+import type { RootTypeName, TypeName } from "../schema.gen.ts";
+import type { Row, Store } from "../sync/store.ts";
+import { exportFile, importFile, isHere, isRoot, NotAnExport, previewReplacement, readExport, transferable, type ExportFile, type Replacement } from "../transfer.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { navigate } from "../ui/router.tsx";
-import { count, Screen } from "../ui/widgets.tsx";
+import { count, Screen, Sheet } from "../ui/widgets.tsx";
 
 /** Takes everything to another Butterbean, by way of a file. */
 export function Move() {
@@ -114,7 +114,7 @@ function Import() {
   return (
     <>
       <h2>Import</h2>
-      <p>Adds what’s in an export to your account here. You can choose what to take before anything happens.</p>
+      <p>Adds what’s in an export to your account here, or replaces what it was exported from. You can choose what to take before anything happens.</p>
       <label class="field">
         <span>A file from Butterbean</span>
         <input type="file" class="file" onChange={(e) => void read(e.currentTarget.files?.[0])} />
@@ -131,31 +131,39 @@ function Import() {
 
 function Choose({ file }: { file: ExportFile }) {
   const store = useStore();
-  const { photos, toast } = useApp();
+  const { photos, status, toast } = useApp();
   const [left, setLeft] = useState<string[]>([]);
   const [into, setInto] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [wantsReplace, setReplace] = useState(true);
+  const [preview, setPreview] = useState<Replacement>();
+  const roots = file.entities.filter(isRoot);
+  // Only a file that comes from here can replace anything.
+  const here = new Set(roots.filter((r) => isHere(store, r)).map((r) => r.id));
   const mine = store
     .all("household")
     .filter((h) => store.can("editor", h.id))
     .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
-  const things = file.entities.filter(isRoot).map(({ id, type, fields }): Thing => {
+  const replace = wantsReplace && here.size > 0;
+  const things = roots.map(({ id, type, fields }): Thing => {
     const name = String(fields["name"] ?? "");
     const recipes = file.entities.filter((e) => e.scope === id && e.type === "recipe").length;
     const known = type !== "household" && type !== "tastes" && (store.all(type as "list")).some((r) => r.name === name);
-    return { id, type: type as RootTypeName, name, hint: [recipes > 0 && count(recipes, "recipe"), known && "You already have one with this name"].filter(Boolean).join(" · ") };
+    return { id, type: type as RootTypeName, name, hint: [recipes > 0 && count(recipes, "recipe"), replace ? (here.has(id) ? "Replaces yours" : "New here") : known && "You already have one with this name"].filter(Boolean).join(" · ") };
   });
   const wanted = things.filter((t) => !left.includes(t.id));
-  const households = wanted.filter((t) => t.type === "household");
+  const replaces = replace && wanted.some((t) => here.has(t.id));
+  const households = wanted.filter((t) => t.type === "household" && !(replace && here.has(t.id)));
   // A household with the same name is most likely the same one.
   const target = (h: Thing) => into[h.id] ?? mine.find((m) => m.name === h.name)?.id ?? "";
 
   if (things.length === 0) return <p class="empty">There’s nothing in this file.</p>;
   const add = async () => {
+    setPreview(undefined);
     setBusy(true);
     try {
       const existing = Object.fromEntries(households.map((h) => [h.id, target(h)] as const).filter(([, to]) => to));
-      const ids = await importFile(store, photos, file, wanted.map((t) => t.id), existing);
+      const ids = await importFile(store, photos, file, wanted.map((t) => t.id), { into: existing, replace });
       const plan = wanted.find((t) => t.type === "plan");
       if (plan) openPlan(ids.get(plan.id)!);
       void photos.sync();
@@ -164,16 +172,30 @@ function Choose({ file }: { file: ExportFile }) {
     } catch (err) {
       console.error(err);
       setBusy(false);
-      toast({ text: "The import didn’t work, so nothing was added. Is there enough space on this device?" });
+      toast({ text: "The import didn’t work, so nothing changed. Is there enough space on this device?" });
     }
   };
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void add();
+        if (replaces) setPreview(previewReplacement(store, file, wanted.map((t) => t.id)));
+        else void add();
       }}
     >
+      {here.size > 0 && (
+        <>
+          <p>This file was exported from what you have here.</p>
+          <div class="chips wrap" role="group" aria-label="What to do with what’s here">
+            <button type="button" class="chip" aria-pressed={replace} onClick={() => setReplace(true)}>
+              Replace it
+            </button>
+            <button type="button" class="chip" aria-pressed={!replace} onClick={() => setReplace(false)}>
+              Add a copy
+            </button>
+          </div>
+        </>
+      )}
       <Things label="What to import" things={things} left={left} onChange={setLeft} />
       {mine.length > 0 &&
         households.map((h) => (
@@ -189,9 +211,59 @@ function Choose({ file }: { file: ExportFile }) {
             </select>
           </label>
         ))}
-      <button type="submit" class="primary wide" disabled={busy || wanted.length === 0}>
-        {busy ? "Importing…" : "Import"}
+      {replaces && status !== "synced" && status !== "syncing" && <p class="hint">Replacing needs a connection, so that it’s clear what gets replaced.</p>}
+      <button type="submit" class="primary wide" disabled={busy || wanted.length === 0 || (replaces && status !== "synced")}>
+        {busy ? "Importing…" : replaces ? "Check and replace" : "Import"}
       </button>
+      {preview && <ConfirmReplace preview={preview} onClose={() => setPreview(undefined)} onConfirm={() => void add()} />}
     </form>
+  );
+}
+
+/** What to call things that may go. Anything else is part of one of these, or a setting. */
+const nouns: Partial<Record<TypeName, string>> = { recipe: "recipe", listItem: "shopping list item", meal: "planned meal", queued: "queued recipe", shop: "store", ingredientRule: "ingredient rule", atHome: "ingredient at home" };
+
+const nameOf = (row: Row<TypeName>): string => ("title" in row ? row.title : "ingredient" in row ? (row.ingredient ?? "") : "name" in row ? row.name : "") || "Untitled";
+
+function ConfirmReplace({ preview, onClose, onConfirm }: { preview: Replacement; onClose: () => void; onConfirm: () => void }) {
+  const { removed, changedRecipes, changedOthers } = preview;
+  const gone = (Object.entries(nouns) as [TypeName, string][])
+    .map(([type, noun]) => ({ noun, names: removed.filter((r) => r.type === type).map(nameOf).sort((a, b) => a.localeCompare(b)) }))
+    .filter((g) => g.names.length > 0);
+  const changes = [changedRecipes > 0 && count(changedRecipes, "recipe"), changedOthers > 0 && count(changedOthers, "other thing")].filter(Boolean).join(" and ");
+  return (
+    <Sheet title="Replace what’s here?" onClose={onClose}>
+      <p>Everyone who shares this gets what’s in the file. Who it’s shared with stays the same, and so do ratings of recipes that stay.</p>
+      {gone.length > 0 ? (
+        <>
+          <p>These aren’t in the file, so they’ll be deleted:</p>
+          <ul class="rows" aria-label="What will be deleted">
+            {gone.map(({ noun, names }) => (
+              <li key={noun}>
+                <span>
+                  {count(names.length, noun)}
+                  <small>
+                    {names.slice(0, 10).join(", ")}
+                    {names.length > 10 && ` and ${names.length - 10} more`}
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>Everything here is in the file too, so nothing is deleted.</p>
+      )}
+      {changes && <p>{changes} will change to what the file says. Edits made there since the export are lost.</p>}
+      <p class="hint">This can’t be undone. To be able to go back, close this and export what’s here first.</p>
+      <div class="buttons">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" class="danger" onClick={onConfirm}>
+          Replace
+        </button>
+      </div>
+    </Sheet>
   );
 }

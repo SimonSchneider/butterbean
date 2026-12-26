@@ -3,7 +3,8 @@
 // edits, which sync like any other.
 //
 // What's imported is a copy with ids of its own, so it can't get mixed up with
-// what's there, and a file can never change anything that exists.
+// what's there. Only if the user asks for that does it replace what it was
+// exported from, which then keeps its ids.
 import { aisleId, hashedNames, itemRecipeId, productShopId } from "./lists.ts";
 import type { Photos } from "./photos/photos.ts";
 import { queuedId, swipeId } from "./plan.ts";
@@ -114,11 +115,20 @@ export async function readExport(file: Blob): Promise<ExportFile> {
   }
 }
 
+/** Whether a root of the file is here already, so that the file can replace what's in it. */
+export const isHere = (store: Store, root: Pick<Saved, "id" | "type">) => store.get(root.type, root.id) !== undefined && store.can("editor", root.id);
+
+export interface ImportOptions {
+  /** Existing households to use instead of the file's, by the latter's id. */
+  into?: Record<string, string>;
+  /** Makes what's here already, by id, the same as in the file, instead of adding a copy. */
+  replace?: boolean;
+}
+
 /**
- * Adds a file's contents to what the user has.
+ * Adds a file's contents to what the user has, or replaces what they have.
  *
  * @param roots which of its roots to take
- * @param into existing households to use instead of the file's, by the latter's id
  * @returns the new ids, by the old ones
  */
 export async function importFile(
@@ -126,7 +136,7 @@ export async function importFile(
   photos: Pick<Photos, "restore">,
   file: ExportFile,
   roots: string[],
-  into: Record<string, string> = {},
+  { into = {}, replace = false }: ImportOptions = {},
 ): Promise<Map<string, string>> {
   const chosen = new Set(roots);
   const entities = file.entities.filter((e) => chosen.has(e.scope));
@@ -139,29 +149,103 @@ export async function importFile(
     // One place for personal rules is enough.
     let tastes = store.all("tastes").sort((a, b) => (a.id < b.id ? -1 : 1))[0]?.id;
     // Households come first, as the others are shared with them.
-    for (const { id, type, fields } of [...found.filter((r) => r.type === "household"), ...found.filter((r) => r.type !== "household")]) {
-      const known = type === "household" ? into[id] : type === "tastes" ? tastes : undefined;
+    for (const root of [...found.filter((r) => r.type === "household"), ...found.filter((r) => r.type !== "household")]) {
+      const { id, type, fields } = root;
+      const here = replace && isHere(store, root) ? id : undefined;
+      const known = here ?? (type === "household" ? into[id] : type === "tastes" ? tastes : undefined);
       const household = ids.get(file.households[id] ?? "");
       const made = known || store.createRoot(type as RootTypeName, fields as Partial<Types["list"]>, household);
       ids.set(id, made);
       if (type === "tastes") tastes = made;
     }
-    const rest = entities.filter((e) => !isRoot(e) && ids.has(e.scope));
-    const user = (id: unknown) => (id === file.user ? store.userId : String(id));
-    const rename = renamer(rest, ids, user);
-    for (const e of rest) {
+    const rename = renamer(entities, ids, file.user, store.userId);
+    for (const e of entities) {
+      const scope = ids.get(e.scope);
+      if (isRoot(e) || !scope || scope === e.scope) continue;
       const id = rename.id(e);
-      const scope = ids.get(e.scope)!;
       // In a household that was there already, its own rules and staples stay.
       if (!id || store.get(e.type, id)) continue;
       store.put(e.type as "step", id, scope, rename.fields(e) as Partial<Types["step"]>);
     }
+    const { added, changed, removed } = differences(store, entities, ids, rename);
+    for (const { type, id, scope, fields } of added) store.put(type as "step", id, scope, fields as Partial<Types["step"]>);
+    for (const { row, fields } of changed) store.update(row, fields as Partial<Types[TypeName]>);
+    for (const row of removed) store.remove(row);
     return ids;
   });
 }
 
-/** Gives entities new ids, in the same way as whatever made them, and has references follow. */
-function renamer(entities: Saved[], ids: Map<string, string>, user: (id: unknown) => string) {
+interface Differences {
+  added: Saved[];
+  changed: { row: Row<TypeName>; fields: Fields }[];
+  removed: Row<TypeName>[];
+}
+
+/** What it takes to make the scopes that keep their id the same as in the file. */
+function differences(store: Store, entities: Saved[], ids: Map<string, string>, rename: ReturnType<typeof renamer>): Differences {
+  const out: Differences = { added: [], changed: [], removed: [] };
+  const inPlace = entities.filter((e) => ids.get(e.scope) === e.scope);
+  const scopes = new Set(inPlace.map((e) => e.scope));
+  const current = new Map<string, Row<TypeName>>();
+  for (const type of Object.keys(defaults) as TypeName[]) for (const row of store.all(type)) if (scopes.has(row.scope)) current.set(row.id, row);
+  const kept = new Set<string>();
+  for (const e of inPlace) {
+    const id = isRoot(e) ? e.id : (rename.id(e) ?? e.id);
+    if (kept.has(id)) continue;
+    kept.add(id);
+    const row = current.get(id);
+    // What people thought of a recipe since the export still goes.
+    if (row && isOpinion(row)) continue;
+    const fields: Fields = { ...(defaults[e.type] as unknown as Fields), ...rename.fields(e) };
+    if (!row) out.added.push({ id, type: e.type, scope: e.scope, fields: rename.fields(e) });
+    else if (row.type === e.type) {
+      const now = row as unknown as Fields;
+      const other = Object.entries(fields).filter(([name, value]) => now[name] !== value);
+      if (other.length > 0) out.changed.push({ row, fields: Object.fromEntries(other) });
+    }
+  }
+  for (const row of current.values()) {
+    const goes = isOpinion(row) ? row.type === "rating" && !kept.has((row as Row<"rating">).recipe ?? "") : !kept.has(row.id);
+    if (goes) out.removed.push(row);
+  }
+  return out;
+}
+
+const isOpinion = ({ type }: Row<TypeName>) => type === "rating" || type === "swipe";
+
+/** What replacing does, for people to check beforehand. */
+export interface Replacement {
+  /** Rows that aren't in the file. */
+  removed: Row<TypeName>[];
+  /** How many recipes differ in any way. */
+  changedRecipes: number;
+  /** How many other things differ. */
+  changedOthers: number;
+}
+
+export function previewReplacement(store: Store, file: ExportFile, roots: string[]): Replacement {
+  const entities = file.entities.filter((e) => roots.includes(e.scope));
+  const ids = new Map(entities.filter(isRoot).map((r) => [r.id, isHere(store, r) ? r.id : crypto.randomUUID()] as const));
+  const { added, changed, removed } = differences(store, entities, ids, renamer(entities, ids, file.user, store.userId));
+  const gone = new Set(removed.map((r) => r.id));
+  // A recipe also differs if only its ingredients do.
+  const recipes = new Set<unknown>(changed.flatMap(({ row }) => (row.type === "recipe" ? [row.id] : [])));
+  const isPart = (type: string) => type === "ingredient" || type === "step" || type === "recipeTag";
+  for (const { type, fields } of added) if (isPart(type)) recipes.add(fields["recipe"]);
+  for (const row of [...changed.map((c) => c.row), ...removed]) if (isPart(row.type)) recipes.add((row as Row<"step">).recipe);
+  return {
+    removed,
+    changedRecipes: [...recipes].filter((id) => store.get("recipe", String(id)) && !gone.has(String(id))).length,
+    changedOthers: changed.filter(({ row }) => row.type !== "recipe" && !isPart(row.type)).length,
+  };
+}
+
+/**
+ * Gives entities new ids, in the same way as whatever made them, and has
+ * references follow. In scopes that keep their id, everything else does too.
+ */
+function renamer(all: Saved[], ids: Map<string, string>, exporter: string, importer: string) {
+  const entities = all.filter((e) => !isRoot(e) && ids.has(e.scope));
   // Ids that follow from others' ids, by what the entity says. All others are
   // either random or start with the scope's id.
   const names = hashedNames(entities.filter((e) => e.type === "product" || e.type === "listItem").map((e) => [e.scope, String(e.fields["name"] ?? "")]));
@@ -178,13 +262,15 @@ function renamer(entities: Saved[], ids: Map<string, string>, user: (id: unknown
     },
   };
   for (const { id, type, scope } of entities) {
-    if (!derived[type]) ids.set(id, id.startsWith(`${scope}-`) ? ids.get(scope)! + id.slice(scope.length) : crypto.randomUUID());
+    if (derived[type]) continue;
+    ids.set(id, ids.get(scope) === scope ? id : id.startsWith(`${scope}-`) ? ids.get(scope)! + id.slice(scope.length) : crypto.randomUUID());
   }
   const reference = (scope: string, id: string) => ids.get(id) ?? (id.startsWith(`${scope}-`) ? ids.get(scope)! + id.slice(scope.length) : id);
   const fields = ({ type, scope, fields }: Saved): Fields =>
     Object.fromEntries(
       Object.entries(fields).map(([name, value]) => {
-        if (name === "user") return [name, user(value)];
+        // Within one scope, users are who they were, whoever does the import.
+        if (name === "user") return [name, value === exporter && ids.get(scope) !== scope ? importer : value];
         // Only references are text without being "" by default. One to a
         // built-in category is to an entity that needn't exist.
         const isReference = typeof value === "string" && (defaults[type] as unknown as Fields)[name] === null;
