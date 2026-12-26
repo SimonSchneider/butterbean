@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import * as lists from "../lists.ts";
 import { maxLength } from "../schema.gen.ts";
 import { offersOn, type Found } from "../offers/offers.ts";
-import { savedShop, saveShop } from "../session.ts";
+import { hidesCrossedOff, savedShop, saveHidesCrossedOff, saveShop } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
 import { useDrag } from "../ui/drag.ts";
@@ -21,6 +21,7 @@ export function List(props: { id: string }) {
   const { toast } = useApp();
   const offers = useOffers();
   const [chosen, setChosen] = useState(() => savedShop(props.id));
+  const [hiding, setHiding] = useState(hidesCrossedOff);
   const [editing, setEditing] = useState<string>();
   const [marked, setMarked] = useState<string>();
   const [barOpen, setBarOpen] = useState(false);
@@ -58,23 +59,27 @@ export function List(props: { id: string }) {
     setChosen(id);
   };
   const items = lists.items(store, list.id).map((item) => ({ item, at: lists.shopsOf(store, list.id, item.name, shops) }));
-  const open = items.filter((i) => !i.item.checked);
-  const here = shop ? open.filter((i) => i.at.length === 0 || i.at.some((s) => s.id === shop.id)) : open;
-  const done = items.filter((i) => i.item.checked);
-  const elsewhere = open.length - here.length;
+  const here = shop ? items.filter((i) => i.at.length === 0 || i.at.some((s) => s.id === shop.id)) : items;
+  const done = here.filter((i) => i.item.checked);
+  const elsewhere = items.filter((i) => !i.item.checked && !here.includes(i)).length;
 
   const sections = lists.categories(store, list.id, shop?.id).map((c) => ({ id: c.id, name: c.name, items: [] as typeof here }));
   const other = { id: lists.otherCategory(list.id), name: "Other", items: [] as typeof here };
-  for (const i of here) {
+  // What's crossed off stays where it was, so that nothing moves under a finger.
+  for (const i of hiding ? here.filter((i) => !i.item.checked) : here) {
     const category = lists.categoryOf(store, list.id, i.item.name);
     (sections.find((s) => s.id === category) ?? other).items.push(i);
   }
   const filled = [...sections, other].filter((s) => s.items.length > 0);
+  const check = (item: Item) => {
+    store.update(item, { checked: !item.checked });
+    if (hiding && !item.checked) toast({ text: `Crossed off ${item.name}`, action: { label: "Undo", run: () => store.update(item, { checked: false }) } });
+  };
   const tap = (item: Item) => {
     const { id, at } = lastTap.current;
     const twice = id === item.id && performance.now() - at < DOUBLE_TAP;
     lastTap.current = twice ? { id: "", at: 0 } : { id: item.id, at: performance.now() };
-    if (twice) store.update(item, { checked: !item.checked });
+    if (twice) check(item);
     setMarked(twice || marked === item.id ? undefined : item.id);
   };
 
@@ -88,8 +93,9 @@ export function List(props: { id: string }) {
       showShop={!shop}
       marked={item.id === marked}
       over={item.id === drag?.id ? ([...sections, other].find((s) => s.id === drag.over)?.name ?? "") : undefined}
+      onCheck={() => check(item)}
       onTap={() => tap(item)}
-      onPointerDown={(e) => !item.checked && onPointerDown(item.id, e)}
+      onPointerDown={(e) => onPointerDown(item.id, e)}
       wasDrag={wasDrag}
       onEdit={() => setEditing(item.id)}
     />
@@ -103,7 +109,7 @@ export function List(props: { id: string }) {
       toast({ text: `Added ${name} for ${at.map((s) => s.name).join(", ")}`, action: { label: "Show", run: () => choose(undefined) } });
     } else if (result === "combined" && lists.sameName(name) !== lists.sameName(item.name)) toast({ text: `Added to ${name}` });
   };
-  const clearBasket = () => {
+  const clearDone = () => {
     const rows = done.map((i) => i.item);
     lists.removeItems(store, rows);
     toast({ text: `Cleared ${count(rows.length, "item")}`, action: { label: "Undo", run: () => store.batch(() => rows.forEach((r) => store.restore(r))) } });
@@ -115,9 +121,22 @@ export function List(props: { id: string }) {
       title={list.name}
       back="/"
       action={
-        <Link href={`/sharing/${list.id}`} class="icon-button" aria-label="Sharing and settings">
-          <Icon name="people" />
-        </Link>
+        <>
+          <button
+            type="button"
+            class="icon-button"
+            aria-label={hiding ? "Show what’s crossed off" : "Hide what’s crossed off"}
+            onClick={() => {
+              saveHidesCrossedOff(!hiding);
+              setHiding(!hiding);
+            }}
+          >
+            <Icon name={hiding ? "hidden" : "eye"} />
+          </button>
+          <Link href={`/sharing/${list.id}`} class="icon-button" aria-label="Sharing and settings">
+            <Icon name="people" />
+          </Link>
+        </>
       }
       footer={
         canEdit && (
@@ -133,7 +152,7 @@ export function List(props: { id: string }) {
                 }}
                 onCheck={() => {
                   setMarked(undefined);
-                  store.update(markedItem, { checked: !markedItem.checked });
+                  check(markedItem);
                 }}
                 onEdit={() => {
                   setMarked(undefined);
@@ -202,7 +221,6 @@ export function List(props: { id: string }) {
       )}
       {shop && <ShopOffers key={shop.id} shop={shop} canEdit={canEdit} />}
       {items.length === 0 && <p class="empty">{canEdit ? "The list is empty. Add something below." : "The list is empty."}</p>}
-      {items.length > 0 && here.length === 0 && <p class="empty">{shop && elsewhere > 0 ? `Nothing to get at ${shop.name}.` : "You’ve got everything."}</p>}
       <div class={drag ? "sections dragging" : "sections"} ref={sectionsRef}>
         {(drag ? [...sections, other] : filled).map((s) => (
           <section key={s.id} data-drop={s.id} class={drag?.over === s.id ? "over" : undefined}>
@@ -215,6 +233,7 @@ export function List(props: { id: string }) {
           </section>
         ))}
       </div>
+      {items.length > 0 && !here.some((i) => !i.item.checked) && <p class="empty">{shop && elsewhere > 0 ? `Nothing to get at ${shop.name}.` : "You’ve got everything."}</p>}
       {elsewhere > 0 && (
         <p class="empty">
           <button type="button" onClick={() => choose(undefined)}>
@@ -223,19 +242,16 @@ export function List(props: { id: string }) {
         </p>
       )}
       {done.length > 0 && (
-        <>
-          <div class="with-action">
-            <h2>In the basket</h2>
-            {canEdit && (
-              <button type="button" onClick={clearBasket}>
-                Clear
-              </button>
-            )}
-          </div>
-          <ul class="items" aria-label="In the basket">
-            {done.map(row)}
-          </ul>
-        </>
+        <div class="with-action crossed-off">
+          <p class="hint">
+            {done.length} crossed off{hiding && ", hidden"}
+          </p>
+          {canEdit && (
+            <button type="button" onClick={clearDone}>
+              Clear
+            </button>
+          )}
+        </div>
       )}
       {shops.some((s) => offers.status(s)?.credit) && <Credit />}
       {edited && <EditItem key={edited.id} item={edited} onClose={() => setEditing(undefined)} />}
@@ -255,12 +271,12 @@ function ItemRow({
   marked: boolean;
   /** While it's dragged, the category that it's over. */
   over: string | undefined;
+  onCheck: () => void;
   onTap: () => void;
   onPointerDown: (e: PointerEvent & { currentTarget: HTMLElement }) => void;
   wasDrag: () => boolean;
   onEdit: () => void;
 }) {
-  const store = useStore();
   const touched = useRef(false);
   return (
     <li
@@ -287,7 +303,7 @@ function ItemRow({
           type="checkbox"
           checked={item.checked}
           disabled={!props.canEdit}
-          onChange={(e) => store.update(item, { checked: e.currentTarget.checked })}
+          onChange={props.onCheck}
         />
         <span class="bean">
           <Icon name="check" />

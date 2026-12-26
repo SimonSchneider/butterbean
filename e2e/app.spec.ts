@@ -38,7 +38,7 @@ test("changes reach the user's other device right away", async ({ browser }) => 
   await add(phone, "Milk", "Eggs");
   await laptop.getByText("Milk").click();
   await expect(phone.getByRole("checkbox", { name: "Milk" })).toBeChecked({ timeout: 2000 });
-  await expect(phone.getByRole("list", { name: "In the basket" })).toContainText("Milk");
+  await expect(phone.getByRole("list", { name: "Dairy" })).toContainText("Milk");
   await phone.getByRole("button", { name: "Edit Eggs" }).click();
   await phone.getByRole("button", { name: "Remove" }).click();
   await expect(laptop.getByText("Eggs")).toBeHidden({ timeout: 2000 });
@@ -338,6 +338,32 @@ test("on a phone one tap marks an item, and two cross it off", async ({ browser 
   await twice("Milk");
   await expect(milk).not.toBeChecked();
   await expect(page.getByRole("region", { name: /selected/ })).toBeHidden();
+});
+
+test("what's crossed off stays in its place, and can be hidden", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newList(page, "Groceries");
+  await add(page, "Milk", "Cheese", "Bread");
+  await page.getByText("Milk", { exact: true }).click();
+  const dairy = page.getByRole("list", { name: "Dairy" }).getByRole("listitem");
+  await expect(dairy).toHaveText(["Milk", "Cheese"]);
+  await expect(page.getByRole("checkbox", { name: "Milk" })).toBeChecked();
+
+  await page.getByRole("button", { name: "Hide what’s crossed off" }).click();
+  await expect(dairy).toHaveText(["Cheese"]);
+  await expect(page.getByText("1 crossed off, hidden")).toBeVisible();
+  await page.getByText("Bread", { exact: true }).click();
+  await expect(page.getByRole("list", { name: "Bakery" })).toBeHidden();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("list", { name: "Bakery" })).toBeVisible();
+  await synced(page);
+  await page.reload();
+  await expect(dairy).toHaveText(["Cheese"]);
+  await page.getByRole("button", { name: "Show what’s crossed off" }).click();
+  await expect(dairy).toHaveText(["Milk", "Cheese"]);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(dairy).toHaveText(["Cheese"]);
 });
 
 test("an ingredient that gets another category has it on every list, offline too", async ({ browser }) => {

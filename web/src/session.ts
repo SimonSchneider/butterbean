@@ -18,7 +18,7 @@ export function saveUser(user: User): void {
 }
 
 export function forgetUser(): void {
-  for (const key of Object.keys(localStorage)) if (key === KEY || key.startsWith(SHOP) || key.startsWith(COOKING)) localStorage.removeItem(key);
+  for (const key of Object.keys(localStorage)) if (key === KEY || key === HIDE || key.startsWith(SHOP) || key.startsWith(COOKING)) localStorage.removeItem(key);
 }
 
 // Which shop a list was last filtered by. That depends on where this device
@@ -32,6 +32,16 @@ export function savedShop(list: string): string | undefined {
 export function saveShop(list: string, shop: string | undefined): void {
   if (shop) localStorage.setItem(SHOP + list, shop);
   else localStorage.removeItem(SHOP + list);
+}
+
+// Whether lists leave out what's crossed off, on this device.
+const HIDE = "butterbean.hide-crossed-off";
+
+export const hidesCrossedOff = (): boolean => localStorage.getItem(HIDE) !== null;
+
+export function saveHidesCrossedOff(hide: boolean): void {
+  if (hide) localStorage.setItem(HIDE, "1");
+  else localStorage.removeItem(HIDE);
 }
 
 // How far someone got with cooking a recipe. It's on this device only, so that

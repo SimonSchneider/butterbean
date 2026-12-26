@@ -370,7 +370,7 @@ function closerName(store: Store, list: string, a: string, b: string): string {
 
 /**
  * Puts something on a list. If it's there already the quantities are combined,
- * and if it's in the basket it comes back out. Its category follows from the
+ * and if it's crossed off it comes back. Its category follows from the
  * name, so there's no need to choose one.
  */
 export function addItem(
