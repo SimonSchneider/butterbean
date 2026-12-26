@@ -1,4 +1,5 @@
-import { useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { useRef, useState } from "preact/hooks";
 import {
   addDays,
   addMeal,
@@ -185,11 +186,11 @@ function Calendar(props: { plan: string }) {
           <Icon name="next" />
         </button>
       </div>
-      <div class="days">
+      <Weeks onTurn={(weeks) => show(addDays(days[0]!, 7 * weeks))}>
         {days.map((day) => (
           <Day key={day} day={day} now={now} meals={meals.get(day) ?? []} onAdd={canEdit ? () => setAdding(day) : undefined} onEdit={canEdit ? setEditing : undefined} />
         ))}
-      </div>
+      </Weeks>
       {toShop.length > 0 && (
         <button type="button" class="primary wide shop" onClick={() => setShopping(true)}>
           <Icon name="list" /> Shop for {isNow ? "this week" : "these meals"}
@@ -211,6 +212,77 @@ function Calendar(props: { plan: string }) {
       {adding && <AddMeal plan={props.plan} day={adding} onClose={() => setAdding(undefined)} />}
       {meal && <EditMeal key={meal.id} meal={meal} onClose={() => setEditing(undefined)} />}
     </>
+  );
+}
+
+/** How far to drag to another week, and how fast in pixels per millisecond is a flick. */
+const FAR = 90;
+const FLICK = 0.4;
+
+/** A week that turns to the next one when dragged to the left, and to the previous one to the right. */
+function Weeks(props: { onTurn: (weeks: 1 | -1) => void; children: ComponentChildren }) {
+  const card = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; at: number; moved: boolean }>(undefined);
+  const dragged = useRef(false);
+  const turning = useRef(false);
+  const [by, setBy] = useState(0);
+
+  const turn = (weeks: 1 | -1) => {
+    turning.current = true;
+    const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 140;
+    const aside = (side: number) => ({ transform: `translateX(${side * 110}%)` });
+    const next = () => {
+      props.onTurn(weeks);
+      setBy(0);
+      card.current?.animate([aside(weeks), { transform: "none" }], { duration, easing: "ease-out" });
+      turning.current = false;
+    };
+    card.current!.animate(aside(-weeks), { duration, easing: "ease-in" }).finished.then(next, next);
+  };
+
+  return (
+    // This stays where it is, so that a next swipe can start while a week still moves.
+    <div
+      class="weeks"
+      onPointerDown={(e) => {
+        dragged.current = false;
+        if (e.button === 0 && e.isPrimary && !turning.current) drag.current = { x: e.clientX, at: e.timeStamp, moved: false };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || !e.isPrimary) return;
+        if (!d.moved && Math.abs(e.clientX - d.x) < 10) return;
+        if (!d.moved) {
+          d.moved = dragged.current = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        setBy(e.clientX - d.x);
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        drag.current = undefined;
+        if (!d?.moved) return;
+        const moved = e.clientX - d.x;
+        const speed = Math.abs(moved) / Math.max(1, e.timeStamp - d.at);
+        if (Math.abs(moved) > FAR || (Math.abs(moved) > 30 && speed > FLICK)) turn(moved < 0 ? 1 : -1);
+        else setBy(0);
+      }}
+      onPointerCancel={() => {
+        drag.current = undefined;
+        setBy(0);
+      }}
+      onDragStart={(e) => e.preventDefault()} // of a link or a photo, with a mouse
+      onClickCapture={(e) => {
+        // Letting go isn't a tap on the meal under the finger.
+        if (!dragged.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      <div ref={card} class={`days${by === 0 ? " settled" : ""}`} style={{ transform: by === 0 ? undefined : `translateX(${by}px)` }}>
+        {props.children}
+      </div>
+    </div>
   );
 }
 

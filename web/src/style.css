@@ -1624,6 +1624,16 @@ input:not(:checked) ~ .wanted {
   background: var(--card);
 }
 
+.weeks {
+  touch-action: pan-y;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .days.settled {
+    transition: transform 0.2s;
+  }
+}
+
 .day {
   display: flex;
   align-items: stretch;
@@ -1869,8 +1879,8 @@ button.nothing {
   height: calc(100dvh - 10rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 
-/* Keeps a card that leaves from widening the page. */
-main:has(.swipe) {
+/* Keeps a card or a week that leaves from widening the page. */
+main:has(.swipe, .days) {
   overflow-x: clip;
 }
 
