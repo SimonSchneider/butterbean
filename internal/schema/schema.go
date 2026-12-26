@@ -74,6 +74,14 @@ var Types = []Type{
 		{Name: "quantity", Kind: String, Max: 100}, // as people write it: "2", "500 g"
 		{Name: "note", Kind: String},
 	}},
+	// Says that an item is for a recipe. Its id is made of both of theirs. The
+	// recipe is in another scope, which not everyone who sees the list may see,
+	// so its title is kept here too.
+	{Name: "itemRecipe", Fields: []Field{
+		{Name: "item", Kind: Ref},
+		{Name: "recipe", Kind: Ref},
+		{Name: "title", Kind: String, Max: 200},
+	}},
 
 	// The types below are in a list's scope too. web/src/lists.ts reads and
 	// writes them, and explains how they fit together.

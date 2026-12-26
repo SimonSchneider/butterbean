@@ -477,6 +477,18 @@ button.row-link {
   text-decoration: none;
 }
 
+.items .for {
+  display: flex;
+  gap: 0.3125rem;
+}
+
+.items .for .icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.125rem;
+}
+
 .group {
   margin-top: 1.25rem;
   color: var(--accent);

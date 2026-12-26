@@ -17,5 +17,5 @@ export function isPantry(name: string): boolean {
 
 export function addToList(store: Store, list: string, ingredients: Row<"ingredient">[], factor: number): void {
   // Not in a batch, as addItem has to see the previous ones to combine them.
-  for (const i of ingredients) addItem(store, list, toItem(i.text, factor));
+  for (const i of ingredients) addItem(store, list, toItem(i.text, factor), i.recipe ? store.get("recipe", i.recipe) : undefined);
 }

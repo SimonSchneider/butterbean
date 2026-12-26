@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guessCategory } from "../src/guess.ts";
 import * as lists from "../src/lists.ts";
+import { createRecipe, moveRecipe } from "../src/recipes/recipes.ts";
+import { addToList } from "../src/recipes/shopping.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
 
@@ -241,4 +243,65 @@ test("a household doesn't hear what's on a private list", async () => {
   lists.chooseCategory(store, shared, "Rice", categoryId(store, shared, "Baking & spices"));
   lists.chooseCategory(store, list, "Rice", categoryId(store, list, "Snacks & sweets")); // which it knows already
   assert.equal(shownUnder(store, shared, "Rice"), "Snacks & sweets");
+});
+
+/** What each open or crossed-off item is for, such as "gul lök: Soup, Stew". */
+const purposes = (store: Store, list: string) => {
+  const recipes = lists.recipesByItem(store, list);
+  return lists.items(store, list).map((i) => `${i.name}: ${(recipes.get(i.id) ?? []).map((r) => r.title).join(", ")}`);
+};
+
+async function withRecipes() {
+  const { store, list } = await newList();
+  const book = store.createRoot("book", { name: "Weekdays" });
+  const recipe = (title: string, ...texts: string[]) => {
+    const id = createRecipe(store, book, { fields: { title }, ingredients: texts.map((text) => ({ text, heading: false })), steps: [], tags: [] });
+    return { id, shop: () => addToList(store, list, store.all("ingredient", book).filter((i) => i.recipe === id), 1) };
+  };
+  return { store, list, recipe };
+}
+
+test("items say which recipes they're for", async () => {
+  const { store, list, recipe } = await withRecipes();
+  const [stew, soup] = [recipe("Stew", "1 gul lök"), recipe("Soup", "2 gula lökar")];
+  lists.addItem(store, list, { name: "Kaffe" });
+  stew.shop();
+  soup.shop();
+  soup.shop(); // twice is still one recipe
+  assert.deepEqual(purposes(store, list), ["Kaffe: ", "gul lök: Soup, Stew"]);
+
+  store.update(store.get("recipe", stew.id)!, { title: "Bean stew" });
+  assert.deepEqual(purposes(store, list)[1], "gul lök: Bean stew, Soup");
+  const moved = moveRecipe(store, store.get("recipe", stew.id)!, store.createRoot("book", { name: "Party" }));
+  const [first] = lists.recipesByItem(store, list).get(lists.items(store, list)[1]!.id)!;
+  assert.equal(first!.recipe?.id, moved);
+  // Without the recipe, as for those who can't see its book, the title is left.
+  store.remove(store.get("recipe", soup.id)!);
+  assert.deepEqual(purposes(store, list)[1], "gul lök: Bean stew, Soup");
+});
+
+test("what an item was for goes when it's bought, and comes back with undo", async () => {
+  const { store, list, recipe } = await withRecipes();
+  const [stew, soup] = [recipe("Stew", "1 gul lök"), recipe("Soup", "1 gul lök")];
+  stew.shop();
+  const undo = lists.removeItems(store, lists.items(store, list));
+  assert.equal(store.all("itemRecipe", list).length, 0);
+  undo();
+  assert.deepEqual(purposes(store, list), ["gul lök: Stew"]);
+
+  store.update(lists.items(store, list)[0]!, { checked: true });
+  assert.deepEqual(purposes(store, list), ["gul lök: Stew"]);
+  soup.shop();
+  assert.deepEqual(purposes(store, list), ["gul lök: Soup"]);
+});
+
+test("combined items are for the recipes of both", async () => {
+  const { store, list, recipe } = await withRecipes();
+  recipe("Mash", "1 kg mjölig potatis").shop();
+  recipe("Gratin", "500 g King Edward").shop();
+  lists.chooseSameAs(store, list, "King Edward", "mjölig potatis");
+  const { undo } = lists.combine(store, lists.items(store, list)[1]!)!;
+  assert.deepEqual(purposes(store, list), ["mjölig potatis: Gratin, Mash"]);
+  undo();
+  assert.deepEqual(purposes(store, list), ["mjölig potatis: Mash", "King Edward: Gratin"]);
 });

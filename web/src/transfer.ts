@@ -4,7 +4,7 @@
 //
 // What's imported is a copy with ids of its own, so it can't get mixed up with
 // what's there, and a file can never change anything that exists.
-import { aisleId, hashedNames, productShopId } from "./lists.ts";
+import { aisleId, hashedNames, itemRecipeId, productShopId } from "./lists.ts";
 import type { Photos } from "./photos/photos.ts";
 import { queuedId, swipeId } from "./plan.ts";
 import { defaults, type RootTypeName, type TypeName, type Types } from "./schema.gen.ts";
@@ -170,6 +170,7 @@ function renamer(entities: Saved[], ids: Map<string, string>, user: (id: unknown
     queued: (plan, f) => queuedId(plan, String(f["recipe"])),
     swipe: (plan, f) => swipeId(plan, String(f["user"]), String(f["recipe"])),
     leftOut: (plan, f) => leftOutId(plan, f["book"] ? { book: String(f["book"]) } : { tag: String(f["tag"]) }),
+    itemRecipe: (list, f) => itemRecipeId(list, String(f["item"]), String(f["recipe"])),
     aisle: (list, f) => aisleId(list, String(f["shop"]), String(f["category"])),
     productShop: (list, f, old) => {
       const name = names.get(String(old["product"]));

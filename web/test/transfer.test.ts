@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addItem, addShop, categories, chooseCategory, chooseShops, chosenCategory, moveCategory, shops, shopsOf } from "../src/lists.ts";
+import { addItem, addShop, categories, chooseCategory, chooseShops, chosenCategory, moveCategory, recipesByItem, shops, shopsOf } from "../src/lists.ts";
 import { Photos } from "../src/photos/photos.ts";
 import { PhotoStorage } from "../src/photos/storage.ts";
 import { addMeal, enqueue, isQueued, lastCooked, mealsToShop, swipeId } from "../src/plan.ts";
@@ -51,6 +51,8 @@ async function household() {
   rate(store, { id: stew, scope: book }, "someone-else", 2);
   savePrice(store, book, { name: "beans", kronor: 10, quantity: 500, unit: "g" });
 
+  addItem(store, list, { name: "Beans" }, store.get("recipe", stew)!);
+
   const plan = store.createRoot("plan", { name: "Meals" }, home);
   addMeal(store, plan, "2020-01-01", { recipe: store.get("recipe", stew)! });
   addMeal(store, plan, "2999-01-01", { recipe: store.get("recipe", stew)! });
@@ -92,6 +94,7 @@ test("a whole household is the same on the other server, under new ids", async (
   assert.deepEqual(ratings(store).get(stew!.id), { average: 3.5, count: 2 });
   assert.equal(store.get("rating", `${stew!.id}-${to.user}`)?.stars, 5);
   assert.equal(store.all("price", book)[0]!.kronor, 10);
+  assert.deepEqual([...recipesByItem(store, list).values()].map((r) => r.map((f) => f.recipe?.id)), [[stew!.id]]);
 
   assert.equal(lastCooked(store).get(stew!.id), "2020-01-01");
   assert.equal(mealsToShop(store, plan, ["2999-01-01"]).length, 1);
@@ -102,7 +105,7 @@ test("a whole household is the same on the other server, under new ids", async (
 
   // Nothing refers to the other server's ids, except for a photo, which never changes.
   const old = new Set(["household", "list", "book", "plan", "tastes", "recipe", "shop", "product", "ingredient"].flatMap((t) => from.store.all(t as "recipe").map((r) => r.id)));
-  for (const type of ["listItem", "aisle", "productShop", "product", "rating", "meal", "queued", "swipe", "leftOut", "ingredientRule", "ingredientCategory"] as const)
+  for (const type of ["listItem", "itemRecipe", "aisle", "productShop", "product", "rating", "meal", "queued", "swipe", "leftOut", "ingredientRule", "ingredientCategory"] as const)
     for (const row of store.all(type)) for (const value of Object.values(row)) assert.ok(![...old].some((id) => String(value).startsWith(id)), `${type}: ${value}`);
 
   await to.photos.sync();
