@@ -519,18 +519,32 @@ button.row-link {
   height: 1.125rem;
 }
 
+.home-list .add-home {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+}
+
+.home-list .add-home,
 .home-list li > button[aria-pressed] {
   flex: 1;
   min-width: 0;
   padding: 0;
   border: 0;
+  font-weight: inherit;
   text-align: left;
-  color: var(--muted);
+  color: inherit;
   background: none;
 }
 
-.home-list li > button[aria-pressed="true"] {
-  color: inherit;
+.home-list .add-home .icon {
+  color: var(--accent);
+}
+
+.home-list li > button[aria-pressed="false"] {
+  color: var(--muted);
 }
 
 .home-list [aria-pressed="true"] .icon {
@@ -538,7 +552,7 @@ button.row-link {
 }
 
 .home-list .icon-button {
-  margin-right: -0.75rem;
+  margin: 0 -0.75rem 0 -0.5rem;
 }
 
 button.home-card {

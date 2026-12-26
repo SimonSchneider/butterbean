@@ -222,6 +222,9 @@ test("what's at home moves recipes up, also offline", async ({ browser }) => {
   await expect(queued.first()).toContainText("Salad");
 
   await page.getByRole("button", { name: /^At home/ }).click();
+  const suggested = page.getByRole("group", { name: "From your recipes" });
+  await suggested.getByRole("button", { name: "Don’t suggest gurka" }).click();
+  await expect(suggested.getByRole("button", { name: "Add gurka" })).toHaveCount(0);
   await page.getByLabel("Add something").fill("kokos");
   await page.getByRole("button", { name: "Add kokosmjölk" }).click();
   await page.getByRole("button", { name: "Done" }).click();

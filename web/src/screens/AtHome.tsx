@@ -1,6 +1,6 @@
 // What people have at home: staples, and what's there now.
 import { useState } from "preact/hooks";
-import { addAtHome, staples, suggestAtHome, thereNow } from "../recipes/home.ts";
+import { addAtHome, skipAtHome, staples, suggestAtHome, thereNow } from "../recipes/home.ts";
 import { rulePlaces } from "../recipes/rules.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Row } from "../sync/store.ts";
@@ -107,16 +107,27 @@ export function AtHome(props: { always?: boolean; onClose: () => void }) {
               ))}
             </ul>
           ) : (
-            <div class="chips wrap">
+            <ul class="home-list">
               {suggested.map((name) => (
-                <button key={name} type="button" class="chip" aria-label={`Add ${name}`} onClick={() => add([name])}>
-                  <Icon name="plus" /> {name}
-                </button>
+                <li key={name}>
+                  <button type="button" class="add-home" aria-label={`Add ${name}`} onClick={() => add([name])}>
+                    <Icon name="plus" />
+                    <span>{name}</span>
+                  </button>
+                  {!text.trim() && (
+                    <button type="button" class="icon-button quiet" aria-label={`Don’t suggest ${name}`} onClick={() => skipAtHome(store, place, [name], always)}>
+                      <Icon name="close" />
+                    </button>
+                  )}
+                </li>
               ))}
-            </div>
+            </ul>
           )}
           {starting && (
-            <button type="button" class="wide" disabled={chosen.length === 0} onClick={() => add(chosen)}>
+            <button type="button" class="wide" disabled={chosen.length === 0} onClick={() => {
+                add(chosen);
+                skipAtHome(store, place, suggested.filter((name) => without.has(name)), always);
+              }}>
               Add {count(chosen.length, "staple")}
             </button>
           )}
