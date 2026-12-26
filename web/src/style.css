@@ -493,6 +493,10 @@ button.row-link {
   margin-bottom: 0;
 }
 
+.crossed-off {
+  margin-top: 1.25rem;
+}
+
 .over-hero .with-action {
   margin: 1.5rem 0 0.25rem;
 }

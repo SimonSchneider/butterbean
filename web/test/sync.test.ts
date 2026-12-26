@@ -164,6 +164,18 @@ test("deleting and undoing", async () => {
   assert.deepEqual(d.rejections, []);
 });
 
+test("trying again while offline doesn't show", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const server = new FakeServer();
+  const d = await device(server);
+  server.after = () => {
+    throw new TypeError("offline");
+  };
+  await d.syncer.request();
+  await d.syncer.request();
+  assert.deepEqual(d.statuses, ["offline"]); // or the notice would come and go
+});
+
 test("an answer that gets lost does no harm", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const server = new FakeServer();

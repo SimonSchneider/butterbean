@@ -63,7 +63,9 @@ export class Syncer {
   private async run(): Promise<void> {
     while (this.wanted && !this.stopped) {
       this.wanted = false;
-      this.setStatus("syncing");
+      // Until it works, trying again changes nothing. Else the notice about being
+      // offline would come and go, and move everything below it.
+      if (this.status === "synced") this.setStatus("syncing");
       try {
         while (await this.exchange());
         this.retryDelay = FIRST_RETRY;
