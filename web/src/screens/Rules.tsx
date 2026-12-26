@@ -1,8 +1,8 @@
 // Ingredients that people always skip or replace.
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { addAtHome, findAtHome } from "../recipes/home.ts";
 import { parseIngredient, scaleIngredient, splitAmount } from "../recipes/ingredient.ts";
-import { isPersonal, rulePlaces, rules, saveRule, type Rule, type Ruled } from "../recipes/rules.ts";
+import { isPersonal, rulePlaces, rules, saveRule, suggestIngredients, type Rule, type Ruled } from "../recipes/rules.ts";
 import { maxLength } from "../schema.gen.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Icon, Screen, Sheet } from "../ui/widgets.tsx";
@@ -126,10 +126,7 @@ export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () 
             </>
           )}
         </div>
-        <label class="field">
-          <span>Ingredient</span>
-          <input value={ingredient} maxLength={maxLength.ingredientRule.ingredient} onInput={(e) => setIngredient(e.currentTarget.value)} />
-        </label>
+        <IngredientField label="Ingredient" value={ingredient} maxLength={maxLength.ingredientRule.ingredient} onChange={setIngredient} />
         {(what === "always" || what === "now") && (
           <p class="hint">
             {what === "now" && "Recipes that use it come first in the queue and in swipe mode. "}
@@ -138,10 +135,7 @@ export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () 
         )}
         {!skip && (
           <>
-            <label class="field">
-              <span>Use instead</span>
-              <input value={replacement} maxLength={maxLength.ingredientRule.replacement} onInput={(e) => setReplacement(e.currentTarget.value)} />
-            </label>
+            <IngredientField label="Use instead" value={replacement} except={ingredient} maxLength={maxLength.ingredientRule.replacement} onChange={setReplacement} />
             <p class="hint">To convert amounts, write them in both, such as “1 chili” and “1 tsk sambal oelek”.</p>
           </>
         )}
@@ -198,5 +192,57 @@ export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () 
         </div>
       </form>
     </Sheet>
+  );
+}
+
+/** A field for an ingredient, with or without an amount, that suggests names while people type. */
+function IngredientField(props: { label: string; value: string; except?: string; maxLength: number; onChange: (value: string) => void }) {
+  const store = useStore();
+  const [typing, setTyping] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const found = typing ? suggestIngredients(store, props.value, props.except).filter((s) => s !== props.value.trim() && s.length <= props.maxLength) : [];
+  // Until another field is used. Not any sooner, or the buttons would move from under a finger.
+  useEffect(() => {
+    if (!typing) return;
+    const onFocus = (e: FocusEvent) => e.target !== input.current && e.target instanceof HTMLInputElement && setTyping(false);
+    document.addEventListener("focusin", onFocus);
+    return () => document.removeEventListener("focusin", onFocus);
+  }, [typing]);
+  return (
+    <div>
+      <label class="field">
+        <span>{props.label}</span>
+        <input
+          ref={input}
+          value={props.value}
+          maxLength={props.maxLength}
+          autocomplete="off"
+          onInput={(e) => {
+            setTyping(true);
+            props.onChange(e.currentTarget.value);
+          }}
+        />
+      </label>
+      {found.length > 0 && (
+        <div class="chips completions" role="group" aria-label={`Suggestions for ${props.label.toLowerCase()}`}>
+          {found.map((s) => (
+            <button
+              key={s}
+              type="button"
+              class="chip"
+              // Keeps the keyboard open.
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setTyping(false);
+                props.onChange(s);
+                input.current?.focus();
+              }}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

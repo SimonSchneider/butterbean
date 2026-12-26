@@ -31,8 +31,12 @@ test("ingredients are always skipped or replaced, also offline", async ({ browse
 
   await page.getByRole("button", { name: "2 röda chili" }).click();
   await page.getByRole("button", { name: "Always replace" }).click();
-  await page.getByLabel("Ingredient", { exact: true }).fill("1 chili");
-  await page.getByLabel("Use instead").fill("1 tsk sambal oelek");
+  await page.getByLabel("Ingredient", { exact: true }).fill("1 chil");
+  await page.getByRole("group", { name: "Suggestions for ingredient" }).getByRole("button", { name: "1 chili", exact: true }).click();
+  await expect(page.getByLabel("Ingredient", { exact: true })).toHaveValue("1 chili");
+  await expect(page.getByRole("group", { name: "Suggestions for ingredient" })).toBeHidden();
+  await page.getByLabel("Use instead").fill("1 tsk samb");
+  await page.getByRole("button", { name: "1 tsk sambal oelek" }).click();
   await page.getByLabel("Goes for").selectOption("Only me");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(line.nth(1)).toHaveText("2 tsk sambal oelekInstead of 2 röda chili");

@@ -2,11 +2,12 @@
 // instead. Recipes stay as they're written. Whatever shows or counts what's
 // really used goes through applyRules.
 import { hash, meaning, ownPlace, sameName } from "../lists.ts";
-import { covers, readName } from "../names.ts";
+import { guessCategory } from "../guess.ts";
+import { covers, nameKey, readName } from "../names.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { times } from "./cost.ts";
-import { containers, decilitres, findFood, grams } from "./energy.ts";
+import { containers, decilitres, findFood, foodNames, grams } from "./energy.ts";
 import { parseIngredient, renameIngredient, scaleIngredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
 
@@ -78,6 +79,42 @@ export function replace(line: string, rule: Pick<Rule, "ingredient" | "replaceme
   const counted = (unit === "" || unit === "pcs") && Boolean(food?.piece && findFood(meant(to.name))?.piece);
   return measured || counted ? renameIngredient(line, to.name) : to.name;
 }
+
+/**
+ * Completes the name in what someone is typing, and keeps its amount: "1 tsk sam"
+ * gives "1 tsk sambal oelek". It knows the ingredients of all recipes, what's on
+ * lists, what other rules use instead, and common foods, as people often replace
+ * with something that's in none of their recipes. The best match comes first.
+ */
+export function suggestIngredients(store: Store, text: string, except = "", max = 6): string[] {
+  const query = sameName(parseIngredient(text).name);
+  if (!query) return [];
+  const found = new Map<string, { name: string; rank: number; uses: number }>();
+  const key = (name: string) => nameKey(meaning(store, name));
+  const add = (name: string, uses: number) => {
+    const plain = sameName(name);
+    if (!plain.includes(query)) return;
+    const rank = plain === query ? 0 : plain.startsWith(query) ? 1 : plain.includes(` ${query}`) ? 2 : 3;
+    const same = found.get(key(name));
+    if (!same) found.set(key(name), { name, rank, uses });
+    else {
+      // The shortest is the plainest: "chili" and not "chilipeppar". What people write goes before what the app calls it.
+      if (uses >= Math.min(same.uses, 1) && (rank < same.rank || (rank === same.rank && name.length < same.name.length))) Object.assign(same, { name, rank });
+      same.uses += uses;
+    }
+  };
+  for (const { name, heading } of store.all("ingredient")) if (!heading) add(name, 1);
+  for (const r of store.all("ingredientRule")) add(parseIngredient(r.replacement).name, 1);
+  for (const { name } of [...store.all("product"), ...store.all("listItem")]) if (!inedible.has(guessCategory(name))) add(name, 1);
+  for (const name of foodNames()) add(name, 0);
+  if (except) found.delete(key(parseIngredient(except).name));
+  return [...found.values()]
+    .sort((a, b) => a.rank - b.rank || b.uses - a.uses || a.name.length - b.name.length || a.name.localeCompare(b.name))
+    .slice(0, max)
+    .map(({ name }) => renameIngredient(text.trim(), name));
+}
+
+const inedible = new Set<ReturnType<typeof guessCategory>>(["cleaning", "care", "baby", "pets"]);
 
 /** Where a rule can go: households the user can edit, and "" for only the user. */
 export function rulePlaces(store: Store): { id: string; name: string }[] {
