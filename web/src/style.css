@@ -1378,6 +1378,21 @@ input:not(:checked) ~ .wanted {
   height: 1.1875rem;
 }
 
+/* On the counter, but not prepared yet: a bean that's half full. */
+.cook input:indeterminate + .bean {
+  border-color: var(--on-butter);
+  background: linear-gradient(to right, var(--butter) 50%, transparent 50%);
+}
+
+.cook details p,
+.gathering section p {
+  padding-bottom: 0.625rem;
+}
+
+.cook details p {
+  padding-inline: 1rem;
+}
+
 .cook .text {
   flex: 1;
   min-width: 0;

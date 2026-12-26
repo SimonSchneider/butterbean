@@ -128,7 +128,7 @@ A recipe's `photo` field holds the id of its photo, and syncs like any field. Th
 
 On the server, photos are in the database, so a backup is one file. Anyone signed in can get a photo by its id, but ids are random and only found in recipes. The server deletes a photo when no recipe has had it for 30 days.
 
-[Cook.tsx](../web/src/screens/Cook.tsx) is the screen to cook from: all steps at once, to tick off in any order. [cook.ts](../web/src/recipes/cook.ts) reads from a step's text which ingredients it needs and which times are worth a timer. An ingredient goes with the first step that mentions it, and what could be one of several isn't guessed. How far someone got stays on the device for twelve hours. Timers only ring while the screen is open, so it keeps the phone awake. Finishing puts a meal on today's calendar, unless the recipe is planned for today already.
+[Cook.tsx](../web/src/screens/Cook.tsx) is the screen to cook from: all steps at once, to tick off in any order. [cook.ts](../web/src/recipes/cook.ts) reads from a step's text which ingredients it needs and which times are worth a timer. An ingredient goes with the first step that mentions it, and what could be one of several isn't guessed. Ingredients are ticked twice, as people first take everything out and then prepare it: half a bean is on the counter, and a full one is prepared. How far someone got stays on the device for twelve hours. Timers only ring while the screen is open, so it keeps the phone awake. Finishing puts a meal on today's calendar, unless the recipe is planned for today already.
 
 ## Meal plans
 

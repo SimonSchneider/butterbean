@@ -29,11 +29,23 @@ test("a recipe is cooked offline, with its steps in any order", async ({ browser
   await expect(mash).toHaveText([/Boil the potatoes.*2 kg potatoes/, /Mash them.*2 dl milk/]);
   await expect(fish).toHaveText([/800 g salmon/]);
 
+  // Everything is taken out first, and then prepared.
+  const potatoes = page.getByRole("checkbox", { name: "2 kg potatoes" });
+  const salmon = page.getByRole("checkbox", { name: "800 g salmon" });
+  await page.getByRole("list", { name: "Ingredients" }).getByText("potatoes").click();
+  await expect(potatoes).toBeChecked({ indeterminate: true });
+  await expect(page.getByText("1 of 3 taken out")).toBeVisible();
+  await page.getByRole("list", { name: "Ingredients" }).getByText("salmon").click();
+  await page.getByRole("list", { name: "Ingredients" }).getByText("milk").click();
+  await page.getByRole("list", { name: "Ingredients" }).getByText("potatoes").click();
+  await expect(potatoes).toBeChecked();
+  await expect(page.getByText("Everything’s out, 1 of 3 prepared")).toBeVisible();
+
   // The last step first, while the first one's timer runs.
   await mash.getByRole("button", { name: "Start a timer for 20 minutes" }).click();
   await fish.getByRole("button", { name: "Start a timer for 15 minutes" }).click();
   await fish.getByText("Bake the salmon").click();
-  await expect(page.getByText("1 of 3")).toBeVisible();
+  await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   await expect(fish.getByRole("checkbox")).toBeChecked();
   const timers = page.getByRole("list", { name: "Timers" }).getByRole("listitem");
   await expect(timers).toHaveCount(2);
@@ -41,17 +53,24 @@ test("a recipe is cooked offline, with its steps in any order", async ({ browser
   await expect(timers.first()).toContainText("Time’s up");
   await expect(timers.last()).toContainText(/[34]:\d\d/);
   await page.getByRole("button", { name: "Stop the timer of step 3" }).click();
-  await page.getByText("Ingredients", { exact: true }).click();
-  await page.getByText("2 kg potatoes").first().click();
 
   // It's all still there after looking at something else.
   await page.reload();
-  await expect(page.getByText("1 of 3")).toBeVisible();
+  await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   await expect(timers).toHaveCount(1);
+  await expect(potatoes).toBeHidden(); // the list is open only at the start
+  await page.getByText("Ingredients", { exact: true }).click();
+  await expect(potatoes).toBeChecked();
+  await expect(salmon).toBeChecked({ indeterminate: true });
+  // A third tap takes it back.
+  await page.getByRole("list", { name: "Ingredients" }).getByText("potatoes").click();
+  await expect(potatoes).not.toBeChecked();
+  await expect(potatoes).not.toBeChecked({ indeterminate: true });
+  await expect(page.getByText("2 of 3 taken out")).toBeVisible();
   await page.getByRole("link", { name: "Back" }).click();
   await page.getByRole("link", { name: "Continue cooking" }).click();
   await fish.getByText("Bake the salmon").click();
-  await expect(page.getByText("0 of 3")).toBeVisible();
+  await expect(page.getByText("0 of 3", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Finish" }).click();
   await page.getByRole("button", { name: "4 stars" }).click();

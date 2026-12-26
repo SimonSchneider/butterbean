@@ -27,6 +27,8 @@ export function Cook(props: { id: string }) {
     const saved = savedCooking(props.id) ?? { at: 0, done: [], gathered: [], timers: [] };
     return { ...saved, servings: plannedServings() ?? saved.servings };
   });
+  // Cooking starts with getting everything out. After that the list is people's own to open and close.
+  const [startsOpen] = useState(cooking.done.length === 0);
   const [cooked, setCooked] = useState<Cooked>();
   const wide = useWide();
   useAwake(!cooked);
@@ -45,6 +47,16 @@ export function Cook(props: { id: string }) {
   const servings = cooking.servings ?? usual;
   const scaled = (text: string) => splitAmount(scaleIngredient(text, servings / usual));
   const used = applyRules(store, full.ingredients).filter((i) => !i.skip);
+  const lines = used.filter((i) => !i.heading);
+  const prepared = cooking.prepared ?? [];
+  const nPrepared = lines.filter((i) => prepared.includes(i.id)).length;
+  const nGathered = lines.filter((i) => prepared.includes(i.id) || cooking.gathered.includes(i.id)).length;
+  /** The first tap says that it's on the counter, the second that it's prepared, and the third takes both back. */
+  const tap = (id: string) => {
+    if (prepared.includes(id)) change({ gathered: cooking.gathered.filter((i) => i !== id), prepared: prepared.filter((i) => i !== id) });
+    else if (cooking.gathered.includes(id)) change({ prepared: [...prepared, id] });
+    else change({ gathered: [...cooking.gathered, id] });
+  };
   const needs = ingredientsOfSteps(steps, used);
   const all = steps.filter((s) => !s.heading);
   const number = new Map(all.map((s, i) => [s.id, i]));
@@ -52,29 +64,42 @@ export function Cook(props: { id: string }) {
   const next = all.find((s) => !cooking.done.includes(s.id))?.id;
   const timers = <Timers timers={cooking.timers} onChange={(timers) => change({ timers })} />;
   const ingredients = (
-    <ul aria-label="Ingredients">
-      {used.map((i) => {
-        if (i.heading) {
+    <>
+      <p class="hint" role="status">
+        {/* Each fits on one line, or the list would jump away from under the finger. */}
+        {nGathered === 0
+          ? "Tap when out, again when prepared"
+          : nGathered < lines.length
+            ? `${nGathered} of ${lines.length} taken out`
+            : nPrepared < lines.length
+              ? `Everything’s out, ${nPrepared} of ${lines.length} prepared`
+              : "Everything’s prepared"}
+      </p>
+      <ul aria-label="Ingredients">
+        {used.map((i) => {
+          if (i.heading) {
+            return (
+              <li key={i.id} class="heading">
+                {i.text}
+              </li>
+            );
+          }
+          const { amount, rest } = scaled(i.text);
+          const isPrepared = prepared.includes(i.id);
           return (
-            <li key={i.id} class="heading">
-              {i.text}
+            <li key={i.id}>
+              <label>
+                <input type="checkbox" checked={isPrepared} indeterminate={!isPrepared && cooking.gathered.includes(i.id)} onChange={() => tap(i.id)} />
+                <Bean />
+                <span class="text">
+                  {amount && <strong>{amount}</strong>} {rest}
+                </span>
+              </label>
             </li>
           );
-        }
-        const { amount, rest } = scaled(i.text);
-        return (
-          <li key={i.id}>
-            <label>
-              <input type="checkbox" checked={cooking.gathered.includes(i.id)} onChange={() => change({ gathered: toggle(cooking.gathered, i.id) })} />
-              <Bean />
-              <span class="text">
-                {amount && <strong>{amount}</strong>} {rest}
-              </span>
-            </label>
-          </li>
-        );
-      })}
-    </ul>
+        })}
+      </ul>
+    </>
   );
   return (
     <Screen
@@ -92,7 +117,7 @@ export function Cook(props: { id: string }) {
       <div class={wide ? "cook with-room" : "cook"}>
         {wide && (
           <div class="gathering">
-            {used.some((i) => !i.heading) && (
+            {lines.length > 0 && (
               <section>
                 <div class="with-action">
                   <h2>Ingredients</h2>
@@ -104,8 +129,8 @@ export function Cook(props: { id: string }) {
             {timers}
           </div>
         )}
-        {!wide && used.some((i) => !i.heading) && (
-          <details>
+        {!wide && lines.length > 0 && (
+          <details open={startsOpen}>
             <summary>
               <strong>Ingredients</strong>
               <span class="hint">{formatServings(recipe, servings)}</span>
