@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addDays, addMeal, enqueue, isQueued, toDate } from "../src/plan.ts";
+import { addAtHome } from "../src/recipes/home.ts";
 import { parseIngredientLines } from "../src/recipes/lines.ts";
 import { createRecipe, moveRecipe, rate, readRecipe, setTag } from "../src/recipes/recipes.ts";
 import { saveRule } from "../src/recipes/rules.ts";
@@ -147,6 +148,15 @@ test("offers count for what's used instead, and not for what's skipped", async (
   saveRule(store, "", { ingredient: "koriander", replacement: "" });
   saveRule(store, "", { ingredient: "smör", replacement: "margarin" });
   assert.deepEqual(reasons("Soup", { isOnOffer: (name) => ["koriander", "smör", "margarin"].includes(name) }), ["On offer: margarin"]);
+});
+
+test("offers on staples are no reason to cook something", async () => {
+  const { store, recipe, reasons } = await setUp();
+  recipe("Bread", { ingredients: "5 dl vetemjöl\n50 g jäst" });
+  const isOnOffer = () => true;
+  assert.deepEqual(reasons("Bread", { isOnOffer }), ["On offer: vetemjöl, jäst"]);
+  addAtHome(store, "", ["vetemjöl"]);
+  assert.deepEqual(reasons("Bread", { isOnOffer }), ["On offer: jäst"]);
 });
 
 test("tags and books can be left out, unless asked for", async () => {

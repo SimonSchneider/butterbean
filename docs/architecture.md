@@ -108,7 +108,9 @@ Ordinary prices come from Primat's API, if there's a key. [regular.ts](../web/sr
 
 **Skipping and replacing.** People can always skip an ingredient, or always use another instead. An `ingredientRule` is in a household's scope and goes for all its members, or in the scope of a person's own `tastes` root, which is never shared. A person's own rule goes first. Recipes keep their text: [rules.ts](../web/src/recipes/rules.ts) works out what's used each time. Whatever shows, counts or buys ingredients calls its `applyRules` first, which finds the rule by name with `meaning` and `covers`, so that cost, calories, offers and shopping go by the replacement. If a rule doesn't say how to convert an amount and it can't simply be kept, the replacement has none.
 
-Adding ingredients to a shopping list goes through `addItem` of the list model, which combines quantities. [shopping.ts](../web/src/recipes/shopping.ts) leaves out what people have at home, such as water and salt, unless they tick it.
+Adding ingredients to a shopping list goes through `addItem` of the list model, which combines quantities. What people have at home starts unticked there, under "You have these", so that they can still refill it.
+
+**At home.** Water, salt and pepper always count as being at home. People add their other staples, such as flour, as `atHome` entities, in the same places as rules: a household's scope, or their own `tastes`. There are no amounts, as this isn't an inventory. Ask `stockOf` in [home.ts](../web/src/recipes/home.ts) whether something is there. Staples still count in the cost, so that recipes can be compared, and in what offers save. But an offer on one gives a recipe no points.
 
 Moving a recipe to another book gives it a new id, as entities can't change scope.
 
@@ -140,7 +142,7 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 
 | What | Points |
 | --- | --- |
-| Ingredients on offer | 0.75 each, for up to three |
+| Ingredients on offer that aren't staples | 0.75 each, for up to three |
 | Average rating | -2 to 2, and 0 without one |
 | Last cooked | -3 for this week, rising to 1 after three months. Never is 0.5 |
 | Earlier answers about the recipe | -0.5 for each no since the last yes, up to four, or else 0.5 for a yes |

@@ -88,12 +88,16 @@ export function rulePlaces(store: Store): { id: string; name: string }[] {
   return [...households.map((h) => ({ id: h.id, name: `Everyone in ${h.name}` })), { id: "", name: "Only me" }];
 }
 
+/** The scope for what's only about the user. Makes one if there's none. */
+export function ownPlace(store: Store): string {
+  return store.all("tastes").sort((a, b) => (a.id < b.id ? -1 : 1))[0]?.id ?? store.createRoot("tastes", { name: "Only me" });
+}
+
 /** Adds a rule, or changes the given one. An empty replacement means to skip the ingredient. */
 export function saveRule(store: Store, household: string, fields: { ingredient: string; replacement: string }, before?: Rule): void {
   store.batch(() => {
-    const own = () => store.all("tastes").sort((a, b) => (a.id < b.id ? -1 : 1))[0]?.id ?? store.createRoot("tastes", { name: "Only me" });
     // Two devices can each have made a place for personal rules. A rule stays where it is.
-    const scope = household || (before && isPersonal(store, before) ? before.scope : own());
+    const scope = household || (before && isPersonal(store, before) ? before.scope : ownPlace(store));
     const id = ruleId(scope, fields.ingredient);
     if (before && before.id !== id) store.remove(before);
     store.put("ingredientRule", id, scope, fields);

@@ -127,6 +127,11 @@ export interface Types {
     ingredient: string;
     replacement: string;
   };
+  atHome: {
+    name: string;
+    always: boolean;
+    addedAt: number | null;
+  };
 }
 
 export type TypeName = keyof Types;
@@ -157,6 +162,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   leftOut: { book: null, tag: "" },
   tastes: { name: "" },
   ingredientRule: { ingredient: "", replacement: "" },
+  atHome: { name: "", always: false, addedAt: null },
 };
 
 /** Longest value the server accepts, for use as an input's maxLength. */
@@ -183,4 +189,5 @@ export const maxLength = {
   leftOut: { tag: 50 },
   tastes: { name: 100 },
   ingredientRule: { ingredient: 200, replacement: 200 },
+  atHome: { name: 200 },
 } as const;

@@ -4,7 +4,7 @@ import { hash } from "./lists.ts";
 import { dequeue, enqueue, formatDay, isQueued, lastCooked, swipeId, toDate, toDay } from "./plan.ts";
 import { ratings, tagKey } from "./recipes/recipes.ts";
 import { applyRules } from "./recipes/rules.ts";
-import { isPantry } from "./recipes/shopping.ts";
+import { stockOf } from "./recipes/home.ts";
 import type { Row, Store } from "./sync/store.ts";
 
 const DAY = 86_400_000;
@@ -181,8 +181,10 @@ function likingByTag(answers: Map<string, Row<"swipe">>, tags: Map<string, strin
 
 function offersByRecipe(store: Store, isOnOffer: (name: string) => boolean): Map<string, string[]> {
   const out = new Map<string, string[]>();
+  const has = stockOf(store);
   for (const { recipe, name, heading, skip } of applyRules(store, store.all("ingredient"))) {
-    if (!recipe || heading || skip || !name || isPantry(name) || !isOnOffer(name)) continue;
+    // An offer on flour is no reason to bake: people don't need to buy it.
+    if (!recipe || heading || skip || !name || has(name) || !isOnOffer(name)) continue;
     const names = out.get(recipe) ?? [];
     if (!names.includes(name)) out.set(recipe, [...names, name]);
   }

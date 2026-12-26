@@ -5,6 +5,7 @@ import { addItem, addShop, categories, chooseCategory, chooseShops, chosenCatego
 import { Photos } from "../src/photos/photos.ts";
 import { PhotoStorage } from "../src/photos/storage.ts";
 import { addMeal, enqueue, isQueued, lastCooked, mealsToShop, swipeId } from "../src/plan.ts";
+import { addAtHome, staples } from "../src/recipes/home.ts";
 import { savePrice } from "../src/recipes/cost.ts";
 import { createRecipe, rate, ratings, readRecipe } from "../src/recipes/recipes.ts";
 import { rules, saveRule } from "../src/recipes/rules.ts";
@@ -60,6 +61,8 @@ async function household() {
   leaveOut(store, plan, { tag: "easy" }, true);
   saveRule(store, home, { ingredient: "cilantro", replacement: "" });
   saveRule(store, "", { ingredient: "onion", replacement: "leek" });
+  addAtHome(store, home, ["flour"]);
+  addAtHome(store, "", ["cumin"]);
   return { ...d, home, list, book, plan, photo };
 }
 
@@ -118,6 +121,7 @@ test("a household can be added to one that's there, whose rules stay", async () 
   assert.deepEqual(store.scope(ids.get(from.book)!)?.households, [mine]);
   assert.equal(store.all("tastes").length, 1);
   assert.deepEqual(rules(store).map((r) => r.ingredient + r.replacement), ["milk", "onionleek", "cilantroparsley"]);
+  assert.deepEqual(staples(store).map((h) => [h.name, h.scope === mine]), [["cumin", false], ["flour", true]]);
 });
 
 test("only what's chosen is exported and imported", async () => {
