@@ -146,11 +146,13 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 | Ingredients on offer that aren't at home | 0.75 each, for up to three |
 | Average rating | -2 to 2, and 0 without one |
 | Last cooked | -3 for this week, rising to 1 after three months. Never is 0.5 |
+| Kinds of dish the week has already | -0.5 for one of the same kind, -2 for two, -3 for more |
 | Earlier answers about the recipe | -0.5 for each no since the last yes, up to four, or else 0.5 for a yes |
 | Earlier answers about others with its tags | -1 to 1 |
 | Luck, new every day | 0 to 1 |
 
 - What's in the queue or planned is left out.
+- [kinds.ts](../web/src/recipes/kinds.ts) tells the kind of dish, such as Asian, stew or pasta, from words in the title and tags, and from typical ingredients. Only the kind that's most repeated counts. The week is the last six days, everything planned from today on, and the queue, without breakfasts and snacks. With more than seven dishes, the numbers are scaled down to a week's share.
 - After a no, a recipe stays away for a week, after the second for two, and so on up to eight.
 - People can leave out tags and whole books, as `leftOut` entities in the plan, so that goes for everyone in it. Choosing such a tag or book to swipe through still shows all of it.
 - Answers are `swipe` entities in the plan, one per person and recipe. They only affect that person's suggestions.
