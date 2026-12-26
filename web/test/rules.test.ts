@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { addItem, chooseSameAs, items } from "../src/lists.ts";
 import { estimateCost } from "../src/recipes/cost.ts";
 import { estimateEnergy } from "../src/recipes/energy.ts";
-import { applyRules, isPersonal, replace, rules, saveRule } from "../src/recipes/rules.ts";
+import { applyRules, isPersonal, replace, rules, saveRule, suggestIngredients } from "../src/recipes/rules.ts";
+import { parseIngredientLines } from "../src/recipes/lines.ts";
+import { createRecipe } from "../src/recipes/recipes.ts";
 import { toItem } from "../src/recipes/ingredient.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
@@ -106,4 +108,28 @@ test("rules follow what people said is the same", async () => {
   assert.deepEqual(used(store, "2 bird's eye"), ["2 bird's eye"]);
   chooseSameAs(store, list, "bird's eye", "chili");
   assert.deepEqual(used(store, "2 bird's eye"), ["2 tsk sambal oelek"]);
+});
+
+test("suggests ingredients while typing, and keeps the amount", async () => {
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Home" });
+  const list = store.createRoot("list", { name: "Food" });
+  const recipe = (ingredients: string) => createRecipe(store, book, { fields: { title: "Stew" }, ingredients: parseIngredientLines(ingredients), steps: [], tags: [] });
+  recipe("1 kruka färsk koriander\n2 kokosmackor");
+  recipe("1 dl koriander\n1 dl hackad koriander");
+  addItem(store, list, { name: "Kokostvål" });
+  addItem(store, list, { name: "Kokosgranola" });
+  addItem(store, list, { name: "Toalettpapper" });
+  assert.equal(suggestIngredients(store, "kor")[0], "koriander");
+  assert.equal(suggestIngredients(store, "kor").filter((n) => /^(färsk |hackad )?koriander$/.test(n)).length, 1);
+  assert.ok(suggestIngredients(store, "kokos", "", 20).includes("kokosmackor"));
+  assert.ok(suggestIngredients(store, "kokos", "", 20).includes("Kokosgranola"));
+  assert.deepEqual(suggestIngredients(store, "toalett"), []);
+  // Also what's in no recipe, as that's what people replace with.
+  assert.deepEqual(suggestIngredients(store, "1 tsk samb"), ["1 tsk sambal oelek"]);
+  assert.equal(suggestIngredients(store, "2 chil")[0], "2 chili");
+  assert.ok(!suggestIngredients(store, "koria", "1 koriander").includes("koriander"));
+  for (const text of ["", "  ", "1 tsk", "xyzzy"]) assert.deepEqual(suggestIngredients(store, text), [], text);
+  saveRule(store, "", { ingredient: "ost", replacement: "50 g jästflingor" });
+  assert.equal(suggestIngredients(store, "jästfl")[0], "jästflingor");
 });

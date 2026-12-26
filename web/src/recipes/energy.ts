@@ -59,6 +59,12 @@ function load(): void {
   add(negligible, nothing);
 }
 
+/** Every name that the app knows a food by, in Swedish and English. */
+export function foodNames(): string[] {
+  const names = foods.trim().split("\n").map((line) => line.split(" ").slice(4).join(" "));
+  return [...names, negligible].flatMap((n) => n.split(",")).map((n) => n.trim()).filter(Boolean);
+}
+
 /** The first of the alternatives, if that's a food: "butter or margarine" is butter, but "red or yellow onion" isn't red. */
 export function firstChoice(name: string): string {
   const [first, ...others] = name.split(/\s(?:eller|or)\s/i);
