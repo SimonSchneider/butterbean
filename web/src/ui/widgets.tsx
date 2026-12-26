@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { loginUrl } from "../api.ts";
 import { useApp, useStore, type Toast } from "./context.tsx";
 import { goBack, Link, navigate } from "./router.tsx";
+import { useWide } from "./wide.ts";
 
 export function Screen(props: {
   title: string;
@@ -16,15 +17,34 @@ export function Screen(props: {
   heading?: ComponentChildren;
   /** A photo that fills the top of the screen. The screen's own h1 goes below it or on it. */
   hero?: ComponentChildren;
+  /** With room for it, the screen takes the whole width instead of a column. */
+  full?: boolean;
+  /** Below the title and in the middle of the header, for screens that take the whole width. */
+  subtitle?: string;
+  middle?: ComponentChildren;
+  /** Without a header: the screen has its own title and way back. */
+  bare?: boolean;
 }) {
+  const full = useWide() && props.full;
   useEffect(() => {
     document.title = `${props.title} · Butterbean`;
   }, [props.title]);
   const back = props.back && (
-    <Link href={props.back} class="icon-button" aria-label="Back" onFollow={props.returns ? (href) => goBack(href) : navigate}>
+    <Link href={props.back} class="icon-button back" aria-label="Back" onFollow={props.returns ? (href) => goBack(href) : navigate}>
       <Icon name="back" />
     </Link>
   );
+  if (props.bare) {
+    return (
+      <>
+        <main class={full ? "full" : undefined}>
+          <SyncBanner />
+          {props.children}
+        </main>
+        {props.footer}
+      </>
+    );
+  }
   if (props.hero) {
     return (
       <>
@@ -43,14 +63,18 @@ export function Screen(props: {
   }
   return (
     <>
-      <header class="top">
+      <header class={full ? "top full" : "top"}>
         {back}
-        <h1 class={props.heading ? "unseen" : undefined}>{props.title}</h1>
+        <h1 class={props.heading && !full ? "unseen" : undefined}>
+          {props.title}
+          {full && props.subtitle && <small>{props.subtitle}</small>}
+        </h1>
         {props.heading}
+        {full && props.middle}
         {props.action}
       </header>
       <SyncBanner />
-      <main>{props.children}</main>
+      <main class={full ? "full" : undefined}>{props.children}</main>
       {props.footer}
     </>
   );

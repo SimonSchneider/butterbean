@@ -10,6 +10,7 @@ import { useApp, useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { goBack, Link } from "../ui/router.tsx";
 import { Credit, Icon, Screen, Stars } from "../ui/widgets.tsx";
+import { useWide } from "../ui/wide.ts";
 import { Calories, Cost, needsCredit, useCost } from "./Estimates.tsx";
 import { Facts, takenOff } from "./Facts.tsx";
 import { Missing } from "./Missing.tsx";
@@ -21,6 +22,7 @@ import { canShop, Shopping } from "./Shopping.tsx";
 export function Recipe(props: { id: string }) {
   const store = useStore();
   const { toast } = useApp();
+  const wide = useWide();
   const full = readRecipe(store, props.id);
   const [wanted, setWanted] = useState(plannedServings);
   const [planning, setPlanning] = useState(false);
@@ -38,18 +40,64 @@ export function Recipe(props: { id: string }) {
   const source = webAddress(recipe.sourceUrl);
   const average = ratings(store, recipe.scope).get(recipe.id)?.average;
   const canList = ingredients.some((i) => !i.heading) && canShop(store);
+  const edit = canEdit && (
+    <Link href={`/recipes/${recipe.id}/edit`} class="icon-button" aria-label="Edit">
+      <Icon name="edit" />
+    </Link>
+  );
+  // On a phone they're round and at the bottom. With more room, they say what they do.
+  const actions = (
+    <div class="bar">
+      {steps.length > 0 ? (
+        <>
+          <Link href={`/recipes/${recipe.id}/cook${wanted ? `?servings=${wanted}` : ""}`} class="button primary">
+            <Icon name="pot" /> {savedCooking(recipe.id) ? "Continue cooking" : "Cook"}
+          </Link>
+          <button type="button" class="round" aria-label="Plan" onClick={() => setPlanning(true)}>
+            <Icon name="plan" /> {wide && "Plan"}
+          </button>
+        </>
+      ) : (
+        <button type="button" class="primary" onClick={() => setPlanning(true)}>
+          <Icon name="plan" /> Plan
+        </button>
+      )}
+      {canList && (
+        <button type="button" class="round" aria-label={wide ? undefined : "Add to a shopping list"} onClick={() => setShopping(true)}>
+          <Icon name="list" /> {wide && "Add to a list"}
+        </button>
+      )}
+    </div>
+  );
+  const about = (
+    <div class="about">
+      {(recipe.photo || wide) && <h1>{recipe.title}</h1>}
+      <AtAGlance recipe={recipe} ingredients={used} factor={servings / usual}>
+        <p class="hint details">
+          {average !== undefined && <Stars value={average} />}
+          {tags.map((t) => (
+            <span key={t.id}>{t.name}</span>
+          ))}
+          {source ? (
+            <a href={source.href} target="_blank" rel="noreferrer">
+              {recipe.sourceName || source.hostname.replace(/^www\./, "")}
+            </a>
+          ) : (
+            recipe.sourceName && <span>{recipe.sourceName}</span>
+          )}
+          {cooked && <span>{cooked === today() ? "On the menu today" : `Last cooked ${formatDay(cooked, "short")}`}</span>}
+        </p>
+      </AtAGlance>
+    </div>
+  );
   return (
     <Screen
       title={recipe.title}
       back={`/books/${recipe.scope}`}
       returns
-      action={
-        canEdit && (
-          <Link href={`/recipes/${recipe.id}/edit`} class="icon-button" aria-label="Edit">
-            <Icon name="edit" />
-          </Link>
-        )
-      }
+      full
+      bare={wide}
+      action={edit}
       hero={
         recipe.photo ? (
           <Photo id={recipe.photo} class="hero" alt={recipe.title} />
@@ -59,120 +107,99 @@ export function Recipe(props: { id: string }) {
           </div>
         )
       }
-      footer={
-        <div class="bar">
-          {steps.length > 0 ? (
-            <>
-              <Link href={`/recipes/${recipe.id}/cook${wanted ? `?servings=${wanted}` : ""}`} class="button primary">
-                <Icon name="pot" /> {savedCooking(recipe.id) ? "Continue cooking" : "Cook"}
-              </Link>
-              <button type="button" class="round" aria-label="Plan" onClick={() => setPlanning(true)}>
-                <Icon name="plan" />
-              </button>
-            </>
-          ) : (
-            <button type="button" class="primary" onClick={() => setPlanning(true)}>
-              <Icon name="plan" /> Plan
-            </button>
-          )}
-          {canList && (
-            <button type="button" class="round" aria-label="Add to a shopping list" onClick={() => setShopping(true)}>
-              <Icon name="list" />
-            </button>
-          )}
-        </div>
-      }
+      footer={!wide && actions}
     >
-      <div class="about">
-        {recipe.photo && <h1>{recipe.title}</h1>}
-        <AtAGlance recipe={recipe} ingredients={used} factor={servings / usual}>
-          <p class="hint details">
-            {average !== undefined && <Stars value={average} />}
-            {tags.map((t) => (
-              <span key={t.id}>{t.name}</span>
-            ))}
-            {source ? (
-              <a href={source.href} target="_blank" rel="noreferrer">
-                {recipe.sourceName || source.hostname.replace(/^www\./, "")}
-              </a>
-            ) : (
-              recipe.sourceName && <span>{recipe.sourceName}</span>
-            )}
-            {cooked && <span>{cooked === today() ? "On the menu today" : `Last cooked ${formatDay(cooked, "short")}`}</span>}
-          </p>
-        </AtAGlance>
-      </div>
+      {wide ? (
+        <div class="recipe-top">
+          {recipe.photo ? <Photo id={recipe.photo} class="hero" alt={recipe.title} /> : <div class="hero beans" />}
+          <div>
+            <div class="with-action">
+              <Link href={`/books/${recipe.scope}`} class="back-link" onFollow={(href) => goBack(href)}>
+                <Icon name="back" /> Back
+              </Link>
+              {edit}
+            </div>
+            {about}
+            {actions}
+          </div>
+        </div>
+      ) : (
+        about
+      )}
       {planning && <PlanRecipe recipe={recipe} servings={wanted ?? null} onClose={() => setPlanning(false)} />}
 
-      {ingredients.length > 0 && (
-        <section aria-label="Ingredients">
-          <div class="with-action">
-            <h2>Ingredients</h2>
-            <div class="stepper">
-              <button type="button" class="icon-button" aria-label="Fewer" disabled={servings <= 1} onClick={() => setWanted(Math.max(1, Math.ceil(servings) - 1))}>
-                <Icon name="minus" />
-              </button>
-              <span role="status">{formatServings(recipe, servings)}</span>
-              <button type="button" class="icon-button" aria-label="More" onClick={() => setWanted(Math.floor(servings) + 1)}>
-                <Icon name="plus" />
+      <div class="recipe-body">
+        {ingredients.length > 0 && (
+          <section aria-label="Ingredients">
+            <div class="with-action">
+              <h2>Ingredients</h2>
+              <div class="stepper">
+                <button type="button" class="icon-button" aria-label="Fewer" disabled={servings <= 1} onClick={() => setWanted(Math.max(1, Math.ceil(servings) - 1))}>
+                  <Icon name="minus" />
+                </button>
+                <span role="status">{formatServings(recipe, servings)}</span>
+                <button type="button" class="icon-button" aria-label="More" onClick={() => setWanted(Math.floor(servings) + 1)}>
+                  <Icon name="plus" />
+                </button>
+              </div>
+            </div>
+            <Ingredients recipe={recipe} lines={ruled} factor={servings / usual} onChoose={setRuling} />
+            <Calories recipe={recipe} ingredients={used} factor={servings / usual} />
+            <Cost recipe={recipe} ingredients={used} factor={servings / usual} canEdit={canEdit} />
+            <PriceCredit recipe={recipe} ingredients={used} />
+            {shopping && <Shopping dishes={[{ id: recipe.id, ingredients: ingredients.filter((i) => !i.heading), factor: servings / usual }]} onClose={() => setShopping(false)} />}
+            {ruling && <EditRule {...(ruling.rule ? { rule: ruling.rule } : {})} ingredient={ruling.was ?? ruling.text} onClose={() => setRuling(undefined)} />}
+          </section>
+        )}
+        <div>
+          {steps.length > 0 && (
+            <section aria-label="Steps">
+              <h2>Steps</h2>
+              {sections(steps).map((s, n) => (
+                <div key={n}>
+                  {s.heading && <h3>{s.heading}</h3>}
+                  <ol class="steps">
+                    {s.lines.map((l) => (
+                      <li key={l.id}>{l.text}</li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {recipe.notes && (
+            <section aria-label="Notes">
+              <h2>Notes</h2>
+              <p class="prose">{recipe.notes}</p>
+            </section>
+          )}
+          {recipe.nutrition && (
+            <section aria-label="Nutrition">
+              <h2>Nutrition according to the recipe</h2>
+              <p class="prose">{recipe.nutrition}</p>
+            </section>
+          )}
+
+          <Rating recipe={recipe} canEdit={canEdit} />
+
+          {canEdit && (
+            <div class="danger-zone">
+              <button
+                type="button"
+                class="danger wide"
+                onClick={() => {
+                  const undo = removeRecipe(store, recipe);
+                  goBack(`/books/${recipe.scope}`);
+                  toast({ text: `Deleted ${recipe.title}`, action: { label: "Undo", run: undo } });
+                }}
+              >
+                Delete recipe
               </button>
             </div>
-          </div>
-          <Ingredients recipe={recipe} lines={ruled} factor={servings / usual} onChoose={setRuling} />
-          <Calories recipe={recipe} ingredients={used} factor={servings / usual} />
-          <Cost recipe={recipe} ingredients={used} factor={servings / usual} canEdit={canEdit} />
-          <PriceCredit recipe={recipe} ingredients={used} />
-          {shopping && <Shopping dishes={[{ id: recipe.id, ingredients: ingredients.filter((i) => !i.heading), factor: servings / usual }]} onClose={() => setShopping(false)} />}
-          {ruling && <EditRule {...(ruling.rule ? { rule: ruling.rule } : {})} ingredient={ruling.was ?? ruling.text} onClose={() => setRuling(undefined)} />}
-        </section>
-      )}
-
-      {steps.length > 0 && (
-        <section aria-label="Steps">
-          <h2>Steps</h2>
-          {sections(steps).map((s, n) => (
-            <div key={n}>
-              {s.heading && <h3>{s.heading}</h3>}
-              <ol class="steps">
-                {s.lines.map((l) => (
-                  <li key={l.id}>{l.text}</li>
-                ))}
-              </ol>
-            </div>
-          ))}
-        </section>
-      )}
-
-      {recipe.notes && (
-        <section aria-label="Notes">
-          <h2>Notes</h2>
-          <p class="prose">{recipe.notes}</p>
-        </section>
-      )}
-      {recipe.nutrition && (
-        <section aria-label="Nutrition">
-          <h2>Nutrition according to the recipe</h2>
-          <p class="prose">{recipe.nutrition}</p>
-        </section>
-      )}
-
-      <Rating recipe={recipe} canEdit={canEdit} />
-
-      {canEdit && (
-        <div class="danger-zone">
-          <button
-            type="button"
-            class="danger wide"
-            onClick={() => {
-              const undo = removeRecipe(store, recipe);
-              goBack(`/books/${recipe.scope}`);
-              toast({ text: `Deleted ${recipe.title}`, action: { label: "Undo", run: undo } });
-            }}
-          >
-            Delete recipe
-          </button>
+          )}
         </div>
-      )}
+      </div>
     </Screen>
   );
 }

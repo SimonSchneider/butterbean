@@ -30,18 +30,73 @@ import { maxLength } from "../schema.gen.ts";
 import { suggest } from "../suggest.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
-import { Photo, Thumbnail } from "../ui/photo.tsx";
-import { Link, navigate } from "../ui/router.tsx";
+import { BeanTile, Photo, Thumbnail } from "../ui/photo.tsx";
+import { Link, navigate, useSearch } from "../ui/router.tsx";
 import { count, Icon, Screen, Sheet, Stars } from "../ui/widgets.tsx";
+import { useWide } from "../ui/wide.ts";
 import { AtHome, FromHome } from "./AtHome.tsx";
 import { sharedWith } from "./Lists.tsx";
 import { NewShared } from "./NewShared.tsx";
 import { Days } from "./PlanRecipe.tsx";
 import { canShop, Shopping } from "./Shopping.tsx";
 
-/** The meal plan: a calendar, and a queue of what to cook some time. */
+/** What's being dragged, from a day or from the queue. */
+type Dragged = Row<"meal"> | Row<"queued">;
+
+/** Dragging meals between days and the queue, where both are on screen. */
+interface Dragging {
+  dragged: Dragged | undefined;
+  onDrag: (entry: Dragged | undefined) => void;
+}
+
+/** What makes an element one that can be dragged. */
+function draggable(entry: Dragged, { onDrag }: Dragging) {
+  return {
+    draggable: true,
+    onDragStart: (e: DragEvent & { currentTarget: HTMLElement }) => {
+      // The whole of it, not only the link or photo under the pointer.
+      const box = e.currentTarget.getBoundingClientRect();
+      e.dataTransfer!.setDragImage(e.currentTarget, e.clientX - box.left, e.clientY - box.top);
+      e.dataTransfer!.clearData();
+      e.dataTransfer!.setData("text/plain", entry.title);
+      e.dataTransfer!.effectAllowed = "move";
+      onDrag(entry);
+    },
+    onDragEnd: () => onDrag(undefined),
+  };
+}
+
+/** Lets what's dragged be dropped on an element, if it's wanted there. */
+function useDrop(wanted: boolean, onDrop: () => void) {
+  const [over, setOver] = useState(false);
+  return {
+    over: over && wanted,
+    target: {
+      onDragOver: (e: DragEvent) => {
+        if (!wanted) return;
+        e.preventDefault();
+        setOver(true);
+      },
+      onDragLeave: (e: DragEvent & { currentTarget: HTMLElement }) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      },
+      onDrop: (e: DragEvent) => {
+        setOver(false);
+        if (!wanted) return;
+        e.preventDefault();
+        onDrop();
+      },
+    },
+  };
+}
+
+/** The meal plan: a calendar, and a queue of what to cook some time. With room for it, both at once. */
 export function Plan(props: { view: "calendar" | "queue" }) {
   const store = useStore();
+  const wide = useWide();
+  const [dragged, setDragged] = useState<Dragged>();
+  const now = today();
+  const days = weekOf(askedDay(useSearch()) ?? now);
   const [open, setOpen] = useState<"plans" | "new">();
   const plan = currentPlan(store);
   const creating = open === "new" && (
@@ -73,35 +128,49 @@ export function Plan(props: { view: "calendar" | "queue" }) {
   }
   const waiting = queue(store, plan.id).length;
   const canSwipe = store.can("editor", plan.id) && store.all("recipe").length > 0;
+  const dragging = wide && store.can("editor", plan.id) ? { dragged, onDrag: setDragged } : undefined;
   return (
     <Screen
       title={plan.name}
+      full
+      middle={<WeekChoice days={days} now={now} />}
       action={
-        <button type="button" class="icon-button" aria-label="Plans and sharing" onClick={() => setOpen("plans")}>
-          <Icon name="people" />
-        </button>
-      }
-    >
-      <ul class="chips" aria-label="Views">
-        <li>
-          <Link href="/plan" class="chip" aria-current={props.view === "calendar" ? "page" : undefined}>
-            Calendar
-          </Link>
-        </li>
-        <li>
-          <Link href="/plan/queue" class="chip" aria-current={props.view === "queue" ? "page" : undefined}>
-            Queue{waiting > 0 && ` · ${waiting}`}
-          </Link>
-        </li>
-        {canSwipe && (
-          <li>
-            <Link href="/plan/swipe" class="chip">
+        <>
+          <button type="button" class="icon-button" aria-label="Plans and sharing" onClick={() => setOpen("plans")}>
+            <Icon name="people" />
+          </button>
+          {wide && canSwipe && (
+            <Link href="/plan/swipe" class="button no-sidebar">
               <Icon name="recipe" /> Swipe
             </Link>
+          )}
+          {wide && <ShopForWeek key={plan.id} plan={plan.id} days={days} now={now} />}
+        </>
+      }
+    >
+      {!wide && (
+        <ul class="chips" aria-label="Views">
+          <li>
+            <Link href="/plan" class="chip" aria-current={props.view === "calendar" ? "page" : undefined}>
+              Calendar
+            </Link>
           </li>
-        )}
-      </ul>
-      {props.view === "calendar" ? <Calendar key={plan.id} plan={plan.id} /> : <Queue key={plan.id} plan={plan.id} />}
+          <li>
+            <Link href="/plan/queue" class="chip" aria-current={props.view === "queue" ? "page" : undefined}>
+              Queue{waiting > 0 && ` · ${waiting}`}
+            </Link>
+          </li>
+          {canSwipe && (
+            <li>
+              <Link href="/plan/swipe" class="chip">
+                <Icon name="recipe" /> Swipe
+              </Link>
+            </li>
+          )}
+        </ul>
+      )}
+      {(wide || props.view === "calendar") && <Calendar key={plan.id} plan={plan.id} days={days} now={now} dragging={dragging} />}
+      {(wide || props.view === "queue") && <Queue key={`queue ${plan.id}`} plan={plan.id} dragging={dragging} />}
       {open === "plans" && (
         <Sheet title="Meal plans" onClose={() => setOpen(undefined)}>
           <ul class="rows">
@@ -148,52 +217,47 @@ export function Plan(props: { view: "calendar" | "queue" }) {
 }
 
 /** The day whose week to show. It's in the address, so going back from a recipe returns to it. */
-function askedDay(): string | undefined {
-  const day = new URLSearchParams(location.search).get("day") ?? "";
+function askedDay(search: string): string | undefined {
+  const day = new URLSearchParams(search).get("day") ?? "";
   return isDay(day) ? day : undefined;
 }
 
-function Calendar(props: { plan: string }) {
-  const store = useStore();
-  const [week, setWeek] = useState(askedDay);
-  const [adding, setAdding] = useState<string>();
-  const [editing, setEditing] = useState<string>();
-  const [shopping, setShopping] = useState(false);
-  const now = today();
-  const days = weekOf(week ?? now);
+const showWeek = (day: string | undefined) => navigate(day ? `/plan?day=${day}` : "/plan", { replace: true });
+
+interface Week {
+  days: string[];
+  now: string;
+}
+
+function WeekChoice({ days, now }: Week) {
   const isNow = days.includes(now);
-  const show = (day: string | undefined) => {
-    navigate(day ? `/plan?day=${day}` : "/plan", { replace: true });
-    setWeek(day);
-  };
-  const meals = mealsByDay(store, props.plan);
-  const canEdit = store.can("editor", props.plan);
-  const toShop = canEdit && canShop(store) ? mealsToShop(store, props.plan, days) : [];
-  const meal = editing ? store.get("meal", editing) : undefined;
+  return (
+    <div class="week">
+      <button type="button" class="icon-button" aria-label="Previous week" onClick={() => showWeek(addDays(days[0]!, -7))}>
+        <Icon name="back" />
+      </button>
+      <button type="button" disabled={isNow} onClick={() => showWeek(undefined)}>
+        <span role="status">
+          {formatDay(days[0]!, "short")} – {formatDay(days[6]!, "short")}
+        </span>
+        <small>{isNow ? "This week" : "Back to this week"}</small>
+      </button>
+      <button type="button" class="icon-button" aria-label="Next week" onClick={() => showWeek(addDays(days[0]!, 7))}>
+        <Icon name="next" />
+      </button>
+    </div>
+  );
+}
+
+function ShopForWeek({ plan, days, now }: Week & { plan: string }) {
+  const store = useStore();
+  const [shopping, setShopping] = useState(false);
+  const toShop = store.can("editor", plan) && canShop(store) ? mealsToShop(store, plan, days) : [];
   return (
     <>
-      <div class="week">
-        <button type="button" class="icon-button" aria-label="Previous week" onClick={() => show(addDays(days[0]!, -7))}>
-          <Icon name="back" />
-        </button>
-        <button type="button" disabled={isNow} onClick={() => show(undefined)}>
-          <span role="status">
-            {formatDay(days[0]!, "short")} – {formatDay(days[6]!, "short")}
-          </span>
-          <small>{isNow ? "This week" : "Back to this week"}</small>
-        </button>
-        <button type="button" class="icon-button" aria-label="Next week" onClick={() => show(addDays(days[0]!, 7))}>
-          <Icon name="next" />
-        </button>
-      </div>
-      <Weeks onTurn={(weeks) => show(addDays(days[0]!, 7 * weeks))}>
-        {days.map((day) => (
-          <Day key={day} day={day} now={now} meals={meals.get(day) ?? []} onAdd={canEdit ? () => setAdding(day) : undefined} onEdit={canEdit ? setEditing : undefined} />
-        ))}
-      </Weeks>
       {toShop.length > 0 && (
         <button type="button" class="primary wide shop" onClick={() => setShopping(true)}>
-          <Icon name="list" /> Shop for {isNow ? "this week" : "these meals"}
+          <Icon name="list" /> Shop for {days.includes(now) ? "this week" : "these meals"}
         </button>
       )}
       {shopping && (
@@ -209,6 +273,42 @@ function Calendar(props: { plan: string }) {
           onClose={() => setShopping(false)}
         />
       )}
+    </>
+  );
+}
+
+function Calendar(props: Week & { plan: string; dragging: Dragging | undefined }) {
+  const store = useStore();
+  const wide = useWide();
+  const { days, now, dragging } = props;
+  const [adding, setAdding] = useState<string>();
+  const [editing, setEditing] = useState<string>();
+  const meals = mealsByDay(store, props.plan);
+  const canEdit = store.can("editor", props.plan);
+  const drop = (day: string) => {
+    const entry = dragging?.dragged;
+    if (entry?.type === "queued") scheduleQueued(store, entry, day);
+    else if (entry) store.update(entry, { date: day });
+    dragging?.onDrag(undefined);
+  };
+  const shown = days.map((day) => (
+    <Day
+      key={day}
+      day={day}
+      now={now}
+      meals={meals.get(day) ?? []}
+      onAdd={canEdit ? () => setAdding(day) : undefined}
+      onEdit={canEdit ? setEditing : undefined}
+      dragging={dragging}
+      onDrop={() => drop(day)}
+    />
+  ));
+  const meal = editing ? store.get("meal", editing) : undefined;
+  return (
+    <>
+      {!wide && <WeekChoice days={days} now={now} />}
+      {wide ? <div class="days columns-of-days">{shown}</div> : <Weeks onTurn={(weeks) => showWeek(addDays(days[0]!, 7 * weeks))}>{shown}</Weeks>}
+      {!wide && <ShopForWeek plan={props.plan} days={days} now={now} />}
       {adding && <AddMeal plan={props.plan} day={adding} onClose={() => setAdding(undefined)} />}
       {meal && <EditMeal key={meal.id} meal={meal} onClose={() => setEditing(undefined)} />}
     </>
@@ -288,31 +388,44 @@ function Weeks(props: { onTurn: (weeks: 1 | -1) => void; children: ComponentChil
 
 const recipeLink = (meal: Row<"meal">) => `/recipes/${meal.recipe}${meal.servings ? `?servings=${meal.servings}` : ""}`;
 
-function Day(props: { day: string; now: string; meals: Row<"meal">[]; onAdd: (() => void) | undefined; onEdit: ((meal: string) => void) | undefined }) {
-  const { day, now, meals, onAdd, onEdit } = props;
+function Day(props: { day: string; now: string; meals: Row<"meal">[]; onAdd: (() => void) | undefined; onEdit: ((meal: string) => void) | undefined; dragging: Dragging | undefined; onDrop: () => void }) {
+  const { day, now, meals, onAdd, onEdit, dragging } = props;
+  const wide = useWide();
+  const dragged = dragging?.dragged;
+  const { over, target } = useDrop(dragged !== undefined && !(dragged.type === "meal" && dragged.date === day), props.onDrop);
   const weekday = toDate(day).toLocaleDateString("en-GB", { weekday: "short" });
+  const name = (
+    <>
+      {day === now && wide ? "Today" : weekday} {wide && <span>{toDate(day).getDate()}</span>}
+    </>
+  );
   const add = `Add to ${formatDay(day)}`;
   return (
-    <section class={`day${day < now ? " past" : day === now ? " today" : ""}`} aria-label={formatDay(day)} aria-current={day === now ? "date" : undefined}>
+    <section
+      class={`day${day < now ? " past" : day === now ? " today" : ""}${over ? " over" : ""}`}
+      aria-label={formatDay(day)}
+      aria-current={day === now ? "date" : undefined}
+      {...(dragging && target)}
+    >
       {onAdd && meals.length > 0 ? (
         <button type="button" class="weekday" aria-label={add} onClick={onAdd}>
-          {weekday}
+          {name}
           <Icon name="plus" />
         </button>
       ) : (
-        <span class="weekday">{weekday}</span>
+        <span class="weekday">{name}</span>
       )}
       {meals.length > 0 ? (
         <ul>
           {meals.map((m) => (
-            <li key={m.id}>
+            <li key={m.id} {...(dragging && draggable(m, dragging))}>
               <MealRow meal={m} onEdit={onEdit && (() => onEdit(m.id))} />
             </li>
           ))}
         </ul>
       ) : onAdd ? (
         <button type="button" class="nothing" aria-label={add} onClick={onAdd}>
-          <Icon name="plus" /> Add a meal
+          <Icon name="plus" /> {over ? `Drop to cook on ${toDate(day).toLocaleDateString("en-GB", { weekday: "long" })}` : "Add a meal"}
         </button>
       ) : (
         <span class="nothing">Nothing planned</span>
@@ -579,8 +692,16 @@ function details(recipe: Row<"recipe"> | undefined, cooked: string | undefined):
     .join(" · ");
 }
 
-function Queue(props: { plan: string }) {
+function Queue(props: { plan: string; dragging: Dragging | undefined }) {
   const store = useStore();
+  const wide = useWide();
+  const { dragging } = props;
+  const dragged = dragging?.dragged;
+  // What's no recipe can't be in the queue.
+  const { over, target } = useDrop(dragged?.type === "meal" && Boolean(dragged.recipe), () => {
+    if (dragged?.type === "meal") postpone(store, dragged);
+    dragging?.onDrag(undefined);
+  });
   const { toast } = useApp();
   const [planning, setPlanning] = useState<string>();
   const [adding, setAdding] = useState(false);
@@ -593,9 +714,26 @@ function Queue(props: { plan: string }) {
   const cooked = lastCooked(store);
   const stars = ratings(store);
   const chosen = waiting.find((q) => q.id === planning);
+  const addButton = canEdit && store.all("recipe").length > 0 && (
+    <button type="button" class="wide" onClick={() => setAdding(true)}>
+      <Icon name="plus" /> Add recipes
+    </button>
+  );
   return (
-    <>
-      {store.all("recipe").length > 0 && (
+    <section class={over ? "queue over" : "queue"} aria-label="Queue" {...(dragging && target)}>
+      {wide && (
+        <div class="with-action">
+          <h2>Queue</h2>
+          <p class="hint">{waiting.length > 0 && `${count(waiting.length, "recipe")}${canEdit ? ". Drag one onto a day." : ""}`}</p>
+          {store.all("recipe").length > 0 && (
+            <button type="button" onClick={() => setAtHome(true)}>
+              <Icon name="home" /> At home{there.length > 0 && `: ${count(there.length, "thing")}`}
+            </button>
+          )}
+          {addButton}
+        </div>
+      )}
+      {!wide && store.all("recipe").length > 0 && (
         <button type="button" class="row-link home-card" onClick={() => setAtHome(true)}>
           <Icon name="home" />
           <span>
@@ -614,21 +752,17 @@ function Queue(props: { plan: string }) {
           const average = recipe && stars.get(recipe.id)?.average;
           const tile = (
             <>
-              {recipe?.photo ? (
-                <Photo id={recipe.photo} class="tile" />
-              ) : (
-                <div class="tile beans" aria-hidden="true">
-                  {title}
-                </div>
-              )}
-              <strong>{title}</strong>
-              {uses && <FromHome text={uses} />}
-              {average !== undefined && <Stars value={average} />}
-              <small>{recipe ? details(recipe, cooked.get(recipe.id)) : "In a book that isn’t shared with you, or deleted"}</small>
+              {wide ? <Thumbnail recipe={recipe} /> : recipe?.photo ? <Photo id={recipe.photo} class="tile" /> : <BeanTile title={title} />}
+              <div class="tile-text">
+                <strong>{title}</strong>
+                {uses && <FromHome text={uses} />}
+                {average !== undefined && <Stars value={average} />}
+                <small>{recipe ? details(recipe, cooked.get(recipe.id)) : "In a book that isn’t shared with you, or deleted"}</small>
+              </div>
             </>
           );
           return (
-            <li key={q.id}>
+            <li key={q.id} class={dragged?.id === q.id ? "dragged" : undefined} {...(dragging && draggable(q, dragging))}>
               {recipe ? <Link href={`/recipes/${recipe.id}`}>{tile}</Link> : <div>{tile}</div>}
               {canEdit && (
                 <>
@@ -652,11 +786,7 @@ function Queue(props: { plan: string }) {
           );
         })}
       </ul>
-      {canEdit && store.all("recipe").length > 0 && (
-        <button type="button" class="wide" onClick={() => setAdding(true)}>
-          <Icon name="plus" /> Add recipes
-        </button>
-      )}
+      {!wide && addButton}
       {more.length > 0 && (
         <section aria-label="More that use what’s at home">
           <h2>More that use what’s at home</h2>
@@ -693,7 +823,7 @@ function Queue(props: { plan: string }) {
         </Sheet>
       )}
       {adding && <AddToQueue plan={props.plan} onClose={() => setAdding(false)} />}
-    </>
+    </section>
   );
 }
 

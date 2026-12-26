@@ -42,6 +42,15 @@ export function Thumbnail(props: { recipe: { photo: string } | undefined }) {
   );
 }
 
+/** In place of a large photo: the name on green, with beans. The name is read aloud from below it. */
+export function BeanTile(props: { title: string }) {
+  return (
+    <div class="tile beans" aria-hidden="true">
+      {props.title}
+    </div>
+  );
+}
+
 /** How many photos this device still has to fetch or send. */
 export function useWaitingPhotos(): number {
   const { photos } = useApp();

@@ -2,9 +2,10 @@ import { useState } from "preact/hooks";
 import { formatMinutes, ratings } from "../recipes/recipes.ts";
 import type { Row } from "../sync/store.ts";
 import { useStore } from "../ui/context.tsx";
-import { Photo } from "../ui/photo.tsx";
+import { BeanTile, Photo } from "../ui/photo.tsx";
 import { keep, kept, Link, navigate } from "../ui/router.tsx";
 import { count, Icon, Screen, Sheet, Stars } from "../ui/widgets.tsx";
+import { useWide } from "../ui/wide.ts";
 import { sharedWith } from "./Lists.tsx";
 import { Missing } from "./Missing.tsx";
 import { NewShared } from "./NewShared.tsx";
@@ -13,10 +14,13 @@ import { NewShared } from "./NewShared.tsx";
 export function Recipes() {
   const store = useStore();
   const [adding, setAdding] = useState<"choose" | "book">();
+  const [filter, setFilter] = useFilter();
   const books = store.all("book").sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return (
     <Screen
       title="Recipes"
+      full
+      middle={store.all("recipe").length > 0 && <Search filter={filter} onFilter={setFilter} />}
       action={
         <button type="button" class="primary" onClick={() => setAdding("choose")}>
           <Icon name="plus" /> Add
@@ -25,7 +29,7 @@ export function Recipes() {
     >
       {store.all("recipe").length === 0 && <p class="empty">No recipes yet. Import one from a website, write your own, or bring them over from AnyList.</p>}
       {books.length > 0 && (
-        <ul class="chips" aria-label="Recipe books">
+        <ul class="chips no-sidebar" aria-label="Recipe books">
           {books.map((b) => (
             <li key={b.id}>
               <Link href={`/books/${b.id}`} class="chip">
@@ -35,7 +39,7 @@ export function Recipes() {
           ))}
         </ul>
       )}
-      <RecipeList recipes={store.all("recipe")} />
+      <RecipeList recipes={store.all("recipe")} filter={filter} onFilter={setFilter} />
       {adding === "choose" && (
         <Sheet title="Add" onClose={() => setAdding(undefined)}>
           <div class="choices">
@@ -70,48 +74,85 @@ export function Recipes() {
 
 export function Book(props: { id: string }) {
   const store = useStore();
+  const wide = useWide();
+  const [filter, setFilter] = useFilter();
   const book = store.get("book", props.id);
   if (!book) return <Missing what="recipe book" back="/recipes" />;
   const recipes = store.all("recipe", book.id);
+  const add = store.can("editor", book.id) && (
+    <>
+      <Link href={`/recipes/import?book=${book.id}`} class="button wide">
+        From a website
+      </Link>
+      <Link href={`/recipes/new?book=${book.id}`} class="button primary wide">
+        <Icon name="plus" /> Write a recipe
+      </Link>
+    </>
+  );
   return (
     <Screen
       title={book.name}
       back="/recipes"
+      full
+      middle={recipes.length > 0 && <Search filter={filter} onFilter={setFilter} />}
       action={
-        <Link href={`/sharing/${book.id}`} class="icon-button" aria-label="Sharing and settings">
-          <Icon name="people" />
-        </Link>
+        <>
+          <Link href={`/sharing/${book.id}`} class="icon-button" aria-label="Sharing and settings">
+            <Icon name="people" />
+          </Link>
+          {wide && add}
+        </>
       }
-      footer={
-        store.can("editor", book.id) && (
-          <div class="add">
-            <Link href={`/recipes/import?book=${book.id}`} class="button wide">
-              From a website
-            </Link>
-            <Link href={`/recipes/new?book=${book.id}`} class="button primary wide">
-              <Icon name="plus" /> Write a recipe
-            </Link>
-          </div>
-        )
-      }
+      footer={!wide && add && <div class="add">{add}</div>}
     >
       <p class="hint">
         {count(recipes.length, "recipe")}
         {sharedWith(store, book.id)}
       </p>
-      <RecipeList recipes={recipes} book={book.id} />
+      <RecipeList recipes={recipes} book={book.id} filter={filter} onFilter={setFilter} />
     </Screen>
   );
 }
 
-function RecipeList(props: { recipes: Row<"recipe">[]; book?: string }) {
+interface Filter {
+  search: string;
+  tag?: string | undefined;
+}
+
+/** Which recipes to show. Still there when coming back from a recipe. */
+function useFilter(): [Filter, (to: Filter) => void] {
+  const [filter, setFilter] = useState(() => (kept() as Filter | undefined) ?? { search: "" });
+  return [
+    filter,
+    (to) => {
+      keep(to);
+      setFilter(to);
+    },
+  ];
+}
+
+interface Filtering {
+  filter: Filter;
+  onFilter: (to: Filter) => void;
+}
+
+function Search({ filter, onFilter }: Filtering) {
+  return (
+    <input
+      type="search"
+      class="search"
+      value={filter.search}
+      placeholder="Search by name or ingredient"
+      aria-label="Search recipes"
+      onInput={(e) => onFilter({ ...filter, search: e.currentTarget.value })}
+    />
+  );
+}
+
+function RecipeList(props: { recipes: Row<"recipe">[]; book?: string } & Filtering) {
   const store = useStore();
-  // Still there when coming back from a recipe.
-  const [{ search, tag }, setFilter] = useState(() => (kept() as { search: string; tag?: string | undefined } | undefined) ?? { search: "" });
-  const filter = (to: { search: string; tag?: string | undefined }) => {
-    keep(to);
-    setFilter(to);
-  };
+  const wide = useWide();
+  const { search, tag } = props.filter;
   if (props.recipes.length === 0) return props.book ? <p class="empty">This book is empty.</p> : null;
 
   const visible = new Set(props.recipes.map((r) => r.id));
@@ -139,19 +180,12 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string }) {
   const stars = ratings(store, props.book);
   return (
     <>
-      <input
-        type="search"
-        class="search"
-        value={search}
-        placeholder="Search by name or ingredient"
-        aria-label="Search recipes"
-        onInput={(e) => filter({ tag, search: e.currentTarget.value })}
-      />
+      {!wide && <Search filter={props.filter} onFilter={props.onFilter} />}
       {tags.length > 0 && (
         <ul class="chips" aria-label="Tags">
           {tags.map((t) => (
             <li key={t}>
-              <button type="button" class="chip" aria-pressed={t === chosen} onClick={() => filter({ search, tag: t === chosen ? undefined : t })}>
+              <button type="button" class="chip" aria-pressed={t === chosen} onClick={() => props.onFilter({ search, tag: t === chosen ? undefined : t })}>
                 {t}
               </button>
             </li>
@@ -159,7 +193,7 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string }) {
         </ul>
       )}
       {found.length === 0 && <p class="empty">Nothing matches.</p>}
-      <ul class="cards" aria-label="Recipes">
+      <ul class={wide ? "gallery" : "cards"} aria-label="Recipes">
         {found.map((r) => {
           const rating = stars.get(r.id);
           const minutes = (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0);
@@ -169,13 +203,13 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string }) {
           ];
           return (
             <li key={r.id}>
-              <Link href={`/recipes/${r.id}`} class={r.photo ? "card with-photo" : "card"}>
+              <Link href={`/recipes/${r.id}`} class={wide ? "" : r.photo ? "card with-photo" : "card"}>
                 <strong>{r.title}</strong>
                 <span class="details">
                   {rating && <Stars value={rating.average} />}
                   <span>{details.filter(Boolean).join(" · ")}</span>
                 </span>
-                {r.photo && <Photo id={r.photo} class="thumbnail" />}
+                {r.photo ? <Photo id={r.photo} class={wide ? "tile" : "thumbnail"} /> : wide && <BeanTile title={r.title} />}
               </Link>
             </li>
           );

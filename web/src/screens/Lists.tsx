@@ -12,6 +12,7 @@ export function Lists() {
   return (
     <Screen
       title="Lists"
+      full
       action={
         <button type="button" class="primary" onClick={() => setAdding(true)}>
           <Icon name="plus" /> New list

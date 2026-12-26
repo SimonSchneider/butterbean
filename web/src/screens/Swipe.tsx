@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { meaning } from "../lists.ts";
 import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
-import { describeNeeds, thereNow } from "../recipes/home.ts";
+import { describeNeeds, stockOf, thereNow } from "../recipes/home.ts";
 import { applyRules } from "../recipes/rules.ts";
-import { allTags, readRecipe, setTag, tagKey } from "../recipes/recipes.ts";
+import { allTags, formatServings, readRecipe, setTag, tagKey } from "../recipes/recipes.ts";
 import { isPantry } from "../recipes/shopping.ts";
 import { maxLength } from "../schema.gen.ts";
 import { answer, isLeftOut, leaveOut, suggest, type Suggestion } from "../suggest.ts";
@@ -13,6 +13,7 @@ import { useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { count, Credit, Icon, Screen, Sheet, Stars } from "../ui/widgets.tsx";
+import { useWide } from "../ui/wide.ts";
 import { FromHome } from "./AtHome.tsx";
 import { needsCredit, useCost } from "./Estimates.tsx";
 import { Facts, takenOff } from "./Facts.tsx";
@@ -31,6 +32,7 @@ export function Swipe() {
   return (
     <Screen
       title="Swipe"
+      full
       back="/plan/queue"
       action={
         <Link href="/plan/queue" class="chip">
@@ -197,6 +199,7 @@ function Tags(props: { plan: string; recipe: string; onClose: () => void }) {
 function Deck(props: { plan: string; from: string }) {
   const store = useStore();
   const offers = useOffers();
+  const wide = useWide();
   const shops = myBranches(store);
   const [againSince, setAgainSince] = useState<number>();
   const [undos, setUndos] = useState<{ recipe: string; undo: () => void }[]>([]);
@@ -235,6 +238,12 @@ function Deck(props: { plan: string; from: string }) {
     return () => removeEventListener("keydown", onKey);
   }, []);
 
+  const open = (recipe: string) => {
+    // Going back from the recipe returns to its card.
+    navigate(`${PATH}?recipe=${recipe}`, { replace: true });
+    navigate(`/recipes/${recipe}`);
+  };
+
   return (
     <>
       <div class="deck">
@@ -260,7 +269,7 @@ function Deck(props: { plan: string; from: string }) {
             suggestion={s}
             behind={i > 0}
             handle={i === 0 ? top : undefined}
-            onOpen={() => setLooking(s.recipe.id)}
+            onOpen={() => !wide && setLooking(s.recipe.id)}
             onTag={() => setTagging(s.recipe.id)}
             onAnswer={(yes) => {
               const takeBack = answer(store, props.plan, s.recipe, yes);
@@ -274,7 +283,7 @@ function Deck(props: { plan: string; from: string }) {
           <span>
             <Icon name="close" />
           </span>
-          Not now
+          <div>Not now {wide && <kbd aria-hidden="true">←</kbd>}</div>
         </button>
         <button type="button" class="undo" disabled={undos.length === 0} onClick={undo}>
           <span>
@@ -286,10 +295,11 @@ function Deck(props: { plan: string; from: string }) {
           <span>
             <Icon name="check" />
           </span>
-          Yes
+          <div>Yes {wide && <kbd aria-hidden="true">→</kbd>}</div>
         </button>
       </div>
-      {looking && <Look recipe={looking} onClose={() => setLooking(undefined)} />}
+      {wide && cards[0] && <Contents key={cards[0].recipe.id} recipe={cards[0].recipe.id} onOpen={open} />}
+      {looking && !wide && <Look recipe={looking} onOpen={open} onClose={() => setLooking(undefined)} />}
       {tagging && (
         <Tags
           plan={props.plan}
@@ -431,7 +441,48 @@ function Summary(props: { recipe: Row<"recipe">; home: string | undefined; reaso
   );
 }
 
-function Look(props: { recipe: string; onClose: () => void }) {
+/** Next to the card, with what's at home and what's on offer. */
+function Contents(props: { recipe: string; onOpen: (recipe: string) => void }) {
+  const store = useStore();
+  const offers = useOffers();
+  const shops = myBranches(store);
+  const full = readRecipe(store, props.recipe);
+  if (!full) return null;
+  const has = stockOf(store);
+  const status = (name: string) => {
+    const found = has(name);
+    if (found) return found.always ? <small>staple</small> : <FromHome text="at home" />;
+    return offersOn(offers, meaning(store, name), shops).length > 0 ? <span class="on-offer">on offer</span> : <small>to buy</small>;
+  };
+  return (
+    <section class="contents" aria-label="Ingredients">
+      <div class="with-action">
+        <h2>Ingredients</h2>
+        {full.recipe.servings && <span class="hint">{formatServings(full.recipe, full.recipe.servings)}</span>}
+      </div>
+      {full.ingredients.length === 0 && <p class="hint">No ingredients written down.</p>}
+      <ul class="ingredients">
+        {applyRules(store, full.ingredients).map((i) => (
+          <li key={i.id} class={i.heading ? "heading" : undefined}>
+            {i.heading ? (
+              i.text
+            ) : (
+              <>
+                <RuledIngredient line={i} factor={1} />
+                {!i.skip && status(i.name)}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <button type="button" class="row-link" onClick={() => props.onOpen(props.recipe)}>
+        Open the recipe <Icon name="next" />
+      </button>
+    </section>
+  );
+}
+
+function Look(props: { recipe: string; onOpen: (recipe: string) => void; onClose: () => void }) {
   const store = useStore();
   const offers = useOffers();
   const shops = myBranches(store);
@@ -460,14 +511,7 @@ function Look(props: { recipe: string; onClose: () => void }) {
         {shops.some((s) => offers.status(s)?.credit) && <Credit />}
       </div>
       <div class="buttons">
-        <button
-          type="button"
-          onClick={() => {
-            // Going back from the recipe returns to its card.
-            navigate(`${PATH}?recipe=${recipe.id}`, { replace: true });
-            navigate(`/recipes/${recipe.id}`);
-          }}
-        >
+        <button type="button" onClick={() => props.onOpen(recipe.id)}>
           Open the recipe
         </button>
         <button type="button" class="primary" onClick={props.onClose}>

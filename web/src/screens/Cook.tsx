@@ -11,6 +11,7 @@ import { useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { goBack } from "../ui/router.tsx";
 import { Icon, Screen } from "../ui/widgets.tsx";
+import { useWide } from "../ui/wide.ts";
 import { Missing } from "./Missing.tsx";
 import { RateStars } from "./Rating.tsx";
 import { plannedServings } from "./Recipe.tsx";
@@ -27,6 +28,7 @@ export function Cook(props: { id: string }) {
     return { ...saved, servings: plannedServings() ?? saved.servings };
   });
   const [cooked, setCooked] = useState<Cooked>();
+  const wide = useWide();
   useAwake(!cooked);
   if (!full) return <Missing what="recipe" back="/recipes" />;
   const { recipe, steps } = full;
@@ -47,6 +49,33 @@ export function Cook(props: { id: string }) {
   const all = steps.filter((s) => !s.heading);
   const number = new Map(all.map((s, i) => [s.id, i]));
   const done = all.filter((s) => cooking.done.includes(s.id)).length;
+  const next = all.find((s) => !cooking.done.includes(s.id))?.id;
+  const timers = <Timers timers={cooking.timers} onChange={(timers) => change({ timers })} />;
+  const ingredients = (
+    <ul aria-label="Ingredients">
+      {used.map((i) => {
+        if (i.heading) {
+          return (
+            <li key={i.id} class="heading">
+              {i.text}
+            </li>
+          );
+        }
+        const { amount, rest } = scaled(i.text);
+        return (
+          <li key={i.id}>
+            <label>
+              <input type="checkbox" checked={cooking.gathered.includes(i.id)} onChange={() => change({ gathered: toggle(cooking.gathered, i.id) })} />
+              <Bean />
+              <span class="text">
+                {amount && <strong>{amount}</strong>} {rest}
+              </span>
+            </label>
+          </li>
+        );
+      })}
+    </ul>
+  );
   return (
     <Screen
       title={recipe.title}
@@ -57,110 +86,105 @@ export function Cook(props: { id: string }) {
           {done} of {all.length}
         </span>
       }
-      footer={<Timers timers={cooking.timers} onChange={(timers) => change({ timers })} />}
+      full
+      footer={!wide && timers}
     >
-      <div class="cook">
-        {used.some((i) => !i.heading) && (
+      <div class={wide ? "cook with-room" : "cook"}>
+        {wide && (
+          <div class="gathering">
+            {used.some((i) => !i.heading) && (
+              <section>
+                <div class="with-action">
+                  <h2>Ingredients</h2>
+                  <span class="hint">{formatServings(recipe, servings)}</span>
+                </div>
+                {ingredients}
+              </section>
+            )}
+            {timers}
+          </div>
+        )}
+        {!wide && used.some((i) => !i.heading) && (
           <details>
             <summary>
               <strong>Ingredients</strong>
               <span class="hint">{formatServings(recipe, servings)}</span>
               <Icon name="up" />
             </summary>
-            <ul aria-label="Ingredients">
-              {used.map((i) => {
-                if (i.heading) {
-                  return (
-                    <li key={i.id} class="heading">
-                      {i.text}
-                    </li>
-                  );
-                }
-                const { amount, rest } = scaled(i.text);
-                return (
-                  <li key={i.id}>
-                    <label>
-                      <input type="checkbox" checked={cooking.gathered.includes(i.id)} onChange={() => change({ gathered: toggle(cooking.gathered, i.id) })} />
-                      <Bean />
-                      <span class="text">
-                        {amount && <strong>{amount}</strong>} {rest}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
+            {ingredients}
           </details>
         )}
-        {sections(steps).map((section, n) => (
-          <section key={n} aria-label={section.heading ?? "Steps"}>
-            {section.heading && <h2>{section.heading}</h2>}
-            <ul>
-              {section.lines.map((step) => {
-                const index = number.get(step.id)!;
-                const isDone = cooking.done.includes(step.id);
-                const times = timesIn(step.text);
-                return (
-                  <li key={step.id} class={`cook-step${isDone ? " done" : ""}`}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={isDone}
-                        onChange={() => {
-                          // A timer that's over has nothing more to say about a step that's done.
-                          const timers = cooking.timers.filter((t) => t.step !== index + 1 || t.endsAt > Date.now());
-                          change({ done: toggle(cooking.done, step.id), timers });
-                        }}
-                      />
-                      <Bean />
-                      <span class="text">{step.text}</span>
-                    </label>
-                    {!isDone && (needs[index]!.length > 0 || times.length > 0) && (
-                      <div class="needs">
-                        {needs[index]!.map((i) => {
-                          const { amount, rest } = scaled(i.text);
-                          return (
-                            <span key={i.id}>
-                              {amount && <strong>{amount}</strong>} {rest}
-                            </span>
-                          );
-                        })}
-                        {times.map((time, t) => {
-                          const id = `${step.id}-${t}`;
-                          if (cooking.timers.some((r) => r.id === id)) return null; // it's at the bottom
-                          return (
-                            <button
-                              key={id}
-                              type="button"
-                              aria-label={`Start a timer for ${time.text}`}
-                              onClick={() => {
-                                allowSound();
-                                change({ timers: [...cooking.timers, { id, step: index + 1, text: step.text, endsAt: Date.now() + time.seconds * 1000 }] });
-                              }}
-                            >
-                              <Icon name="timer" /> {formatClock(time.seconds)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-        <button
-          type="button"
-          class={`wide finish${done === all.length ? " primary" : ""}`}
-          onClick={() => {
-            saveCooking(recipe.id, undefined);
-            setCooked(saveMeal(store, recipe, cooking.servings));
-            scrollTo(0, 0);
-          }}
-        >
-          <Icon name="check" /> Finish
-        </button>
+        <div>
+          {sections(steps).map((section, n) => (
+            <section key={n} aria-label={section.heading ?? "Steps"}>
+              {section.heading && <h2>{section.heading}</h2>}
+              <ul>
+                {section.lines.map((step) => {
+                  const index = number.get(step.id)!;
+                  const isDone = cooking.done.includes(step.id);
+                  const times = timesIn(step.text);
+                  return (
+                    <li key={step.id} class={`cook-step${isDone ? " done" : step.id === next ? " next" : ""}`}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={isDone}
+                          onChange={() => {
+                            // A timer that's over has nothing more to say about a step that's done.
+                            const timers = cooking.timers.filter((t) => t.step !== index + 1 || t.endsAt > Date.now());
+                            change({ done: toggle(cooking.done, step.id), timers });
+                          }}
+                        />
+                        <Bean />
+                        <span class="text">{step.text}</span>
+                      </label>
+                      {!isDone && (needs[index]!.length > 0 || times.length > 0) && (
+                        <div class="needs">
+                          {needs[index]!.map((i) => {
+                            const { amount, rest } = scaled(i.text);
+                            return (
+                              <span key={i.id}>
+                                {amount && <strong>{amount}</strong>} {rest}
+                              </span>
+                            );
+                          })}
+                          {times.map((time, t) => {
+                            const id = `${step.id}-${t}`;
+                            if (cooking.timers.some((r) => r.id === id)) return null; // it's at the bottom
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                aria-label={`Start a timer for ${time.text}`}
+                                onClick={() => {
+                                  allowSound();
+                                  change({ timers: [...cooking.timers, { id, step: index + 1, text: step.text, endsAt: Date.now() + time.seconds * 1000 }] });
+                                }}
+                              >
+                                <Icon name="timer" /> {formatClock(time.seconds)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+          <button
+            type="button"
+            class={`wide finish${done === all.length ? " primary" : ""}`}
+            onClick={() => {
+              saveCooking(recipe.id, undefined);
+              setCooked(saveMeal(store, recipe, cooking.servings));
+              scrollTo(0, 0);
+            }}
+          >
+            <Icon name="check" /> Finish
+          </button>
+        </div>
       </div>
     </Screen>
   );

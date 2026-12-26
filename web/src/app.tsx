@@ -19,6 +19,7 @@ import { Swipe } from "./screens/Swipe.tsx";
 import { Recipe } from "./screens/Recipe.tsx";
 import { Book, Recipes } from "./screens/Recipes.tsx";
 import { Rules } from "./screens/Rules.tsx";
+import { Sidebar } from "./screens/Sidebar.tsx";
 import { Sharing } from "./screens/Sharing.tsx";
 import { Shop, Shops } from "./screens/Shops.tsx";
 import { Move } from "./screens/Move.tsx";
@@ -34,6 +35,7 @@ import type { SyncStatus } from "./sync/syncer.ts";
 import { AppContext, type App as AppValue, type Toast } from "./ui/context.tsx";
 import { Link, match, usePath } from "./ui/router.tsx";
 import { count, Icon, ToastView } from "./ui/widgets.tsx";
+import { useWide } from "./ui/wide.ts";
 
 /** Everything that lives as long as somebody is signed in. */
 export interface Session {
@@ -137,6 +139,19 @@ export function App({ session }: { session: Session }) {
 
 function Screens(props: { onJoined: () => void }) {
   const path = usePath();
+  const wide = useWide();
+  // Nothing else to look at while cooking.
+  const side = wide && !match("/recipes/:id/cook", path);
+  return (
+    <>
+      {side && <Sidebar path={path} />}
+      <CurrentScreen path={path} tabs={!wide} onJoined={props.onJoined} />
+    </>
+  );
+}
+
+function CurrentScreen(props: { path: string; tabs: boolean; onJoined: () => void }) {
+  const { path } = props;
   let params: Record<string, string> | undefined;
   if ((params = match("/lists/:id", path))) return <List key={path} id={params["id"]!} />;
   if ((params = match("/lists/:id/categories", path))) return <Categories list={params["id"]!} />;
@@ -159,14 +174,20 @@ function Screens(props: { onJoined: () => void }) {
   return (
     <>
       {path === "/" ? <Lists /> : path === "/recipes" ? <Recipes /> : path === "/plan" ? <Plan view="calendar" /> : path === "/plan/queue" ? <Plan view="queue" /> : path === "/households" ? <Households /> : path === "/account" ? <Account /> : <Missing what="page" back="/" />}
-      <nav class="tabs">
-        <Tab href="/" path={path} icon="list" label="Lists" />
-        <Tab href="/recipes" path={path} icon="recipe" label="Recipes" />
-        <Tab href="/plan" path={path === "/plan/queue" ? "/plan" : path} icon="plan" label="Plan" />
-        <Tab href="/households" path={path} icon="home" label="Households" />
-        <Tab href="/account" path={path} icon="account" label="Account" />
-      </nav>
+      {props.tabs && <Tabs path={path} />}
     </>
+  );
+}
+
+function Tabs({ path }: { path: string }) {
+  return (
+    <nav class="tabs">
+      <Tab href="/" path={path} icon="list" label="Lists" />
+      <Tab href="/recipes" path={path} icon="recipe" label="Recipes" />
+      <Tab href="/plan" path={path === "/plan/queue" ? "/plan" : path} icon="plan" label="Plan" />
+      <Tab href="/households" path={path} icon="home" label="Households" />
+      <Tab href="/account" path={path} icon="account" label="Account" />
+    </nav>
   );
 }
 
