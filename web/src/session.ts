@@ -52,9 +52,11 @@ export interface Cooking {
   /** When it was last changed. */
   at: number;
   servings?: number | undefined;
-  /** The ids of steps and of ingredients. */
+  /** The ids of steps. */
   done: string[];
+  /** The ids of ingredients that are on the counter, and of those that are also washed, chopped or whatever they need. */
   gathered: string[];
+  prepared?: string[] | undefined;
   timers: CookTimer[];
 }
 
