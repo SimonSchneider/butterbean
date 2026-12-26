@@ -19,8 +19,9 @@ export function Screen(props: {
   hero?: ComponentChildren;
   /** With room for it, the screen takes the whole width instead of a column. */
   full?: boolean;
-  /** Below the title and in the middle of the header, for screens that take the whole width. */
+  /** Below the title, for screens that take the whole width. */
   subtitle?: string;
+  /** In the middle of the header, for screens that take the whole width. */
   middle?: ComponentChildren;
   /** Without a header: the screen has its own title and way back. */
   bare?: boolean;

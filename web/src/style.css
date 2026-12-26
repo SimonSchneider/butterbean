@@ -2351,6 +2351,7 @@ main:has(.swipe, .days) {
     font-size: 1rem;
     --side: 6rem;
     --gap: 1.25rem;
+    scrollbar-gutter: stable;
   }
 
   #app:has(> .side) {
@@ -2766,13 +2767,13 @@ main:has(.swipe, .days) {
 
   .top.full .week {
     flex: none;
-    margin: 0 auto;
+    margin: 0;
   }
 
   .top.full .week button:not(.icon-button) {
     flex-direction: column;
     gap: 0;
-    min-width: 9.5rem;
+    width: 11rem;
   }
 
   .top.full:has(.week) .button,

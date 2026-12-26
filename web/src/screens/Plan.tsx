@@ -133,18 +133,19 @@ export function Plan(props: { view: "calendar" | "queue" }) {
     <Screen
       title={plan.name}
       full
-      middle={<WeekChoice days={days} now={now} />}
       action={
         <>
-          <button type="button" class="icon-button" aria-label="Plans and sharing" onClick={() => setOpen("plans")}>
-            <Icon name="people" />
-          </button>
+          {wide && <ShopForWeek key={plan.id} plan={plan.id} days={days} now={now} />}
           {wide && canSwipe && (
             <Link href="/plan/swipe" class="button no-sidebar">
               <Icon name="recipe" /> Swipe
             </Link>
           )}
-          {wide && <ShopForWeek key={plan.id} plan={plan.id} days={days} now={now} />}
+          <button type="button" class="icon-button" aria-label="Plans and sharing" onClick={() => setOpen("plans")}>
+            <Icon name="people" />
+          </button>
+          {/* Last, so that it stays under the pointer while the button to shop comes and goes. */}
+          {wide && <WeekChoice days={days} now={now} />}
         </>
       }
     >
@@ -231,6 +232,8 @@ interface Week {
 
 function WeekChoice({ days, now }: Week) {
   const isNow = days.includes(now);
+  const [first, last] = [days[0]!, days[6]!];
+  const from = formatDay(first, "short");
   return (
     <div class="week">
       <button type="button" class="icon-button" aria-label="Previous week" onClick={() => showWeek(addDays(days[0]!, -7))}>
@@ -238,7 +241,8 @@ function WeekChoice({ days, now }: Week) {
       </button>
       <button type="button" disabled={isNow} onClick={() => showWeek(undefined)}>
         <span role="status">
-          {formatDay(days[0]!, "short")} – {formatDay(days[6]!, "short")}
+          {/* The year once, if it's the same. */}
+          {first.slice(0, 4) === last.slice(0, 4) ? from.replace(/ \d{4}$/, "") : from} – {formatDay(last, "short")}
         </span>
         <small>{isNow ? "This week" : "Back to this week"}</small>
       </button>
