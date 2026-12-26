@@ -1,10 +1,11 @@
-import { useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import * as lists from "../lists.ts";
 import { maxLength } from "../schema.gen.ts";
 import { offersOn, type Found } from "../offers/offers.ts";
 import { savedShop, saveShop } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
+import { useDrag } from "../ui/drag.ts";
 import { Link } from "../ui/router.tsx";
 import { AddBar, count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
@@ -12,12 +13,40 @@ import { ShopOffers } from "./Shops.tsx";
 
 type Item = Row<"listItem">;
 
+/** How soon the second tap of two has to come, in milliseconds. */
+const DOUBLE_TAP = 400;
+
 export function List(props: { id: string }) {
   const store = useStore();
   const { toast } = useApp();
   const offers = useOffers();
   const [chosen, setChosen] = useState(() => savedShop(props.id));
   const [editing, setEditing] = useState<string>();
+  const [marked, setMarked] = useState<string>();
+  const [barOpen, setBarOpen] = useState(false);
+  const lastTap = useRef({ id: "", at: 0 });
+  const sectionsRef = useRef<HTMLDivElement>(null);
+  const setCategory = (id: string, category: string) => {
+    const item = store.get("listItem", id);
+    if (!item) return;
+    const { name, scope } = item;
+    const shown = (c: string | undefined) => lists.categories(store, scope).find((k) => k.id === c)?.name ?? "Other";
+    if (shown(lists.categoryOf(store, scope, name)) === shown(category)) return;
+    const before = lists.chosenCategory(store, scope, name);
+    lists.chooseCategory(store, scope, name, category);
+    toast({ text: `${name} is now under ${shown(category)}, on every list`, action: { label: "Undo", run: () => lists.chooseCategory(store, scope, name, before) } });
+  };
+  const { drag, onPointerDown, wasDrag } = useDrag({ container: sectionsRef, onDrop: setCategory, onHold: setMarked });
+  const markedItem = marked && store.get("listItem", marked);
+  // Not before a second tap could come, which would otherwise land on the bar.
+  useEffect(() => {
+    if (!markedItem) return setBarOpen(false);
+    const timer = setTimeout(() => setBarOpen(true), DOUBLE_TAP);
+    return () => clearTimeout(timer);
+  }, [Boolean(markedItem)]);
+  useEffect(() => {
+    if (barOpen) document.querySelector(".items .marked")?.scrollIntoView({ block: "nearest" });
+  }, [barOpen, marked]);
   const list = store.get("list", props.id);
   if (!list) return <Missing what="list" back="/" />;
 
@@ -35,12 +64,19 @@ export function List(props: { id: string }) {
   const elsewhere = open.length - here.length;
 
   const sections = lists.categories(store, list.id, shop?.id).map((c) => ({ id: c.id, name: c.name, items: [] as typeof here }));
-  const other = { id: "", name: "Other", items: [] as typeof here };
+  const other = { id: lists.otherCategory(list.id), name: "Other", items: [] as typeof here };
   for (const i of here) {
-    const category = lists.chosenCategory(store, list.id, i.item.name) ?? lists.guessedCategory(list.id, lists.meaning(store, i.item.name, list.id));
+    const category = lists.categoryOf(store, list.id, i.item.name);
     (sections.find((s) => s.id === category) ?? other).items.push(i);
   }
   const filled = [...sections, other].filter((s) => s.items.length > 0);
+  const tap = (item: Item) => {
+    const { id, at } = lastTap.current;
+    const twice = id === item.id && performance.now() - at < DOUBLE_TAP;
+    lastTap.current = twice ? { id: "", at: 0 } : { id: item.id, at: performance.now() };
+    if (twice) store.update(item, { checked: !item.checked });
+    setMarked(twice || marked === item.id ? undefined : item.id);
+  };
 
   const row = ({ item, at }: (typeof items)[number]) => (
     <ItemRow
@@ -50,6 +86,11 @@ export function List(props: { id: string }) {
       details={[item.note, !shop && !item.checked && at.map((s) => s.name).join(", ")].filter(Boolean).join(" · ")}
       offers={item.checked ? [] : offersOn(offers, lists.meaning(store, item.name, list.id), shop ? [shop] : at.length > 0 ? at : shops)}
       showShop={!shop}
+      marked={item.id === marked}
+      over={item.id === drag?.id ? ([...sections, other].find((s) => s.id === drag.over)?.name ?? "") : undefined}
+      onTap={() => tap(item)}
+      onPointerDown={(e) => !item.checked && onPointerDown(item.id, e)}
+      wasDrag={wasDrag}
       onEdit={() => setEditing(item.id)}
     />
   );
@@ -80,33 +121,58 @@ export function List(props: { id: string }) {
       }
       footer={
         canEdit && (
-          <AddBar label="Add an item" maxLength={maxLength.listItem.name} onAdd={add}>
-            {(text, clear) => {
-              const { name, quantity } = lists.parseItem(text);
-              const found = lists.suggestions(store, list.id, name);
-              return (
-                found.length > 0 && (
-                  <div class="chips" role="group" aria-label="Bought before">
-                    {found.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        class="chip"
-                        // Keeps the keyboard open.
-                        onPointerDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          add(`${quantity} ${s}`);
-                          clear();
-                        }}
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                )
-              );
-            }}
-          </AddBar>
+          <>
+            {barOpen && markedItem && (
+              <MarkedBar
+                item={markedItem}
+                categories={[...sections, other]}
+                current={lists.categoryOf(store, list.id, markedItem.name)}
+                onCategory={(id) => {
+                  setMarked(undefined);
+                  setCategory(markedItem.id, id);
+                }}
+                onCheck={() => {
+                  setMarked(undefined);
+                  store.update(markedItem, { checked: !markedItem.checked });
+                }}
+                onEdit={() => {
+                  setMarked(undefined);
+                  setEditing(markedItem.id);
+                }}
+                onClose={() => setMarked(undefined)}
+              />
+            )}
+            {/* Only hidden, to keep what's in the field. */}
+            <div class="footer" hidden={Boolean(barOpen && markedItem)}>
+              <AddBar label="Add an item" maxLength={maxLength.listItem.name} onAdd={add}>
+                {(text, clear) => {
+                  const { name, quantity } = lists.parseItem(text);
+                  const found = lists.suggestions(store, list.id, name);
+                  return (
+                    found.length > 0 && (
+                      <div class="chips" role="group" aria-label="Bought before">
+                        {found.map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            class="chip"
+                            // Keeps the keyboard open.
+                            onPointerDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              add(`${quantity} ${s}`);
+                              clear();
+                            }}
+                          >
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                    )
+                  );
+                }}
+              </AddBar>
+            </div>
+          </>
         )
       }
     >
@@ -137,14 +203,18 @@ export function List(props: { id: string }) {
       {shop && <ShopOffers key={shop.id} shop={shop} canEdit={canEdit} />}
       {items.length === 0 && <p class="empty">{canEdit ? "The list is empty. Add something below." : "The list is empty."}</p>}
       {items.length > 0 && here.length === 0 && <p class="empty">{shop && elsewhere > 0 ? `Nothing to get at ${shop.name}.` : "You’ve got everything."}</p>}
-      {filled.map((s) => (
-        <section key={s.id}>
-          {(filled.length > 1 || s !== other) && <h2 class="group">{s.name}</h2>}
-          <ul class="items" aria-label={s.name}>
-            {s.items.map(row)}
-          </ul>
-        </section>
-      ))}
+      <div class={drag ? "sections dragging" : "sections"} ref={sectionsRef}>
+        {(drag ? [...sections, other] : filled).map((s) => (
+          <section key={s.id} data-drop={s.id} class={drag?.over === s.id ? "over" : undefined}>
+            {(drag || filled.length > 1 || s !== other) && <h2 class="group">{s.name}</h2>}
+            {s.items.length > 0 && (
+              <ul class="items" aria-label={s.name}>
+                {s.items.map(row)}
+              </ul>
+            )}
+          </section>
+        ))}
+      </div>
       {elsewhere > 0 && (
         <p class="empty">
           <button type="button" onClick={() => choose(undefined)}>
@@ -173,11 +243,46 @@ export function List(props: { id: string }) {
   );
 }
 
-function ItemRow({ item, ...props }: { item: Item; canEdit: boolean; details: string; offers: Found[]; showShop: boolean; onEdit: () => void }) {
+function ItemRow({
+  item,
+  ...props
+}: {
+  item: Item;
+  canEdit: boolean;
+  details: string;
+  offers: Found[];
+  showShop: boolean;
+  marked: boolean;
+  /** While it's dragged, the category that it's over. */
+  over: string | undefined;
+  onTap: () => void;
+  onPointerDown: (e: PointerEvent & { currentTarget: HTMLElement }) => void;
+  wasDrag: () => boolean;
+  onEdit: () => void;
+}) {
   const store = useStore();
+  const touched = useRef(false);
   return (
-    <li>
-      <label>
+    <li
+      data-row={item.id}
+      class={props.over !== undefined ? "held" : props.marked ? "marked" : undefined}
+      onPointerDown={(e) => {
+        touched.current = e.pointerType !== "mouse";
+        if (props.canEdit && !(e.target as Element).closest("button")) props.onPointerDown(e);
+      }}
+    >
+      <label
+        onClick={(e) => {
+          const byTouch = touched.current;
+          touched.current = false; // the next click may be the keyboard's
+          if (props.wasDrag()) e.preventDefault();
+          else if (byTouch && props.canEdit) {
+            // One tap is easily made by accident, so that doesn't cross it off.
+            e.preventDefault();
+            props.onTap();
+          }
+        }}
+      >
         <input
           type="checkbox"
           checked={item.checked}
@@ -203,7 +308,51 @@ function ItemRow({ item, ...props }: { item: Item; canEdit: boolean; details: st
           <Icon name="more" />
         </button>
       )}
+      {props.over && <span class="target">{props.over}</span>}
     </li>
+  );
+}
+
+/** What to do with the item that was tapped. */
+function MarkedBar(props: {
+  item: Item;
+  categories: { id: string; name: string }[];
+  current: string | undefined;
+  onCategory: (id: string) => void;
+  onCheck: () => void;
+  onEdit: () => void;
+  onClose: () => void;
+}) {
+  const { item, categories } = props;
+  const current = categories.find((c) => c.id === props.current) ?? categories.at(-1);
+  const chips = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const chip = chips.current!.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (chip) chips.current!.scrollLeft = chip.offsetLeft - (chips.current!.clientWidth - chip.offsetWidth) / 2;
+  }, [item.id, current?.id]);
+  return (
+    <div class="add marked-bar" role="region" aria-label={`${item.name}, selected`}>
+      <div class="what">
+        <strong>{item.name}</strong>
+        <small>{item.checked ? "Tap twice to put it back" : "Tap twice to cross off, hold to move"}</small>
+      </div>
+      <button type="button" class="icon-button" aria-label="Edit" onClick={props.onEdit}>
+        <Icon name="edit" />
+      </button>
+      <button type="button" class="icon-button quiet" aria-label="Deselect" onClick={props.onClose}>
+        <Icon name="close" />
+      </button>
+      <div class="chips" role="group" aria-label="Category" ref={chips}>
+        {categories.map((c) => (
+          <button key={c.id} type="button" class="chip" aria-pressed={c === current} onClick={() => props.onCategory(c.id)}>
+            {c.name}
+          </button>
+        ))}
+      </div>
+      <button type="button" class="primary wide" onClick={props.onCheck}>
+        <Icon name={item.checked ? "undo" : "check"} /> {item.checked ? "Put back" : "Cross off"}
+      </button>
+    </div>
   );
 }
 
@@ -278,7 +427,9 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
                 {c.name}
               </option>
             ))}
+            <option value={lists.otherCategory(list)}>Other</option>
           </select>
+          <small class="hint">For {name.trim() || item.name} on every list.</small>
         </label>
         <label class="field">
           <span>Same as</span>

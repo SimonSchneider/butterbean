@@ -21,6 +21,10 @@ test("categories are guessed in Swedish and English", () => {
     Tomatoes: "produce", Körsbärstomater: "produce", "krossade tomater": "pantry", "Chopped tomatoes": "pantry", Gurkor: "produce",
     "Butter beans": "pantry", Kycklingfilé: "meat", "Frozen peas": "frozen", "Frysta hallon": "frozen", Vetemjöl: "baking", "Black pepper": "baking",
     Potatis: "produce", Prästost: "dairy", Juice: "drinks", Öl: "drinks", Toalettpapper: "cleaning", Blöjor: "baby", Kattmat: "pets",
+    "Tonfisk i vatten": "pantry", "Yoghurt jordgubb": "dairy", "Chips onion": "snacks", "Torkad timjan": "baking", "Färsk timjan": "produce",
+    "Torkade aprikoser": "snacks", "Inlagd rödlök": "pantry", Klementiner: "produce", Fusilli: "pantry", "Färsk tagliatelle": "dairy", Gorgonzola: "dairy",
+    Pannkaksmix: "pantry", Vitvin: "drinks", Diskborste: "cleaning", Näsdukar: "care", Sesamfrön: "baking", Kolja: "meat", "Flax seeds": "baking",
+    "saft av 1 citron": "produce", Chokladknappar: "snacks", "Tvättmedel color": "cleaning", Hundfoder: "pets", Fläsklägg: "meat",
     Shampoo: "care", Strawberries: "produce", Popcorn: "snacks", Foil: "cleaning", "Peanut butter": "pantry", Vitlök: "produce", "Kaffe": "drinks",
   };
   for (const [name, category] of Object.entries(expected)) assert.equal(guessCategory(name), category, name);
@@ -188,4 +192,53 @@ test("people say what a name is the same as", async () => {
   assert.ok(lists.meaning(store, "King Edward"));
   lists.chooseSameAs(store, list, "king edward", "");
   assert.equal(lists.meaning(store, "King Edward", list), "King Edward");
+});
+
+const categoryId = (store: Store, list: string, name: string) => lists.categories(store, list).find((c) => c.name === name)!.id;
+const shownUnder = (store: Store, list: string, name: string) => lists.categories(store, list).find((c) => c.id === lists.categoryOf(store, list, name))?.name ?? "Other";
+
+test("an ingredient has its category on all lists of the household", async () => {
+  const { store, list: old } = await newList();
+  lists.chooseCategory(store, old, "Honey", categoryId(store, old, "Drinks")); // before there was a household
+  const home = store.createRoot("household", { name: "Home" });
+  const [weekly, party] = [store.createRoot("list", { name: "Weekly" }, home), store.createRoot("list", { name: "Party" }, home)];
+  assert.equal(shownUnder(store, party, "honung"), "Drinks"); // better than a guess
+
+  lists.chooseCategory(store, weekly, "Tomater", categoryId(store, weekly, "Pantry"));
+  assert.deepEqual([weekly, party, old].map((l) => shownUnder(store, l, "stora tomater")), ["Pantry", "Pantry", "Pantry"]);
+  assert.equal(shownUnder(store, party, "kvisttomat"), "Pantry"); // a kind of it
+  lists.chooseCategory(store, party, "kvisttomat", categoryId(store, party, "Snacks & sweets"));
+  assert.deepEqual([shownUnder(store, weekly, "kvisttomat"), shownUnder(store, weekly, "tomat")], ["Snacks & sweets", "Pantry"]);
+
+  // The latest choice goes, whichever list it's made on.
+  lists.chooseCategory(store, party, "tomat", lists.otherCategory(party));
+  assert.deepEqual([shownUnder(store, weekly, "tomat"), shownUnder(store, old, "tomat")], ["Other", "Other"]);
+  lists.chooseCategory(store, weekly, "tomat", undefined);
+  assert.deepEqual([shownUnder(store, weekly, "tomat"), shownUnder(store, party, "tomat")], ["Fruit & veg", "Fruit & veg"]);
+});
+
+test("a category that people added goes for lists that have one of that name", async () => {
+  const { store } = await newList();
+  const home = store.createRoot("household", { name: "Home" });
+  const [a, b] = [store.createRoot("list", { name: "A" }, home), store.createRoot("list", { name: "B" }, home)];
+  const garden = lists.addCategory(store, a, "Garden");
+  lists.chooseCategory(store, a, "Basil", garden);
+  assert.deepEqual([shownUnder(store, a, "basilika"), shownUnder(store, b, "basilika")], ["Garden", "Fruit & veg"]);
+  lists.addCategory(store, b, "garden");
+  assert.equal(shownUnder(store, b, "basilika"), "garden");
+  lists.updateCategory(store, a, garden, { name: "Balcony" });
+  assert.equal(shownUnder(store, a, "basilika"), "Balcony");
+});
+
+test("a household doesn't hear what's on a private list", async () => {
+  const { store, list } = await newList();
+  const home = store.createRoot("household", { name: "Home" });
+  const shared = store.createRoot("list", { name: "Shared" }, home);
+  lists.chooseCategory(store, list, "Surprise cake", categoryId(store, list, "Frozen"));
+  assert.equal(store.all("ingredientCategory", home).length, 0);
+  assert.equal(shownUnder(store, shared, "surprise cake"), "Frozen"); // but the user does
+
+  lists.chooseCategory(store, shared, "Rice", categoryId(store, shared, "Baking & spices"));
+  lists.chooseCategory(store, list, "Rice", categoryId(store, list, "Snacks & sweets")); // which it knows already
+  assert.equal(shownUnder(store, shared, "Rice"), "Snacks & sweets");
 });

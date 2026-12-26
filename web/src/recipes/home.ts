@@ -2,10 +2,10 @@
 // amounts: this isn't an inventory. Some things are always there, such as
 // flour. Others are there now, and are a reason to cook what uses them.
 import { guessCategory } from "../guess.ts";
-import { hash, meaning, sameName } from "../lists.ts";
+import { hash, meaning, ownPlace, sameName } from "../lists.ts";
 import { covers, nameKey } from "../names.ts";
 import type { Row, Store } from "../sync/store.ts";
-import { applyRules, ownPlace } from "./rules.ts";
+import { applyRules } from "./rules.ts";
 import { isPantry } from "./shopping.ts";
 
 const RECENT = 30 * 86_400_000;

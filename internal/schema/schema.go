@@ -99,7 +99,8 @@ var Types = []Type{
 	// What a list remembers about everything of one name.
 	{Name: "product", Fields: []Field{
 		{Name: "name", Kind: String, Max: 200},
-		{Name: "category", Kind: Ref}, // null means guess from the name
+		{Name: "category", Kind: Ref},      // null means guess from the name
+		{Name: "categoryAt", Kind: Number}, // when someone chose that, also if they chose to guess
 		{Name: "boughtAt", Kind: Number},
 		{Name: "sameAs", Kind: String, Max: 200}, // a name that says better what it is, if someone chose one
 	}},
@@ -235,6 +236,16 @@ var Types = []Type{
 		{Name: "name", Kind: String, Max: 200},
 		{Name: "always", Kind: Bool}, // not as a staple, rather than not as what's there now
 		{Name: "at", Kind: Number},
+	}},
+	// The category that everything of a name has on every list. It's in the same
+	// places, and its id is made of the name. Lists have categories of their
+	// own, so this says which one it is by what they have in common.
+	// web/src/lists.ts explains the use.
+	{Name: "ingredientCategory", Fields: []Field{
+		{Name: "name", Kind: String, Max: 200},
+		{Name: "category", Kind: String, Max: 20},      // key of a built-in one, or "other"
+		{Name: "categoryName", Kind: String, Max: 100}, // or the name of one that people added. Without either, guess
+		{Name: "at", Kind: Number},                     // when someone chose that
 	}},
 }
 

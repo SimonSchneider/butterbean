@@ -1,7 +1,7 @@
 // Standing rules about ingredients: always skip one, or always use another
 // instead. Recipes stay as they're written. Whatever shows or counts what's
 // really used goes through applyRules.
-import { hash, meaning, sameName } from "../lists.ts";
+import { hash, meaning, ownPlace, sameName } from "../lists.ts";
 import { covers, readName } from "../names.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Row, Store } from "../sync/store.ts";
@@ -86,11 +86,6 @@ export function rulePlaces(store: Store): { id: string; name: string }[] {
     .filter((h) => store.can("editor", h.id))
     .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
   return [...households.map((h) => ({ id: h.id, name: `Everyone in ${h.name}` })), { id: "", name: "Only me" }];
-}
-
-/** The scope for what's only about the user. Makes one if there's none. */
-export function ownPlace(store: Store): string {
-  return store.all("tastes").sort((a, b) => (a.id < b.id ? -1 : 1))[0]?.id ?? store.createRoot("tastes", { name: "Only me" });
 }
 
 /** Adds a rule, or changes the given one. An empty replacement means to skip the ingredient. */

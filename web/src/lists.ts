@@ -67,6 +67,11 @@ export function move(rows: Placed[], from: number, to: number): Placed[] {
   return order.map(({ id }, i) => ({ id, position: i }));
 }
 
+/** The scope for what's only about the user, and not on one list. Makes one if there's none. */
+export function ownPlace(store: Store): string {
+  return store.all("tastes").sort((a, b) => (a.id < b.id ? -1 : 1))[0]?.id ?? store.createRoot("tastes", { name: "Only me" });
+}
+
 const next = (rows: Placed[]) => Math.max(-1, ...rows.map((r) => r.position)) + 1;
 
 // Categories
@@ -163,6 +168,14 @@ interface Known {
   sameAs: Map<string, string>;
   /** How things were called so far, by nameKey. */
   names?: Map<string, string[]>;
+  /** The category chosen for each, by nameKey. */
+  categories?: Map<string, Choice>;
+}
+
+interface Choice {
+  /** Undefined means that people chose to have it guessed. */
+  category: string | undefined;
+  at: number;
 }
 
 const known = new WeakMap<Store, Map<string | undefined, Known>>();
@@ -222,13 +235,55 @@ export function chooseSameAs(store: Store, list: string, name: string, other: st
   });
 }
 
-/** The category someone chose for everything of this name, or of another name for the same. */
+// The category of an ingredient goes for the whole household, on every list. A
+// choice is kept in the household, or in the user's own place for a list that
+// no household uses, and on the list itself for others who use it. The latest
+// choice counts.
+
+/** Where things go that have no category. People can choose it too. */
+export const otherCategory = (list: string) => `${list}-c-other`;
+
+/** Says which category it is in a way that other lists understand. */
+function describeCategory(store: Store, list: string, id: string | undefined): { category: string; categoryName: string } {
+  const key = [...Object.keys(builtIn), "other"].find((k) => `${list}-c-${k}` === id);
+  return { category: key ?? "", categoryName: key || !id ? "" : (store.get("category", id)?.name ?? "") };
+}
+
+function chosenCategories(store: Store, list: string): Map<string, Choice> {
+  const known = knownNames(store, list);
+  if (known.categories) return known.categories;
+  const all = everyCategory(store, list);
+  const latest = new Map<string, Choice>();
+  const add = (into: typeof latest, name: string, category: string | undefined, at: number | null) => {
+    const key = nameKey(meaning(store, name, list));
+    if ((at ?? 0) > (into.get(key)?.at ?? -1)) into.set(key, { category, at: at ?? 0 });
+  };
+  const addDescribed = (into: typeof latest, name: string, { category, categoryName }: { category: string; categoryName: string }, at: number | null) => {
+    const id = category ? `${list}-c-${category}` : all.find((c) => categoryName && sameName(c.name) === sameName(categoryName))?.id;
+    if (id || !categoryName) add(into, name, id, at); // not every list has the ones that people added
+  };
+  const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1); // for the same answer on every device
+  const chosen = store.all("product").filter((p) => p.category || p.categoryAt).sort(byId);
+  for (const p of chosen) if (p.scope === list) add(latest, p.name, p.category ?? undefined, p.categoryAt);
+  const households = store.scope(list)?.households ?? [];
+  const everywhere = store.all("ingredientCategory").sort(byId);
+  const counts = (scope: string) => households.length === 0 || households.includes(scope);
+  for (const c of everywhere) if (counts(c.scope)) addDescribed(latest, c.name, c, c.at);
+
+  // What's only known from elsewhere is better than a guess.
+  const elsewhere: typeof latest = new Map();
+  for (const c of everywhere) if (!counts(c.scope)) addDescribed(elsewhere, c.name, c, c.at);
+  for (const p of chosen) if (p.scope !== list && p.category) addDescribed(elsewhere, p.name, describeCategory(store, p.scope, p.category), p.categoryAt);
+  known.categories = new Map([...elsewhere, ...latest]);
+  return known.categories;
+}
+
+/** The category someone chose for everything that this is a name of. What goes for potatoes also goes for firm ones. */
 export function chosenCategory(store: Store, list: string, name: string): string | undefined {
-  for (const n of namesOf(store, list, name)) {
-    const category = store.get("product", productId(list, n))?.category;
-    if (category) return category;
-  }
-  return undefined;
+  const chosen = chosenCategories(store, list);
+  const meant = meaning(store, name, list);
+  const key = nameKey(meant);
+  return (chosen.get(key) ?? chosen.get(readName(meant).food))?.category;
 }
 
 /** The guessed category. It may be hidden, like the chosen one. */
@@ -237,13 +292,26 @@ export function guessedCategory(list: string, name: string): string | undefined 
   return key && categoryId(list, key);
 }
 
+/** The category to show something under, unless it's hidden. */
+export function categoryOf(store: Store, list: string, name: string): string | undefined {
+  return chosenCategory(store, list, name) ?? guessedCategory(list, meaning(store, name, list));
+}
+
+/** Chooses the category for everything of this name, on all of the household's lists, or with undefined to have it guessed. */
 export function chooseCategory(store: Store, list: string, name: string, category: string | undefined): void {
   if (chosenCategory(store, list, name) === category) return;
+  const key = nameKey(meaning(store, name, list));
+  const at = Math.max(Date.now(), (chosenCategories(store, list).get(key)?.at ?? 0) + 1); // also if another device's clock is ahead
+  const id = (scope: string) => `${scope}-g-${hash(sameName(name))}`;
+  const editable = store.all("household").map((h) => h.id).filter((h) => store.can("editor", h));
+  const using = editable.filter((h) => store.scope(list)?.households.includes(h));
+  // Nobody else hears of what's on a private list, unless they know the thing already.
+  const knowing = editable.filter((h) => store.all("ingredientCategory", h).some((c) => nameKey(meaning(store, c.name, list)) === key));
   store.batch(() => {
-    for (const n of namesOf(store, list, name)) {
-      const product = store.get("product", productId(list, n));
-      if (n === name) store.put("product", productId(list, n), list, { name: n.trim(), category: category ?? null });
-      else if (product?.category) store.update(product, { category: category ?? null });
+    store.put("product", productId(list, name), list, { name: name.trim(), category: category ?? null, categoryAt: at });
+    const scopes = [...new Set([...using, ...knowing])];
+    for (const scope of using.length > 0 ? scopes : [...scopes, ownPlace(store)]) {
+      store.put("ingredientCategory", id(scope), scope, { name: name.trim(), ...describeCategory(store, list, category), at });
     }
   });
 }
@@ -269,7 +337,7 @@ export function chooseShops(store: Store, list: string, name: string, chosen: st
 
 /** Whether people decided anything about this name. */
 export function isKnown(store: Store, list: string, name: string): boolean {
-  return chosenCategory(store, list, name) !== undefined || shopsOf(store, list, name).length > 0;
+  return chosenCategories(store, list).has(nameKey(meaning(store, name, list))) || shopsOf(store, list, name).length > 0;
 }
 
 // Items
