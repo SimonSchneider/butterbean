@@ -189,6 +189,12 @@ export function webAddress(text: string): URL | undefined {
   return url && /^https?:$/.test(url.protocol) ? url : undefined;
 }
 
+/** "4 servings", or for a recipe that doesn't say how many it makes, "2 × the recipe". */
+export function formatServings(recipe: Row<"recipe">, n: number): string {
+  if (!recipe.servings) return `${n} × ${recipe.servingsUnit || "the recipe"}`;
+  return `${Number(n.toFixed(1))} ${recipe.servingsUnit || (n === 1 ? "serving" : "servings")}`;
+}
+
 export function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const min = Math.round(minutes % 60);

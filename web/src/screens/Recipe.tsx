@@ -1,18 +1,20 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { formatDay, lastCooked, today } from "../plan.ts";
-import type { Line } from "../recipes/lines.ts";
+import { sections, type Line } from "../recipes/lines.ts";
 import { applyRules, type Ruled } from "../recipes/rules.ts";
-import { rate, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
+import { formatServings, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
+import { savedCooking } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { goBack, Link } from "../ui/router.tsx";
-import { count, Credit, Icon, Screen, Stars } from "../ui/widgets.tsx";
+import { Credit, Icon, Screen, Stars } from "../ui/widgets.tsx";
 import { Calories, Cost, needsCredit, useCost } from "./Estimates.tsx";
 import { Facts, takenOff } from "./Facts.tsx";
 import { Missing } from "./Missing.tsx";
 import { PlanRecipe } from "./PlanRecipe.tsx";
+import { Rating } from "./Rating.tsx";
 import { EditRule, RuledIngredient } from "./Rules.tsx";
 import { canShop, Shopping } from "./Shopping.tsx";
 
@@ -59,9 +61,20 @@ export function Recipe(props: { id: string }) {
       }
       footer={
         <div class="bar">
-          <button type="button" class="primary" onClick={() => setPlanning(true)}>
-            <Icon name="plan" /> Plan
-          </button>
+          {steps.length > 0 ? (
+            <>
+              <Link href={`/recipes/${recipe.id}/cook${wanted ? `?servings=${wanted}` : ""}`} class="button primary">
+                <Icon name="pot" /> {savedCooking(recipe.id) ? "Continue cooking" : "Cook"}
+              </Link>
+              <button type="button" class="round" aria-label="Plan" onClick={() => setPlanning(true)}>
+                <Icon name="plan" />
+              </button>
+            </>
+          ) : (
+            <button type="button" class="primary" onClick={() => setPlanning(true)}>
+              <Icon name="plan" /> Plan
+            </button>
+          )}
           {canList && (
             <button type="button" class="round" aria-label="Add to a shopping list" onClick={() => setShopping(true)}>
               <Icon name="list" />
@@ -99,7 +112,7 @@ export function Recipe(props: { id: string }) {
               <button type="button" class="icon-button" aria-label="Fewer" disabled={servings <= 1} onClick={() => setWanted(Math.max(1, Math.ceil(servings) - 1))}>
                 <Icon name="minus" />
               </button>
-              <span role="status">{recipe.servings ? `${format(servings)} ${recipe.servingsUnit || (servings === 1 ? "serving" : "servings")}` : `${servings} × ${recipe.servingsUnit || "the recipe"}`}</span>
+              <span role="status">{formatServings(recipe, servings)}</span>
               <button type="button" class="icon-button" aria-label="More" onClick={() => setWanted(Math.floor(servings) + 1)}>
                 <Icon name="plus" />
               </button>
@@ -213,60 +226,8 @@ function PriceCredit(props: Used) {
   return needsCredit(useCost(props.ingredients, props.recipe.scope), offers) ? <Credit /> : null;
 }
 
-/** How many servings were planned, when coming from the calendar. */
-function plannedServings(): number | undefined {
+/** How many servings to show, when coming from the calendar or going on to cook. */
+export function plannedServings(): number | undefined {
   const n = Number(new URLSearchParams(location.search).get("servings"));
   return n > 0 && Number.isFinite(n) ? n : undefined;
-}
-
-function format(n: number): string {
-  return String(Number(n.toFixed(1)));
-}
-
-function sections<T extends Line>(lines: T[]): { heading?: string; lines: T[] }[] {
-  const out: { heading?: string; lines: T[] }[] = [];
-  for (const l of lines) {
-    if (l.heading) out.push({ heading: l.text, lines: [] });
-    else if (out.length === 0) out.push({ lines: [l] });
-    else out.at(-1)!.lines.push(l);
-  }
-  return out;
-}
-
-function Rating(props: { recipe: Row<"recipe">; canEdit: boolean }) {
-  const store = useStore();
-  const { user } = useApp();
-  const { recipe } = props;
-  const mine = store.all("rating", recipe.scope).find((r) => r.recipe === recipe.id && r.user === user.id)?.stars ?? 0;
-  const all = ratings(store, recipe.scope).get(recipe.id);
-  const others = all && all.count > (mine ? 1 : 0);
-  if (!props.canEdit && !all) return null;
-  return (
-    <section class="rating" aria-label="Rating">
-      {props.canEdit && (
-        <>
-          <h2>Your rating</h2>
-          <div role="group" aria-label="Your rating">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button
-                key={n}
-                type="button"
-                class={`icon-button star${n <= mine ? " on" : ""}`}
-                aria-label={count(n, "star")}
-                aria-pressed={n === mine}
-                onClick={() => rate(store, recipe, user.id, n === mine ? null : n)}
-              >
-                <Icon name="star" />
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      {all && (others || !props.canEdit) && (
-        <p class="hint">
-          <Stars value={all.average} /> from {all.count === 1 ? "1 person" : `${all.count} people`}
-        </p>
-      )}
-    </section>
-  );
 }
