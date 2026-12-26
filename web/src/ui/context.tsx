@@ -35,7 +35,12 @@ export function useApp(): App {
 export function useStore(): Store {
   const { store } = useApp();
   const [, render] = useState(0);
-  useEffect(() => store.subscribe(() => render((n) => n + 1)), [store]);
+  const { version } = store;
+  useEffect(() => {
+    // It may have changed since the first render, as effects run a bit later.
+    if (store.version !== version) render((n) => n + 1);
+    return store.subscribe(() => render((n) => n + 1));
+  }, [store]);
   return store;
 }
 
