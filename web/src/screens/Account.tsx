@@ -4,12 +4,14 @@ import { useApp, useStore } from "../ui/context.tsx";
 import { useWaitingPhotos } from "../ui/photo.tsx";
 import { Link } from "../ui/router.tsx";
 import { Confirm, count, Icon, Screen } from "../ui/widgets.tsx";
+import { AtHome } from "./AtHome.tsx";
 
 export function Account() {
   const { user, status, signOut, toast } = useApp();
   const waiting = useStore().unsyncedCount;
   const photos = useWaitingPhotos();
   const [confirming, setConfirming] = useState(false);
+  const [atHome, setAtHome] = useState(false);
   const [passkeys, setPasskeys] = useState(false);
   useEffect(() => void api.signInOptions().then((o) => setPasskeys(o.passkeys), () => {}), []);
   const leave = () => signOut().catch((err) => toast({ text: errorMessage(err) }));
@@ -29,6 +31,15 @@ export function Account() {
               ? `${count(waiting, "change")} waiting`
               : { synced: "Up to date", syncing: "Syncing…", offline: "Offline", signedOut: "Signed out" }[status]}
           </span>
+        </li>
+        <li>
+          <button type="button" class="row-link" onClick={() => setAtHome(true)}>
+            <span>
+              Always at home
+              <small>Staples that you don’t buy just because a recipe needs them</small>
+            </span>
+            <Icon name="next" />
+          </button>
         </li>
         <li>
           <Link href="/account/ingredients" class="row-link">
@@ -69,6 +80,7 @@ export function Account() {
       <button type="button" class="wide" onClick={() => (waiting + photos > 0 ? setConfirming(true) : void leave())}>
         Sign out
       </button>
+      {atHome && <AtHome onClose={() => setAtHome(false)} />}
       {confirming && (
         <Confirm
           title="Sign out now?"

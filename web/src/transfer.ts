@@ -46,7 +46,7 @@ export const isRoot = (e: Pick<Saved, "id" | "scope">) => e.id === e.scope;
 export function transferable(store: Store): Row<RootTypeName>[] {
   return rootTypes.flatMap((type) =>
     (store.all(type) as Row<RootTypeName>[])
-      .filter((r) => type !== "tastes" || store.all("ingredientRule", r.id).length > 0)
+      .filter((r) => type !== "tastes" || store.all("ingredientRule", r.id).length + store.all("atHome", r.id).length > 0)
       .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)),
   );
 }
@@ -152,7 +152,7 @@ export async function importFile(
     for (const e of rest) {
       const id = rename.id(e);
       const scope = ids.get(e.scope)!;
-      // In a household that was there already, its own rules stay.
+      // In a household that was there already, its own rules and staples stay.
       if (!id || store.get(e.type, id)) continue;
       store.put(e.type as "step", id, scope, rename.fields(e) as Partial<Types["step"]>);
     }

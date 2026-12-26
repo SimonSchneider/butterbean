@@ -17,7 +17,7 @@ export function Move() {
   );
 }
 
-const kinds: Record<RootTypeName, string> = { household: "Household", list: "Shopping list", book: "Recipe book", plan: "Meal plan", tastes: "Skipped and replaced ingredients" };
+const kinds: Record<RootTypeName, string> = { household: "Household", list: "Shopping list", book: "Recipe book", plan: "Meal plan", tastes: "My ingredients at home, skipped and replaced" };
 
 interface Thing {
   id: string;

@@ -1,5 +1,6 @@
 // Ingredients that people always skip or replace.
 import { useState } from "preact/hooks";
+import { addAtHome, findAtHome } from "../recipes/home.ts";
 import { parseIngredient, scaleIngredient, splitAmount } from "../recipes/ingredient.ts";
 import { isPersonal, rulePlaces, rules, saveRule, type Rule, type Ruled } from "../recipes/rules.ts";
 import { maxLength } from "../schema.gen.ts";
@@ -75,14 +76,18 @@ export function Rules() {
   );
 }
 
-/** Adds a rule, or changes one. The ingredient is a recipe's line that a new rule is about. */
+/** Adds a rule, or changes one. The ingredient is a recipe's line that a new rule is about. It can also become a staple instead. */
 export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () => void }) {
   const store = useStore();
   const { toast } = useApp();
   // Whoever can't change the household's rule can have their own, which goes first.
   const rule = props.rule && store.can("editor", props.rule.scope) ? props.rule : undefined;
   const places = rulePlaces(store);
-  const [skip, setSkip] = useState(!rule?.replacement);
+  // What has a rule isn't used as it's written, so whether that's at home doesn't matter.
+  const canStock = props.ingredient !== undefined && !props.rule;
+  const staple = canStock ? findAtHome(store, parseIngredient(props.ingredient!).name) : undefined;
+  const [what, setWhat] = useState<"skip" | "replace" | "home">(staple ? "home" : rule?.replacement ? "replace" : "skip");
+  const skip = what !== "replace";
   const [ingredient, setIngredient] = useState(rule?.ingredient ?? parseIngredient(props.ingredient ?? "").name);
   const [replacement, setReplacement] = useState(rule?.replacement ?? "");
   const [place, setPlace] = useState(rule ? (isPersonal(store, rule) ? "" : rule.scope) : places[0]!.id);
@@ -90,6 +95,10 @@ export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () 
   const save = (e: Event) => {
     e.preventDefault();
     if (!parseIngredient(ingredient).name) return setError("Write which ingredient it is.");
+    if (what === "home") {
+      if (!staple) addAtHome(store, place, [parseIngredient(ingredient).name]);
+      return props.onClose();
+    }
     if (!skip && !parseIngredient(replacement).name) return setError("Write what to use instead.");
     saveRule(store, place, { ingredient: ingredient.trim(), replacement: skip ? "" : replacement.trim() }, rule);
     props.onClose();
@@ -98,17 +107,23 @@ export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () 
     <Sheet title={props.ingredient ?? (rule ? "Change ingredient" : "Skip or replace")} onClose={props.onClose}>
       <form onSubmit={save}>
         <div class="chips wrap" role="group" aria-label="What to do with it">
-          <button type="button" class="chip" aria-pressed={skip} onClick={() => setSkip(true)}>
+          <button type="button" class="chip" aria-pressed={what === "skip"} onClick={() => setWhat("skip")}>
             Always skip
           </button>
-          <button type="button" class="chip" aria-pressed={!skip} onClick={() => setSkip(false)}>
+          <button type="button" class="chip" aria-pressed={what === "replace"} onClick={() => setWhat("replace")}>
             Always replace
           </button>
+          {canStock && (
+            <button type="button" class="chip" aria-pressed={what === "home"} onClick={() => setWhat("home")}>
+              Always at home
+            </button>
+          )}
         </div>
         <label class="field">
           <span>Ingredient</span>
           <input value={ingredient} maxLength={maxLength.ingredientRule.ingredient} onInput={(e) => setIngredient(e.currentTarget.value)} />
         </label>
+        {what === "home" && <p class="hint">Starts unticked when you shop for a recipe. The cost still includes it.</p>}
         {!skip && (
           <>
             <label class="field">
@@ -136,6 +151,19 @@ export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () 
           </p>
         )}
         <div class="buttons">
+          {staple && what === "home" && store.can("editor", staple.scope) && (
+            <button
+              type="button"
+              class="danger"
+              onClick={() => {
+                store.remove(staple);
+                props.onClose();
+                toast({ text: `${staple.name} isn’t always at home`, action: { label: "Undo", run: () => store.restore(staple) } });
+              }}
+            >
+              Not anymore
+            </button>
+          )}
           {rule && (
             <button
               type="button"
