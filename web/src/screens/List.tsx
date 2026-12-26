@@ -59,6 +59,7 @@ export function List(props: { id: string }) {
     setChosen(id);
   };
   const items = lists.items(store, list.id).map((item) => ({ item, at: lists.shopsOf(store, list.id, item.name, shops) }));
+  const recipes = lists.recipesByItem(store, list.id);
   const here = shop ? items.filter((i) => i.at.length === 0 || i.at.some((s) => s.id === shop.id)) : items;
   const done = here.filter((i) => i.item.checked);
   const elsewhere = items.filter((i) => !i.item.checked && !here.includes(i)).length;
@@ -89,6 +90,7 @@ export function List(props: { id: string }) {
       item={item}
       canEdit={canEdit}
       details={[item.note, !shop && !item.checked && at.map((s) => s.name).join(", ")].filter(Boolean).join(" · ")}
+      recipes={(recipes.get(item.id) ?? []).map((r) => r.title)}
       offers={item.checked ? [] : offersOn(offers, lists.meaning(store, item.name, list.id), shop ? [shop] : at.length > 0 ? at : shops)}
       showShop={!shop}
       marked={item.id === marked}
@@ -111,8 +113,8 @@ export function List(props: { id: string }) {
   };
   const clearDone = () => {
     const rows = done.map((i) => i.item);
-    lists.removeItems(store, rows);
-    toast({ text: `Cleared ${count(rows.length, "item")}`, action: { label: "Undo", run: () => store.batch(() => rows.forEach((r) => store.restore(r))) } });
+    const undo = lists.removeItems(store, rows);
+    toast({ text: `Cleared ${count(rows.length, "item")}`, action: { label: "Undo", run: undo } });
   };
   const edited = editing && store.get("listItem", editing);
 
@@ -266,6 +268,8 @@ function ItemRow({
   item: Item;
   canEdit: boolean;
   details: string;
+  /** Titles of the recipes that it's for. */
+  recipes: string[];
   offers: Found[];
   showShop: boolean;
   marked: boolean;
@@ -312,6 +316,12 @@ function ItemRow({
           <span>{item.name}</span>
           {item.quantity && <span class="quantity"> {item.quantity}</span>}
           {props.details && <small>{props.details}</small>}
+          {props.recipes.length > 0 && (
+            <small class="for">
+              <Icon name="recipe" />
+              <span>{props.recipes.join(", ")}</span>
+            </small>
+          )}
           {props.offers.map(({ offer, shop }) => (
             <small key={shop.id} class="deal">
               {[props.showShop && shop.name, offer.name, offer.deal, offer.member && "members"].filter(Boolean).join(" · ")}
@@ -378,6 +388,7 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
   const list = item.scope;
   const categories = lists.categories(store, list);
   const shops = lists.shops(store, list);
+  const recipes = lists.recipesByItem(store, list).get(item.id) ?? [];
   const [name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState(item.quantity);
   const [note, setNote] = useState(item.note);
@@ -434,6 +445,24 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
           <span>Note</span>
           <input value={note} maxLength={maxLength.listItem.note} autocomplete="off" onInput={(e) => setNote(e.currentTarget.value)} />
         </label>
+        {recipes.length > 0 && (
+          <fieldset>
+            <legend class="hint">For</legend>
+            <div class="chips wrap">
+              {recipes.map(({ title, recipe }, i) =>
+                recipe ? (
+                  <Link key={recipe.id} href={`/recipes/${recipe.id}`} class="chip">
+                    <Icon name="recipe" /> {title}
+                  </Link>
+                ) : (
+                  <span key={i} class="chip">
+                    <Icon name="recipe" /> {title}
+                  </span>
+                ),
+              )}
+            </div>
+          </fieldset>
+        )}
         <label class="field">
           <span>Category</span>
           <select value={shownCategory} onChange={(e) => setCategory(e.currentTarget.value)}>
@@ -488,8 +517,8 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
             type="button"
             class="danger"
             onClick={() => {
-              lists.removeItems(store, [item]);
-              toast({ text: `Removed ${item.name}`, action: { label: "Undo", run: () => store.restore(item) } });
+              const undo = lists.removeItems(store, [item]);
+              toast({ text: `Removed ${item.name}`, action: { label: "Undo", run: undo } });
               onClose();
             }}
           >

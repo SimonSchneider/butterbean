@@ -1,4 +1,5 @@
 // Everything the app does with recipes, on top of the store.
+import { followRecipeOnLists } from "../lists.ts";
 import { followRecipe, queuedAs } from "../plan.ts";
 import { maxLength, type TypeName, type Types } from "../schema.gen.ts";
 import type { Row, Store } from "../sync/store.ts";
@@ -156,6 +157,7 @@ export function moveRecipe(store: Store, recipe: Row<"recipe">, book: string): s
       else store.create(type as "step", book, copy as unknown as Types["step"]);
     }
     followRecipe(store, recipe.id, moved);
+    followRecipeOnLists(store, recipe.id, moved);
     removeRecipe(store, recipe);
     return moved;
   });

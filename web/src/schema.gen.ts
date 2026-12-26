@@ -14,6 +14,11 @@ export interface Types {
     quantity: string;
     note: string;
   };
+  itemRecipe: {
+    item: string | null;
+    recipe: string | null;
+    title: string;
+  };
   shop: {
     name: string;
     chain: string;
@@ -155,6 +160,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   household: { name: "" },
   list: { name: "" },
   listItem: { name: "", checked: false, createdAt: null, quantity: "", note: "" },
+  itemRecipe: { item: null, recipe: null, title: "" },
   shop: { name: "", chain: "", branch: "", position: null },
   category: { name: "", position: null, hidden: false },
   aisle: { shop: null, category: null, position: null },
@@ -184,6 +190,7 @@ export const maxLength = {
   household: { name: 100 },
   list: { name: 100 },
   listItem: { name: 200, quantity: 100, note: 500 },
+  itemRecipe: { title: 200 },
   shop: { name: 100, chain: 50, branch: 50 },
   category: { name: 100 },
   aisle: { },

@@ -19,6 +19,7 @@ export const chains = { hemkop: "Hemköp", coop: "Coop", lidl: "Lidl", ica: "ICA
 const categoryId = (list: string, key: BuiltIn) => `${list}-c-${key}`;
 const productId = (list: string, name: string) => `${list}-p-${hash(sameName(name))}`;
 export const productShopId = (list: string, name: string, shop: string) => `${list}-s-${hash(`${shop} ${sameName(name)}`)}`;
+export const itemRecipeId = (list: string, item: string, recipe: string) => `${list}-i-${hash(`${item} ${recipe}`)}`;
 export const aisleId = (list: string, shop: string, category: string) => `${list}-a-${hash(`${shop} ${category}`)}`;
 
 /** Names by the id that their product has, given lists and names on them. */
@@ -368,16 +369,64 @@ function closerName(store: Store, list: string, a: string, b: string): string {
   return variety(b) > variety(a) ? b : a;
 }
 
+// Which recipes an item is for
+
+/** A recipe that an item is for. */
+export interface ForRecipe {
+  /** Its title now, or the last known one if this user can't see the recipe. */
+  title: string;
+  /** Undefined if this user can't see it. */
+  recipe: Row<"recipe"> | undefined;
+}
+
+/** The recipes that the list's items are for, by the item's id. */
+export function recipesByItem(store: Store, list: string): Map<string, ForRecipe[]> {
+  const out = new Map<string, ForRecipe[]>();
+  for (const link of store.all("itemRecipe", list)) {
+    const recipe = link.recipe ? store.get("recipe", link.recipe) : undefined;
+    const title = recipe?.title || link.title;
+    if (link.item && title) out.set(link.item, [...(out.get(link.item) ?? []), { title, recipe }]);
+  }
+  for (const found of out.values()) found.sort((a, b) => a.title.localeCompare(b.title));
+  return out;
+}
+
+const linksOf = (store: Store, item: Row<"listItem">) => store.all("itemRecipe", item.scope).filter((l) => l.item === item.id);
+
+function linkRecipe(store: Store, list: string, item: string, recipe: string, title: string): void {
+  const id = itemRecipeId(list, item, recipe);
+  if (store.get("itemRecipe", id)?.title !== title) store.put("itemRecipe", id, list, { item, recipe, title });
+}
+
+/** Keeps lists pointing to a recipe that got a new id. */
+export function followRecipeOnLists(store: Store, from: string, to: string): void {
+  store.batch(() => {
+    for (const link of store.all("itemRecipe")) {
+      if (link.recipe !== from || !link.item || !store.can("editor", link.scope)) continue;
+      store.remove(link);
+      linkRecipe(store, link.scope, link.item, to, link.title);
+    }
+  });
+}
+
+interface NewItem {
+  name: string;
+  quantity?: string;
+  note?: string;
+}
+
 /**
- * Puts something on a list. If it's there already the quantities are combined,
- * and if it's crossed off it comes back. Its category follows from the
- * name, so there's no need to choose one.
+ * Puts something on a list, possibly for a recipe. If it's there already the
+ * quantities are combined, and if it's crossed off it comes back. Its category
+ * follows from the name, so there's no need to choose one.
  */
-export function addItem(
-  store: Store,
-  list: string,
-  item: { name: string; quantity?: string; note?: string },
-): { id: string; name: string; result: "added" | "combined" | "unchanged" } {
+export function addItem(store: Store, list: string, item: NewItem, recipe?: { id: string; title: string }): ReturnType<typeof placeItem> {
+  const placed = placeItem(store, list, item);
+  if (recipe) linkRecipe(store, list, placed.id, recipe.id, recipe.title);
+  return placed;
+}
+
+function placeItem(store: Store, list: string, item: NewItem): { id: string; name: string; result: "added" | "combined" | "unchanged" } {
   const name = item.name.trim().slice(0, maxLength.listItem.name);
   const quantity = (item.quantity ?? "").trim().slice(0, maxLength.listItem.quantity);
   const note = (item.note ?? "").trim().slice(0, maxLength.listItem.note);
@@ -406,7 +455,11 @@ export function addItem(
   const fields = { name, quantity, note, checked: false, createdAt };
   const done = all.find((i) => i.checked && nameKey(meaning(store, i.name, list)) === nameKey(meaning(store, name, list)));
   if (done) {
-    store.update(done, fields);
+    store.batch(() => {
+      store.update(done, fields);
+      // What it was bought for is done.
+      for (const link of linksOf(store, done)) store.remove(link);
+    });
     return { id: done.id, name, result: "added" };
   }
   return { name, id: store.create("listItem", list, { name, createdAt: fields.createdAt, ...(quantity && { quantity }), ...(note && { note }) }), result: "added" };
@@ -416,25 +469,35 @@ export function addItem(
 export function combine(store: Store, item: Row<"listItem">): { name: string; undo: () => void } | undefined {
   const other = !item.checked && findSame(store, item.scope, item.name, items(store, item.scope).filter((i) => !i.checked && i.id !== item.id));
   if (!other) return undefined;
-  store.remove(item);
+  const links = linksOf(store, item);
+  const before = new Set(linksOf(store, other).map((l) => l.recipe));
+  store.batch(() => [item, ...links].forEach((row) => store.remove(row)));
   const { name } = addItem(store, item.scope, item);
+  store.batch(() => {
+    for (const { recipe, title } of links) if (recipe) linkRecipe(store, item.scope, other.id, recipe, title);
+  });
   const { quantity, note } = other;
   const undo = () =>
     store.batch(() => {
       store.update(other, { name: other.name, quantity, note });
-      store.restore(item);
+      for (const link of linksOf(store, other)) if (!before.has(link.recipe)) store.remove(link);
+      for (const row of [item, ...links]) store.restore(row);
     });
   return { name, undo };
 }
 
-/** Takes items off the list, and remembers the ones that were bought. */
-export function removeItems(store: Store, rows: Row<"listItem">[]): void {
+/** Takes items off the list, and remembers the ones that were bought. Returns what undoes it. */
+export function removeItems(store: Store, rows: Row<"listItem">[]): () => void {
+  const ids = new Set(rows.map((r) => r.id));
+  const links = [...new Set(rows.map((r) => r.scope))].flatMap((list) => store.all("itemRecipe", list)).filter((l) => l.item && ids.has(l.item));
   store.batch(() => {
     for (const item of rows) {
       if (item.checked) store.put("product", productId(item.scope, item.name), item.scope, { name: item.name, boughtAt: Date.now() });
       store.remove(item);
     }
+    for (const link of links) store.remove(link);
   });
+  return () => store.batch(() => [...rows, ...links].forEach((row) => store.restore(row)));
 }
 
 /** Names bought before that contain the text and aren't on the list, the best match first. */

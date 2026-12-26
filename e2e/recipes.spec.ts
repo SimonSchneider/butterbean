@@ -145,7 +145,15 @@ test("ingredients go on a shopping list", async ({ browser }) => {
   await page.getByRole("button", { name: "Open" }).click();
   await expect(page.getByRole("checkbox")).toHaveCount(2);
   await expect(page.getByRole("checkbox", { name: /röda linser/ })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: /gul lök/ })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /gul lök.*Soup/ })).toBeVisible();
+
+  // Something that no recipe needs doesn't say anything.
+  await page.getByLabel("Add an item").fill("Kaffe");
+  await page.getByLabel("Add an item").press("Enter");
+  await expect(page.getByRole("checkbox", { name: "Kaffe", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Edit gul lök" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Soup" }).click();
+  await expect(page.getByRole("heading", { name: "Soup" })).toBeVisible();
 });
 
 test("a recipe is imported from a website", async ({ browser }) => {
