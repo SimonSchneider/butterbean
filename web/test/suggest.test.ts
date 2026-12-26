@@ -192,8 +192,21 @@ test("offers on staples are no reason to cook something", async () => {
   recipe("Bread", { ingredients: "5 dl vetemjöl\n50 g jäst" });
   const isOnOffer = () => true;
   assert.deepEqual(reasons("Bread", { isOnOffer }), ["On offer: vetemjöl, jäst"]);
-  addAtHome(store, "", ["vetemjöl"]);
+  addAtHome(store, "", ["vetemjöl"], true);
   assert.deepEqual(reasons("Bread", { isOnOffer }), ["On offer: jäst"]);
+});
+
+test("recipes that use what's at home come first, and can be all there is", async () => {
+  const { store, plan, recipe, titles } = await setUp();
+  recipe("Bread", { ingredients: "5 dl vetemjöl" });
+  recipe("Curry", { ingredients: "4 dl kokosmjölk\n1 lök" });
+  recipe("Soup", { ingredients: "1 lök" });
+  addAtHome(store, "", ["vetemjöl"], true);
+  assert.deepEqual(titles({ fromHome: true }), []);
+  addAtHome(store, "", ["kokosmjölk"], false);
+  assert.equal(titles()[0], "Curry"); // luck alone is less than a point
+  assert.deepEqual(titles({ fromHome: true }), ["Curry"]);
+  assert.deepEqual(suggest(store, plan, { now }).recipes[0]!.needs, { uses: ["kokosmjölk"], toBuy: 1 });
 });
 
 test("tags and books can be left out, unless asked for", async () => {

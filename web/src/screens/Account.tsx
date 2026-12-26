@@ -35,8 +35,8 @@ export function Account() {
         <li>
           <button type="button" class="row-link" onClick={() => setAtHome(true)}>
             <span>
-              Always at home
-              <small>Staples that you don’t buy just because a recipe needs them</small>
+              What’s at home
+              <small>Staples you needn’t buy, and things to use up</small>
             </span>
             <Icon name="next" />
           </button>
@@ -80,7 +80,7 @@ export function Account() {
       <button type="button" class="wide" onClick={() => (waiting + photos > 0 ? setConfirming(true) : void leave())}>
         Sign out
       </button>
-      {atHome && <AtHome onClose={() => setAtHome(false)} />}
+      {atHome && <AtHome always onClose={() => setAtHome(false)} />}
       {confirming && (
         <Confirm
           title="Sign out now?"

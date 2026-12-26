@@ -1,6 +1,6 @@
-// What people have at home and needn't buy.
+// What people have at home: staples, and what's there now.
 import { useState } from "preact/hooks";
-import { addAtHome, staples, suggestAtHome } from "../recipes/home.ts";
+import { addAtHome, staples, suggestAtHome, thereNow } from "../recipes/home.ts";
 import { rulePlaces } from "../recipes/rules.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Row } from "../sync/store.ts";
@@ -9,26 +9,49 @@ import { count, Icon, Sheet } from "../ui/widgets.tsx";
 
 const MOST = 24;
 
-export function AtHome(props: { onClose: () => void }) {
+/** Says what a recipe uses from home. */
+export function FromHome(props: { text: string }) {
+  return (
+    <span class="from-home">
+      <Icon name="home" /> <span>{props.text}</span>
+    </span>
+  );
+}
+
+/** Starts with what's there now, or with the staples. */
+export function AtHome(props: { always?: boolean; onClose: () => void }) {
   const store = useStore();
+  const [always, setAlways] = useState(props.always ?? false);
   const places = rulePlaces(store);
   const [place, setPlace] = useState(places[0]!.id);
   const [text, setText] = useState("");
   // Taken out of the suggestions for whoever starts.
   const [without, setWithout] = useState(new Set<string>());
-  const all = staples(store);
-  const starting = all.length === 0 && !text.trim();
-  const suggested = suggestAtHome(store, text).slice(0, starting ? MOST : 6);
+  const all = always ? staples(store) : thereNow(store);
+  const starting = always && all.length === 0 && !text.trim();
+  const suggested = suggestAtHome(store, always, text).slice(0, starting ? MOST : 6);
   const chosen = suggested.filter((name) => !without.has(name));
   const add = (names: string[]) => {
-    addAtHome(store, place, names);
+    addAtHome(store, place, names, always);
     setText("");
   };
   const several = new Set(all.map((h) => h.scope)).size > 1;
   const whose = (h: Row<"atHome">) => (store.get("tastes", h.scope) ? "only me" : (store.get("household", h.scope)?.name ?? "household"));
   return (
-    <Sheet title="Always at home" onClose={props.onClose}>
-      <p class="hint">Staples such as flour and spices. They start unticked when you shop for a recipe, and the cost still includes them. Water, salt and pepper are here already.</p>
+    <Sheet title="What’s at home" onClose={props.onClose}>
+      <div class="chips wrap" role="group" aria-label="What to show">
+        <button type="button" class="chip" aria-pressed={!always} onClick={() => setAlways(false)}>
+          Right now
+        </button>
+        <button type="button" class="chip" aria-pressed={always} onClick={() => setAlways(true)}>
+          Always
+        </button>
+      </div>
+      <p class="hint">
+        {always
+          ? "Staples such as flour and spices. They start unticked when you shop for a recipe. Water, salt and pepper are here already."
+          : "Things you’d like to use up. Recipes that use them come first in the queue and in swipe mode. Tap one when it’s gone."}
+      </p>
       {places.length > 1 && (
         <label class="field">
           <span>Add for</span>
@@ -51,8 +74,8 @@ export function AtHome(props: { onClose: () => void }) {
         <input
           value={text}
           maxLength={maxLength.atHome.name}
-          placeholder="Add a staple"
-          aria-label="Add a staple"
+          placeholder={always ? "Add a staple" : "Add something"}
+          aria-label={always ? "Add a staple" : "Add something"}
           enterKeyHint="done"
           autocomplete="off"
           onInput={(e) => setText(e.currentTarget.value)}
@@ -96,8 +119,8 @@ export function AtHome(props: { onClose: () => void }) {
       )}
       {all.length > 0 && (
         <>
-          <h3>Always at home</h3>
-          <ul class="chips wrap" aria-label="Always at home">
+          <h3>{always ? "Always at home" : "At home now"}</h3>
+          <ul class="chips wrap" aria-label={always ? "Always at home" : "At home now"}>
             {all.map((h) => {
               const label = several ? `${h.name}, ${whose(h)}` : h.name;
               return (
