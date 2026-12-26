@@ -221,6 +221,14 @@ var Types = []Type{
 		{Name: "ingredient", Kind: String, Max: 200},  // "cilantro", or "1 chili" to convert amounts
 		{Name: "replacement", Kind: String, Max: 200}, // "1 tsp sambal oelek", or "" to skip it
 	}},
+	// Something people have at home, so that they needn't buy it for a recipe.
+	// There's no amount. It's in the same places as the rules above, and its id
+	// is made of the name. web/src/recipes/home.ts explains the use.
+	{Name: "atHome", Fields: []Field{
+		{Name: "name", Kind: String, Max: 200},
+		{Name: "always", Kind: Bool}, // a staple, such as flour, and not just what's there now
+		{Name: "addedAt", Kind: Number},
+	}},
 }
 
 // Lookup finds a type by name.

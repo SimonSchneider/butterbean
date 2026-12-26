@@ -482,6 +482,23 @@ button.row-link {
   outline-offset: 2px;
 }
 
+.chip.at-home {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+  border-color: transparent;
+}
+
+.with-button {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.with-button input {
+  flex: 1;
+  min-width: 0;
+}
+
 fieldset {
   min-width: 0;
   margin: 1rem 0;

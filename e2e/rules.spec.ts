@@ -84,3 +84,59 @@ test("a household shares its rules, but not those of one person", async ({ brows
   await ben.getByRole("link", { name: /Skipped and replaced/ }).click();
   await expect(ben.getByRole("list", { name: "Skipped and replaced ingredients" }).getByRole("listitem")).toHaveText(["Skip korianderEveryone in Home"]);
 });
+
+test("staples aren't bought for a recipe, unless ticked, also offline", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Food");
+  await page.getByRole("button", { name: "Create list" }).click();
+  await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
+  await synced(page);
+  await page.goto("/recipes/new");
+  await page.getByRole("button", { name: "New recipe book" }).click();
+  await page.getByRole("button", { name: "Create book" }).click();
+  await page.getByLabel("Name").fill("Pancakes");
+  await page.getByLabel(/^Ingredients/).fill("3 ägg\n5 dl vetemjöl\n1 msk socker\n6 dl mjölk\n1 msk rapsolja");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("heading", { name: "Pancakes" })).toBeVisible();
+  await synced(page);
+  await page.context().setOffline(true);
+
+  await page.getByRole("button", { name: "1 msk rapsolja" }).click();
+  await page.getByRole("button", { name: "Always at home" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Add to a shopping list" }).click();
+  const have = page.getByRole("list", { name: "You have these" });
+  await expect(have.getByRole("listitem")).toHaveText(["1 msk rapsolja"]);
+  await expect(have.getByRole("checkbox")).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Add 4 ingredients" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  // The recipe's line knows, and can take it back.
+  await page.getByRole("button", { name: "1 msk rapsolja" }).click();
+  await expect(page.getByRole("button", { name: "Always at home" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Not anymore" }).click();
+  await page.context().setOffline(false);
+  await synced(page);
+  const recipe = page.url();
+
+  await page.goto("/account");
+  await page.getByRole("button", { name: /^Always at home/ }).click();
+  await page.getByRole("group", { name: "From your recipes" }).getByRole("button", { name: "socker" }).click();
+  await page.getByRole("button", { name: "Add 2 staples" }).click();
+  await expect(page.getByRole("list", { name: "Always at home" }).getByRole("listitem")).toHaveText(["rapsolja", "vetemjöl"]);
+  await page.getByLabel("Add a staple").fill("sock");
+  await page.getByRole("button", { name: "Add socker" }).click();
+  await page.getByRole("button", { name: "Remove rapsolja" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await synced(page);
+
+  await page.goto(recipe);
+  await page.getByRole("button", { name: "Add to a shopping list" }).click();
+  await expect(have.getByRole("listitem")).toHaveText(["5 dl vetemjöl", "1 msk socker"]);
+  await have.getByText("5 dl vetemjöl").click(); // running out
+  await page.getByRole("button", { name: "Add 4 ingredients" }).click();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: /vetemjöl/ })).toBeVisible();
+  await expect(page.getByText("socker")).toHaveCount(0);
+});
