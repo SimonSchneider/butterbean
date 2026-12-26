@@ -20,6 +20,7 @@ web/src/names.ts    what an ingredient or item is, going by its name
 web/src/lists.ts    what shopping lists can do, for every screen that uses them
 web/src/plan.ts     what meal plans can do
 web/src/suggest.ts  which recipes to suggest, and why
+web/src/updates.ts  moves on to a new version of the app
 web/src/transfer.ts takes data to another server, in a file
 web/src/screens     one file per screen
 web/src/ui          what screens are built from
@@ -209,7 +210,7 @@ Meals and queued recipes can be dragged with a mouse, but everything that draggi
 
 ## The app shell
 
-[sw.ts](../web/src/sw.ts) caches the app's own files, never data. A new version is fetched in the background and used the next time the app opens.
+[sw.ts](../web/src/sw.ts) caches the app's own files, never data. A new version is fetched in the background. [updates.ts](../web/src/updates.ts) then loads the page again as soon as that disturbs nobody: on a screen where nothing has been done yet, such as right after opening the app or going to another screen, and never while a timer runs or a message shows. So a screen has to keep whatever should survive that in the store, the address or the history.
 
 ## On Cloudflare Workers
 

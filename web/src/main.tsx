@@ -2,9 +2,10 @@ import { render } from "preact";
 import { api, type User } from "./api.ts";
 import { App, openSession } from "./app.tsx";
 import { AddByLink, SignIn } from "./screens/SignIn.tsx";
-import { safeReturn, saveUser, savedUser } from "./session.ts";
+import { safeReturn, saveUser, savedUser, timersRun } from "./session.ts";
 import { HttpError } from "./sync/syncer.ts";
-import { match } from "./ui/router.tsx";
+import { match, restoreScroll } from "./ui/router.tsx";
+import { followUpdates } from "./updates.ts";
 
 const root = document.getElementById("app")!;
 
@@ -25,6 +26,12 @@ async function start(): Promise<void> {
   }
   const session = await openSession(user);
   render(<App session={session} />, root);
+  restoreScroll();
+  followUpdates(async () => {
+    await session.store.saved();
+    // A message may offer to undo something, and only a tap lets a timer make a sound again.
+    return !session.toasting && !timersRun();
+  });
   void navigator.storage?.persist?.(); // ask the browser not to clear our data when space runs low
 }
 
@@ -41,11 +48,7 @@ async function firstLogin(): Promise<User | undefined> {
 }
 
 if ("serviceWorker" in navigator) {
-  void navigator.serviceWorker.register("/sw.js").then((registration) => {
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") void registration.update().catch(() => {});
-    });
-  });
+  void navigator.serviceWorker.register("/sw.js");
 }
 
 start().catch((err) => {

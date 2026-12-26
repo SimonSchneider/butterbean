@@ -51,6 +51,8 @@ export interface Session {
   /** Set by the app once it's on screen. */
   onStatus: (status: SyncStatus) => void;
   onToast: (toast: Toast) => void;
+  /** Whether a message is showing. */
+  toasting: boolean;
 }
 
 /** Opens the on-device data and starts syncing. Works offline. */
@@ -78,7 +80,7 @@ export async function openSession(user: User): Promise<Session> {
     },
     channel,
   );
-  const session: Session = { user, storage, store, offers, regularPrices, photoStorage, photos, live, channel, onStatus: () => {}, onToast: () => {} };
+  const session: Session = { user, storage, store, offers, regularPrices, photoStorage, photos, live, channel, onStatus: () => {}, onToast: () => {}, toasting: false };
   store.onSaveError = () => session.onToast({ text: "This device is out of storage, so your last change won’t be kept." });
   channel.addEventListener("message", (e) => e.data === "signed out" && location.reload());
   return session;
@@ -120,6 +122,7 @@ export function App({ session }: { session: Session }) {
     setToast(t);
     timer.current = setTimeout(() => setToast(undefined), 6000);
   };
+  session.toasting = toast !== undefined;
   useEffect(() => {
     session.onStatus = setStatus;
     session.onToast = showToast;

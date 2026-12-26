@@ -3220,16 +3220,6 @@ main:has(.swipe, .days) {
     border: 2px solid var(--accent);
   }
 
-  .with-room .cook-step.next .text {
-    font-size: 1.6875rem;
-    font-weight: 600;
-    line-height: 1.35;
-  }
-
-  .with-room .cook-step.next .bean {
-    margin-top: 0.1875rem;
-  }
-
   .with-room .finish {
     display: flex;
     width: auto;
