@@ -83,6 +83,11 @@ export function saveCooking(recipe: string, cooking: Cooking | undefined): void 
   else localStorage.removeItem(COOKING + recipe);
 }
 
+/** Whether a timer of any recipe is running, or went off in the last minute. */
+export function timersRun(now = Date.now()): boolean {
+  return Object.keys(localStorage).some((key) => key.startsWith(COOKING) && savedCooking(key.slice(COOKING.length), now)?.timers.some((t) => t.endsAt > now - 60_000));
+}
+
 /** Where to go after signing in. Only paths of this site, as the address may come from anyone. */
 export function safeReturn(path: string | null, origin: string): string {
   try {

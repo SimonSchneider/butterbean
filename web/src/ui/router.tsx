@@ -38,6 +38,18 @@ export function goBack(otherwise: string, then?: string): void {
   history.back();
 }
 
+/** Calls f whenever another screen opens. */
+export function onNavigate(f: () => void): void {
+  addEventListener("popstate", f);
+  addEventListener(CHANGED, f);
+}
+
+/** Goes to where the user was on this screen, after the page was loaded again. */
+export function restoreScroll(): void {
+  const { scroll = 0 } = place();
+  requestAnimationFrame(() => scrollTo(0, scroll));
+}
+
 /** Remembers something about this screen for when the user comes back to it. */
 export function keep(value: unknown): void {
   history.replaceState({ ...place(), kept: value }, "");

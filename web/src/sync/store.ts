@@ -177,6 +177,11 @@ export class Store {
     );
   }
 
+  /** Waits until all edits so far are on the device, where they survive loading the page again. */
+  async saved(): Promise<void> {
+    await this.queue;
+  }
+
   // Syncing
 
   /** Rereads the on-device database, after another tab changed it. */
