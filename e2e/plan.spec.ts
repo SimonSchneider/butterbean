@@ -148,3 +148,36 @@ test("a week's meals go on a shopping list once", async ({ browser }) => {
   await page.getByRole("button", { name: "Take all for Stew, Tomorrow" }).click();
   await expect(page.getByRole("button", { name: "Add 2 ingredients" })).toBeEnabled();
 });
+
+test("swiping sideways turns to another week", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.clock.setFixedTime(new Date(2026, 11, 23, 12));
+  await newBook(page);
+  await newRecipe(page, "Stew");
+  await page.getByRole("button", { name: "Plan" }).click();
+  await page.getByRole("button", { name: "Create plan" }).click();
+  await page.getByRole("button", { name: /^Today/ }).click();
+  await page.getByRole("button", { name: "Open" }).click();
+  const meal = page.getByRole("region", { name: "Wednesday 23 December" }).getByRole("link", { name: "Stew" });
+  const box = (await meal.boundingBox())!;
+  const touch = await page.context().newCDPSession(page);
+  // Always starting on the meal, which must not open.
+  const swipe = async (x: number, y = 0) => {
+    const at = { x: box.x + 100, y: box.y + 20 };
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    for (let i = 1; i <= 8; i++) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x + (x * i) / 8, y: at.y + (y * i) / 8 }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  await swipe(-120);
+  await expect(page.getByRole("region", { name: "Monday 28 December" })).toBeVisible();
+  await expect(page).toHaveURL(/day=2026-12-28$/);
+  await swipe(120);
+  await expect(meal).toBeVisible();
+  await swipe(0, -120);
+  await expect(meal).toBeVisible();
+  await swipe(150);
+  await expect(page.getByRole("region", { name: "Monday 14 December" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to this week" }).click();
+  await meal.click();
+  await expect(page.getByRole("heading", { name: "Stew" })).toBeVisible();
+});
