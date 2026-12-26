@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, addMeal, enqueue, isQueued, toDate } from "../src/plan.ts";
+import { addDays, addMeal, dequeue, enqueue, isQueued, queue, toDate } from "../src/plan.ts";
 import { parseIngredientLines } from "../src/recipes/lines.ts";
 import { createRecipe, moveRecipe, rate, readRecipe, setTag } from "../src/recipes/recipes.ts";
 import { saveRule } from "../src/recipes/rules.ts";
@@ -103,6 +103,8 @@ test("answers count for other recipes with the same tag", async () => {
     answer(store, plan, recipe(`Soup ${i}`, { tags: ["Soup"] }), true);
     answer(store, plan, recipe(`Cake ${i}`, { tags: ["cake"] }), false);
   }
+  // With six soups in the queue, variety would count for more.
+  for (const { recipe } of queue(store, plan)) dequeue(store, plan, recipe!);
   recipe("Tomato soup", { tags: ["soup"] });
   recipe("Carrot cake", { tags: ["Cake"] });
   assert.deepEqual(reasons("Tomato soup"), ["You often pick soup"]);
@@ -120,6 +122,41 @@ test("ingredients on offer count, but not what's at home anyway", async () => {
   assert.deepEqual(titles(options), ["Tacos", "Dal"]);
   assert.deepEqual(reasons("Tacos", options), ["On offer: beef, onion and 1 more"]);
   assert.deepEqual(reasons("Dal", options), []);
+});
+
+test("a week gets some variety", async () => {
+  const { store, plan, recipe, titles, reasons } = await setUp();
+  const wok = recipe("Kycklingwok");
+  const lasagne = recipe("Lasagne");
+  const beef = recipe("Biff med ris", { ingredients: "2 msk soja\n1 msk riven ingefära" });
+  rate(store, beef, store.userId, 4);
+  assert.equal(titles()[0], "Biff med ris");
+
+  // One is fine, a third isn't. Cooked, planned and queued dishes all count.
+  addMeal(store, plan, addDays(today, -3), { recipe: wok });
+  assert.deepEqual(reasons("Biff med ris"), ["Not cooked yet"]);
+  addMeal(store, plan, addDays(today, 1), { title: "Thai at Anna's" });
+  assert.deepEqual(reasons("Biff med ris"), ["Not cooked yet", "Already 2 Asian dishes"]);
+  assert.equal(titles()[0], "Lasagne");
+  enqueue(store, plan, lasagne);
+  enqueue(store, plan, recipe("Carbonara"));
+  recipe("Pasta");
+  assert.deepEqual(reasons("Pasta"), ["Not cooked yet", "Already 2 pasta dishes"]);
+
+  // Two in a queue for several weeks are no reason to wait.
+  for (let i = 0; i < 12; i++) enqueue(store, plan, recipe(`Dish ${i}`));
+  assert.deepEqual(reasons("Pasta"), ["Not cooked yet"]);
+});
+
+test("only the last week counts, leftovers once, and breakfast never", async () => {
+  const { store, plan, recipe, reasons } = await setUp();
+  recipe("Tomatsoppa");
+  const soup = recipe("Fisksoppa");
+  addMeal(store, plan, addDays(today, -8), { recipe: recipe("Linssoppa") });
+  addMeal(store, plan, addDays(today, 1), { recipe: soup });
+  addMeal(store, plan, addDays(today, 2), { recipe: soup }, { slot: "lunch" });
+  addMeal(store, plan, today, { title: "Blåbärssoppa" }, { slot: "breakfast" });
+  assert.deepEqual(reasons("Tomatsoppa"), ["Not cooked yet"]);
 });
 
 test("suggestions can come from one book or tag", async () => {

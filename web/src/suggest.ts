@@ -1,7 +1,8 @@
 // Suggests what to cook. Every recipe gets points for a few simple things, and
 // each of them can be told to the user as a reason.
 import { hash } from "./lists.ts";
-import { dequeue, enqueue, formatDay, isQueued, lastCooked, swipeId, toDate, toDay } from "./plan.ts";
+import { addDays, dequeue, enqueue, formatDay, isQueued, lastCooked, queue, slotOf, swipeId, titleOf, toDate, toDay } from "./plan.ts";
+import { kindsOf } from "./recipes/kinds.ts";
 import { ratings, tagKey } from "./recipes/recipes.ts";
 import { applyRules } from "./recipes/rules.ts";
 import { isPantry } from "./recipes/shopping.ts";
@@ -12,7 +13,7 @@ const DAY = 86_400_000;
 export interface Suggestion {
   recipe: Row<"recipe">;
   points: number;
-  /** What speaks for the recipe, the most important first. */
+  /** What speaks for the recipe or against it, the most important first. */
   reasons: string[];
   /** The average rating, if there is any. */
   stars?: number | undefined;
@@ -54,6 +55,10 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
   const liking = likingByTag(answers, tags);
   const offers = options.isOnOffer ? offersByRecipe(store, options.isOnOffer) : new Map<string, string[]>();
 
+  const ingredients = namesByRecipe(store);
+  const kinds = (id: string, title: string) => kindsOf(title, tags.get(id), ingredients.get(id));
+  const week = kindsInWeek(store, plan, today, kinds);
+
   const isLeftOut = leavesOut(store, plan, options);
 
   const recipes: Suggestion[] = [];
@@ -77,6 +82,7 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
       ofOffers(offers.get(id) ?? []),
       ofRating(stars.get(id)?.average),
       ofCooking(cooked.get(id), today, cooked.size > 0),
+      ofVariety(kinds(id, recipe.title), week),
       ofAnswers(answer),
       ofTags(own, liking),
       // Some luck, or the same recipes would come first every day.
@@ -144,6 +150,15 @@ function ofCooking(last: string | undefined, today: string, hasHistory: boolean)
   return { points, reason: `Last cooked ${formatDay(last, "short")}` };
 }
 
+/** From -3 points for a kind of dish that the week has three of already to 0 for something new. */
+function ofVariety(kinds: string[], { counts, total }: Week): Part {
+  const [kind, n] = kinds.map((k) => [k, counts.get(k) ?? 0] as const).reduce((a, b) => (b[1] > a[1] ? b : a), ["", 0] as const);
+  // A long queue lasts for weeks, so it's the share of a week that counts.
+  const perWeek = (n * 7) / Math.max(7, total);
+  const points = -Math.min(3, perWeek ** 2 / 2);
+  return perWeek >= 2 ? { points, reason: `Already ${n} ${kind}` } : { points };
+}
+
 /** From -2 points for passing again and again to 0.5 for a yes last time. */
 function ofAnswers(answer: Row<"swipe"> | undefined): Part {
   if (!answer) return { points: 0 };
@@ -158,6 +173,34 @@ function ofTags(tags: string[], liking: Map<string, number>): Part {
   const points = known.reduce((sum, t) => sum + of(t), 0) / known.length;
   const best = known.reduce((a, b) => (of(b) > of(a) ? b : a));
   return points > 0 && of(best) >= 0.4 ? { points, reason: `You often pick ${best}` } : { points };
+}
+
+interface Week {
+  /** How many dishes there are of each kind. */
+  counts: Map<string, number>;
+  total: number;
+}
+
+/** What people eat around now: the dishes of the last six days, those planned from today on, and the queue. */
+function kindsInWeek(store: Store, plan: string, today: string, kinds: (id: string, title: string) => string[]): Week {
+  const from = addDays(today, -6);
+  const meals = store.all("meal", plan).filter((m) => m.date >= from && !["breakfast", "snack"].includes(slotOf(m)));
+  // Leftovers of the same dish count once.
+  const dishes = new Map([...meals, ...queue(store, plan)].map((d) => [d.recipe || titleOf(store, d), d]));
+  const counts = new Map<string, number>();
+  for (const d of dishes.values()) for (const k of kinds(d.recipe ?? "", titleOf(store, d))) counts.set(k, (counts.get(k) ?? 0) + 1);
+  return { counts, total: dishes.size };
+}
+
+function namesByRecipe(store: Store): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { recipe, name, heading } of store.all("ingredient")) {
+    if (!recipe || heading || !name) continue;
+    const names = out.get(recipe);
+    if (names) names.push(name);
+    else out.set(recipe, [name]);
+  }
+  return out;
 }
 
 function tagsByRecipe(store: Store): Map<string, string[]> {
