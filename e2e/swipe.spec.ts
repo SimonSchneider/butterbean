@@ -188,3 +188,59 @@ test("recipes are tagged while swiping, and tags left out", async ({ browser }) 
   await page.reload();
   await expect(from.locator("option").first()).toHaveText("All except Dessert");
 });
+
+test("what's at home moves recipes up, also offline", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.goto("/recipes/new");
+  await page.getByRole("button", { name: "New recipe book" }).click();
+  await page.getByRole("button", { name: "Create book" }).click();
+  const write = async (title: string, ingredients: string) => {
+    await page.getByLabel("Name").fill(title);
+    await page.getByLabel(/^Ingredients/).fill(ingredients);
+    await page.getByRole("button", { name: "Save recipe" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await synced(page);
+    await page.goto("/recipes/new");
+  };
+  await write("Salad", "1 gurka");
+  await write("Curry", "4 dl kokosmjölk\n1 lime");
+  await write("Soup", "2 dl kokosmjölk\n1 lök\n1 purjolök");
+  await page.goto("/plan");
+  await page.getByRole("button", { name: "Start a meal plan" }).click();
+  await page.getByRole("button", { name: "Create plan" }).click();
+  await synced(page);
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "Queue" }).click();
+  await page.getByRole("button", { name: "Add recipes" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Salad/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Curry/ }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  const queued = page.getByRole("list", { name: "Queue" }).getByRole("listitem");
+  await expect(queued.first()).toContainText("Salad");
+
+  await page.getByRole("button", { name: /^At home/ }).click();
+  await page.getByLabel("Add something").fill("kokos");
+  await page.getByRole("button", { name: "Add kokosmjölk" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(queued.first()).toContainText("Curry");
+  await expect(queued.first()).toContainText("Uses kokosmjölk · 1 to buy");
+  const more = page.getByRole("region", { name: "More that use what’s at home" });
+  await expect(more.getByRole("listitem")).toHaveText(["SoupUses kokosmjölk · 2 to buy"]);
+
+  await page.getByRole("link", { name: "Swipe" }).click();
+  await page.getByLabel("Recipes from").selectOption("Uses what’s at home");
+  expect(await topCard(page)).toBe("Soup");
+  await expect(page.getByRole("article")).toContainText("Uses kokosmjölk · 2 to buy");
+  await page.getByRole("link", { name: /^Queue/ }).click();
+  await page.getByRole("button", { name: "Add Soup to the queue" }).click();
+  await expect(queued).toHaveCount(3);
+  await expect(more).toHaveCount(0);
+
+  // Once it's gone, the longest waiting comes first again.
+  await page.getByRole("button", { name: /^At home/ }).click();
+  await page.getByRole("button", { name: "Remove kokosmjölk" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(queued.first()).toContainText("Salad");
+  await page.context().setOffline(false);
+  await synced(page);
+});

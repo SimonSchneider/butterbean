@@ -23,13 +23,16 @@ import {
   weekOf,
   type Slot,
 } from "../plan.ts";
+import { describeNeeds, homeFirst, needsByRecipe, thereNow } from "../recipes/home.ts";
 import { formatMinutes, ratings } from "../recipes/recipes.ts";
 import { maxLength } from "../schema.gen.ts";
+import { suggest } from "../suggest.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Photo, Thumbnail } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { count, Icon, Screen, Sheet, Stars } from "../ui/widgets.tsx";
+import { AtHome, FromHome } from "./AtHome.tsx";
 import { sharedWith } from "./Lists.tsx";
 import { NewShared } from "./NewShared.tsx";
 import { Days } from "./PlanRecipe.tsx";
@@ -509,18 +512,33 @@ function Queue(props: { plan: string }) {
   const { toast } = useApp();
   const [planning, setPlanning] = useState<string>();
   const [adding, setAdding] = useState(false);
-  const waiting = queue(store, props.plan);
+  const [atHome, setAtHome] = useState(false);
+  const needs = needsByRecipe(store);
+  const there = thereNow(store);
+  const waiting = homeFirst(queue(store, props.plan), needs);
   const canEdit = store.can("editor", props.plan);
+  const more = canEdit && there.length > 0 ? homeFirst(suggest(store, props.plan, { fromHome: true }).recipes.map((s) => ({ recipe: s.recipe.id, title: s.recipe.title, row: s.recipe })), needs).slice(0, 3) : [];
   const cooked = lastCooked(store);
   const stars = ratings(store);
   const chosen = waiting.find((q) => q.id === planning);
   return (
     <>
+      {store.all("recipe").length > 0 && (
+        <button type="button" class="row-link home-card" onClick={() => setAtHome(true)}>
+          <Icon name="home" />
+          <span>
+            <strong>At home</strong>
+            <small>{there.length > 0 ? there.map((h) => h.name).join(", ") : "Add what you’d like to use up"}</small>
+          </span>
+          <Icon name="next" />
+        </button>
+      )}
       {waiting.length === 0 && <p class="empty">Nothing in the queue. It’s for recipes you want to cook, but not on a certain day. Swipe through your recipes to fill it.</p>}
       <ul class="tiles" aria-label="Queue">
         {waiting.map((q) => {
           const title = titleOf(store, q);
           const recipe = q.recipe ? store.get("recipe", q.recipe) : undefined;
+          const uses = recipe && describeNeeds(needs.get(recipe.id));
           const average = recipe && stars.get(recipe.id)?.average;
           const tile = (
             <>
@@ -532,6 +550,7 @@ function Queue(props: { plan: string }) {
                 </div>
               )}
               <strong>{title}</strong>
+              {uses && <FromHome text={uses} />}
               {average !== undefined && <Stars value={average} />}
               <small>{recipe ? details(recipe, cooked.get(recipe.id)) : "In a book that isn’t shared with you, or deleted"}</small>
             </>
@@ -566,6 +585,28 @@ function Queue(props: { plan: string }) {
           <Icon name="plus" /> Add recipes
         </button>
       )}
+      {more.length > 0 && (
+        <section aria-label="More that use what’s at home">
+          <h2>More that use what’s at home</h2>
+          <ul class="rows">
+            {more.map(({ row }) => (
+              <li key={row.id}>
+                <Link href={`/recipes/${row.id}`} class="row-link">
+                  <Thumbnail recipe={row} />
+                  <span>
+                    {row.title}
+                    <small>{describeNeeds(needs.get(row.id))}</small>
+                  </span>
+                </Link>
+                <button type="button" class="icon-button" aria-label={`Add ${row.title} to the queue`} onClick={() => enqueue(store, props.plan, row)}>
+                  <Icon name="plus" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {atHome && <AtHome onClose={() => setAtHome(false)} />}
       {chosen && (
         <Sheet title={`Cook ${titleOf(store, chosen)}`} onClose={() => setPlanning(undefined)}>
           <Days

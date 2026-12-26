@@ -76,7 +76,7 @@ export function Rules() {
   );
 }
 
-/** Adds a rule, or changes one. The ingredient is a recipe's line that a new rule is about. It can also become a staple instead. */
+/** Adds a rule, or changes one. The ingredient is a recipe's line that a new rule is about. It can also be put down as at home instead. */
 export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () => void }) {
   const store = useStore();
   const { toast } = useApp();
@@ -85,8 +85,8 @@ export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () 
   const places = rulePlaces(store);
   // What has a rule isn't used as it's written, so whether that's at home doesn't matter.
   const canStock = props.ingredient !== undefined && !props.rule;
-  const staple = canStock ? findAtHome(store, parseIngredient(props.ingredient!).name) : undefined;
-  const [what, setWhat] = useState<"skip" | "replace" | "home">(staple ? "home" : rule?.replacement ? "replace" : "skip");
+  const there = canStock ? findAtHome(store, parseIngredient(props.ingredient!).name) : undefined;
+  const [what, setWhat] = useState<"skip" | "replace" | "always" | "now">(there ? (there.always ? "always" : "now") : rule?.replacement ? "replace" : "skip");
   const skip = what !== "replace";
   const [ingredient, setIngredient] = useState(rule?.ingredient ?? parseIngredient(props.ingredient ?? "").name);
   const [replacement, setReplacement] = useState(rule?.replacement ?? "");
@@ -95,8 +95,10 @@ export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () 
   const save = (e: Event) => {
     e.preventDefault();
     if (!parseIngredient(ingredient).name) return setError("Write which ingredient it is.");
-    if (what === "home") {
-      if (!staple) addAtHome(store, place, [parseIngredient(ingredient).name]);
+    if (what === "always" || what === "now") {
+      const always = what === "always";
+      if (there && store.can("editor", there.scope)) store.update(there, { always });
+      else if (there?.always !== always) addAtHome(store, place, [parseIngredient(ingredient).name], always);
       return props.onClose();
     }
     if (!skip && !parseIngredient(replacement).name) return setError("Write what to use instead.");
@@ -114,16 +116,26 @@ export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () 
             Always replace
           </button>
           {canStock && (
-            <button type="button" class="chip" aria-pressed={what === "home"} onClick={() => setWhat("home")}>
-              Always at home
-            </button>
+            <>
+              <button type="button" class="chip" aria-pressed={what === "always"} onClick={() => setWhat("always")}>
+                Always at home
+              </button>
+              <button type="button" class="chip" aria-pressed={what === "now"} onClick={() => setWhat("now")}>
+                At home now
+              </button>
+            </>
           )}
         </div>
         <label class="field">
           <span>Ingredient</span>
           <input value={ingredient} maxLength={maxLength.ingredientRule.ingredient} onInput={(e) => setIngredient(e.currentTarget.value)} />
         </label>
-        {what === "home" && <p class="hint">Starts unticked when you shop for a recipe. The cost still includes it.</p>}
+        {(what === "always" || what === "now") && (
+          <p class="hint">
+            {what === "now" && "Recipes that use it come first in the queue and in swipe mode. "}
+            It starts unticked when you shop for a recipe. The cost still includes it.
+          </p>
+        )}
         {!skip && (
           <>
             <label class="field">
@@ -151,14 +163,14 @@ export function EditRule(props: { rule?: Rule; ingredient?: string; onClose: () 
           </p>
         )}
         <div class="buttons">
-          {staple && what === "home" && store.can("editor", staple.scope) && (
+          {there && (what === "always" || what === "now") && store.can("editor", there.scope) && (
             <button
               type="button"
               class="danger"
               onClick={() => {
-                store.remove(staple);
+                store.remove(there);
                 props.onClose();
-                toast({ text: `${staple.name} isn’t always at home`, action: { label: "Undo", run: () => store.restore(staple) } });
+                toast({ text: `${there.name} isn’t at home`, action: { label: "Undo", run: () => store.restore(there) } });
               }}
             >
               Not anymore

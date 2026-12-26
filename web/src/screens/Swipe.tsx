@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { meaning } from "../lists.ts";
 import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
+import { describeNeeds, thereNow } from "../recipes/home.ts";
 import { applyRules } from "../recipes/rules.ts";
 import { allTags, readRecipe, setTag, tagKey } from "../recipes/recipes.ts";
 import { isPantry } from "../recipes/shopping.ts";
@@ -12,6 +13,7 @@ import { useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { Link, navigate } from "../ui/router.tsx";
 import { count, Credit, Icon, Screen, Sheet, Stars } from "../ui/widgets.tsx";
+import { FromHome } from "./AtHome.tsx";
 import { needsCredit, useCost } from "./Estimates.tsx";
 import { Facts, takenOff } from "./Facts.tsx";
 import { Missing } from "./Missing.tsx";
@@ -46,10 +48,10 @@ export function Swipe() {
 
 /** Whether there's anything to choose from, or to leave out. */
 function hasGroups(store: Store, plan: string): boolean {
-  return store.all("book").length > 1 || allTags(store).size > 0 || store.all("leftOut", plan).length > 0;
+  return store.all("book").length > 1 || allTags(store).size > 0 || store.all("leftOut", plan).length > 0 || thereNow(store).length > 0;
 }
 
-/** Chooses a book or a tag, as "book:…" or "tag:…", or "" for everything. */
+/** Chooses a book or a tag, as "book:…" or "tag:…", "home" for what uses things at home, or "" for everything. */
 function Source(props: { plan: Row<"plan">; value: string; onChange: (from: string) => void }) {
   const store = useStore();
   const [choosing, setChoosing] = useState(false);
@@ -64,6 +66,7 @@ function Source(props: { plan: Row<"plan">; value: string; onChange: (from: stri
     <div class="source">
       <select aria-label="Recipes from" value={props.value} onChange={(e) => props.onChange(e.currentTarget.value)}>
         <option value="">{without.length > 0 ? `All except ${without.join(", ")}` : "All recipes"}</option>
+        {(thereNow(store).length > 0 || props.value === "home") && <option value="home">Uses what’s at home</option>}
         {books.length > 1 && (
           <optgroup label="Books">
             {books.map((b) => (
@@ -206,6 +209,7 @@ function Deck(props: { plan: string; from: string }) {
   const { recipes, resting, leftOut } = suggest(store, props.plan, {
     book: props.from.startsWith("book:") ? props.from.slice(5) : undefined,
     tag: props.from.startsWith("tag:") ? props.from.slice(4) : undefined,
+    fromHome: props.from === "home",
     againSince,
     isOnOffer: shops.length > 0 ? (name) => offersOn(offers, meaning(store, name), shops).length > 0 : undefined,
   });
@@ -315,6 +319,7 @@ function Card(props: {
 }) {
   const store = useStore();
   const { recipe, reasons, stars } = props.suggestion;
+  const home = describeNeeds(props.suggestion.needs);
   const card = useRef<HTMLElement>(null);
   const drag = useRef<{ x: number; at: number; moved: boolean }>(undefined);
   const dragged = useRef(false);
@@ -335,7 +340,7 @@ function Card(props: {
   });
 
   // The same element every time, so that dragging doesn't work it all out again.
-  const summary = useMemo(() => <Summary recipe={recipe} reasons={reasons} stars={stars} />, [recipe, stars, reasons.join("\n")]);
+  const summary = useMemo(() => <Summary recipe={recipe} home={home} reasons={reasons} stars={stars} />, [recipe, home, stars, reasons.join("\n")]);
 
   const release = (e: PointerEvent) => {
     const d = drag.current;
@@ -403,7 +408,7 @@ function Card(props: {
 }
 
 /** Just what helps to decide. The ingredients are a tap away. */
-function Summary(props: { recipe: Row<"recipe">; reasons: string[]; stars: number | undefined }) {
+function Summary(props: { recipe: Row<"recipe">; home: string | undefined; reasons: string[]; stars: number | undefined }) {
   const store = useStore();
   const offers = useOffers();
   const { recipe, reasons, stars } = props;
@@ -415,6 +420,7 @@ function Summary(props: { recipe: Row<"recipe">; reasons: string[]; stars: numbe
       {off && <p class="off">{off} with offers</p>}
       <h2 class={recipe.title.length > 32 ? "long" : undefined}>{recipe.title}</h2>
       <Facts recipe={recipe} ingredients={used} cost={cost} />
+      {props.home && <FromHome text={props.home} />}
       {(stars !== undefined || reasons.length > 0) && (
         <p class="reason">
           {stars !== undefined && <Stars value={stars} />} {reasons.join(" · ")}

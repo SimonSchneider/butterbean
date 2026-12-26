@@ -61,8 +61,8 @@ async function household() {
   leaveOut(store, plan, { tag: "easy" }, true);
   saveRule(store, home, { ingredient: "cilantro", replacement: "" });
   saveRule(store, "", { ingredient: "onion", replacement: "leek" });
-  addAtHome(store, home, ["flour"]);
-  addAtHome(store, "", ["cumin"]);
+  addAtHome(store, home, ["flour"], true);
+  addAtHome(store, "", ["cumin"], true);
   return { ...d, home, list, book, plan, photo };
 }
 
