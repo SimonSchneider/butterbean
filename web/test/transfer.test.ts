@@ -102,7 +102,7 @@ test("a whole household is the same on the other server, under new ids", async (
 
   // Nothing refers to the other server's ids, except for a photo, which never changes.
   const old = new Set(["household", "list", "book", "plan", "tastes", "recipe", "shop", "product", "ingredient"].flatMap((t) => from.store.all(t as "recipe").map((r) => r.id)));
-  for (const type of ["listItem", "aisle", "productShop", "product", "rating", "meal", "queued", "swipe", "leftOut", "ingredientRule"] as const)
+  for (const type of ["listItem", "aisle", "productShop", "product", "rating", "meal", "queued", "swipe", "leftOut", "ingredientRule", "ingredientCategory"] as const)
     for (const row of store.all(type)) for (const value of Object.values(row)) assert.ok(![...old].some((id) => String(value).startsWith(id)), `${type}: ${value}`);
 
   await to.photos.sync();

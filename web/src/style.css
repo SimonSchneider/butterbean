@@ -368,7 +368,81 @@ button.row-link {
   border-bottom: 1px solid var(--line);
 }
 
+.items li {
+  position: relative;
+  scroll-margin: 5rem 0 13rem; /* clear of what sticks to the top and bottom */
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.items .marked::before,
+.items .held::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -0.625rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+}
+
+.items .marked,
+.items .held {
+  isolation: isolate;
+}
+
+.items .held {
+  z-index: 1;
+  border-color: transparent;
+}
+
+.items .held::before {
+  background: var(--card);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.25);
+}
+
+/* The row covers the name of the place it's over. */
+.items .target {
+  position: absolute;
+  inset-inline-end: 0;
+  padding: 0.25rem 0.75rem;
+  border-radius: 1rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+#app:has(.dragging) .toast {
+  visibility: hidden;
+}
+
+/* The page is scrolled by hand when places to drop on come and go. */
+.sections {
+  overflow-anchor: none;
+}
+
+.dragging {
+  cursor: grabbing;
+}
+
+.dragging section {
+  margin: 0.375rem -0.625rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.75rem;
+}
+
+.dragging .group {
+  margin: 0.5rem 0;
+}
+
+.dragging .over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+}
+
 .items label {
+  touch-action: manipulation; /* no zooming on a double tap */
   display: flex;
   flex: 1;
   align-items: center;
@@ -674,6 +748,39 @@ input:focus-visible + .bean {
 .add .chips {
   flex: 0 0 calc(100% + 2rem);
   margin-bottom: 0;
+}
+
+.footer {
+  display: contents;
+}
+
+.footer[hidden] {
+  display: none;
+}
+
+.marked-bar {
+  align-items: center;
+}
+
+.marked-bar .what {
+  flex: 1;
+  min-width: 0;
+}
+
+.marked-bar strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marked-bar .icon-button + .icon-button {
+  margin-inline: -0.5rem -0.75rem;
+}
+
+.add.marked-bar .chips {
+  position: relative; /* for finding the chosen one */
+  margin-block: 0;
 }
 
 .tabs {
@@ -2084,6 +2191,10 @@ main:has(.swipe) {
 /* Stay clear of suggestions. */
 #app:has(.add .chips) .toast {
   bottom: calc(8.5rem + env(safe-area-inset-bottom));
+}
+
+#app:has(.marked-bar) .toast {
+  bottom: calc(12.5rem + env(safe-area-inset-bottom));
 }
 
 .toast button {

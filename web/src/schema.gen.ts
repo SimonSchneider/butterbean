@@ -33,6 +33,7 @@ export interface Types {
   product: {
     name: string;
     category: string | null;
+    categoryAt: number | null;
     boughtAt: number | null;
     sameAs: string;
   };
@@ -137,6 +138,12 @@ export interface Types {
     always: boolean;
     at: number | null;
   };
+  ingredientCategory: {
+    name: string;
+    category: string;
+    categoryName: string;
+    at: number | null;
+  };
 }
 
 export type TypeName = keyof Types;
@@ -151,7 +158,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   shop: { name: "", chain: "", branch: "", position: null },
   category: { name: "", position: null, hidden: false },
   aisle: { shop: null, category: null, position: null },
-  product: { name: "", category: null, boughtAt: null, sameAs: "" },
+  product: { name: "", category: null, categoryAt: null, boughtAt: null, sameAs: "" },
   productShop: { product: null, shop: null },
   book: { name: "" },
   recipe: { title: "", servings: null, servingsUnit: "", prepMinutes: null, cookMinutes: null, notes: "", nutrition: "", sourceName: "", sourceUrl: "", photoUrl: "", photo: "", importId: "", createdAt: null },
@@ -169,6 +176,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   ingredientRule: { ingredient: "", replacement: "" },
   atHome: { name: "", always: false, addedAt: null },
   homeSkip: { name: "", always: false, at: null },
+  ingredientCategory: { name: "", category: "", categoryName: "", at: null },
 };
 
 /** Longest value the server accepts, for use as an input's maxLength. */
@@ -197,4 +205,5 @@ export const maxLength = {
   ingredientRule: { ingredient: 200, replacement: 200 },
   atHome: { name: 200 },
   homeSkip: { name: 200 },
+  ingredientCategory: { name: 200, category: 20, categoryName: 100 },
 } as const;

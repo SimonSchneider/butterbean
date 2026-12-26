@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn, synced, unique } from "./helpers.ts";
 
 async function newList(page: Page, name: string, sharing?: string): Promise<void> {
@@ -300,6 +300,98 @@ test("a list remembers what was bought, and works offline", async ({ browser }) 
   await expect(page.getByRole("list", { name: "Dairy" })).toContainText("Oat drink");
   await page.context().setOffline(false);
   await synced(page);
+});
+
+/** Drags by touch: holds, moves in steps, and lets go. */
+async function dragByTouch(page: Page, from: Locator, to: () => Promise<{ x: number; y: number }>): Promise<void> {
+  const box = (await from.boundingBox())!;
+  const at = { x: box.x + 60, y: box.y + box.height / 2 };
+  const touch = await page.context().newCDPSession(page);
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", points: { x: number; y: number }[]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  await send("touchStart", [at]);
+  await expect(page.locator(".held")).toBeVisible();
+  const end = await to();
+  for (let i = 1; i <= 8; i++) await send("touchMove", [{ x: at.x, y: at.y + ((end.y - at.y) * i) / 8 }]);
+  await send("touchEnd", []);
+}
+
+test("on a phone one tap marks an item, and two cross it off", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newList(page, "Groceries");
+  await add(page, "Milk", "Bread");
+  const milk = page.getByRole("checkbox", { name: "Milk" });
+  await page.getByText("Milk", { exact: true }).tap();
+  const bar = page.getByRole("region", { name: "Milk, selected" });
+  await expect(bar).toBeVisible();
+  await expect(milk).not.toBeChecked();
+  await expect(bar.getByRole("button", { name: "Dairy" })).toHaveAttribute("aria-pressed", "true");
+  await bar.getByRole("button", { name: "Cross off" }).tap();
+  await expect(milk).toBeChecked();
+  await expect(bar).toBeHidden();
+
+  const twice = async (text: string) => {
+    const box = (await page.getByText(text, { exact: true }).boundingBox())!;
+    for (let i = 0; i < 2; i++) await page.touchscreen.tap(box.x + 5, box.y + 5);
+  };
+  await twice("Bread");
+  await expect(page.getByRole("checkbox", { name: "Bread" })).toBeChecked();
+  await twice("Milk");
+  await expect(milk).not.toBeChecked();
+  await expect(page.getByRole("region", { name: /selected/ })).toBeHidden();
+});
+
+test("an ingredient that gets another category has it on every list, offline too", async ({ browser }) => {
+  const [anna, bert] = [await signIn(browser, unique("Anna")), await signIn(browser, unique("Bert"))];
+  await anna.goto("/households");
+  await anna.getByRole("button", { name: "New household" }).click();
+  await anna.getByLabel("Name").fill("Bean Street 4");
+  await anna.getByRole("button", { name: "Create household" }).click();
+  await join(bert, await invite(anna));
+  await newList(anna, "Weekly");
+  await add(anna, "Milk", "Tomatoes", "Bread");
+  await synced(anna);
+  await bert.goto("/");
+  await newList(bert, "Party");
+  await add(bert, "Tomatoes", "Milk", "Oat milk");
+
+  // Tap, and choose.
+  await anna.context().setOffline(true);
+  await anna.getByText("Milk", { exact: true }).tap();
+  await anna.getByRole("group", { name: "Category" }).getByRole("button", { name: "Drinks" }).tap();
+  await expect(anna.getByRole("list", { name: "Drinks" })).toContainText("Milk");
+  await expect(anna.getByText("Milk is now under Drinks, on every list")).toBeVisible();
+
+  // Hold, and drag to a category that was empty.
+  await expect(anna.getByText("2 changes will sync")).toBeVisible(); // or this moves the row away meanwhile
+  const place = async () => {
+    const box = (await anna.getByRole("heading", { name: "Pantry" }).boundingBox())!;
+    return { x: box.x, y: box.y + box.height / 2 };
+  };
+  await expect(anna.getByRole("heading", { name: "Pantry" })).toBeHidden();
+  await dragByTouch(anna, anna.getByRole("listitem").filter({ hasText: "Tomatoes" }), place);
+  await expect(anna.getByRole("list", { name: "Pantry" })).toContainText("Tomatoes");
+  await expect(anna.getByRole("checkbox", { name: "Tomatoes" })).not.toBeChecked();
+  await expect(anna.getByRole("heading", { name: "Pets" })).toBeHidden();
+
+  // With a mouse there's no need to hold.
+  const bread = (await anna.getByText("Bread", { exact: true }).boundingBox())!;
+  const drinks = (await anna.getByRole("heading", { name: "Drinks" }).boundingBox())!;
+  await anna.mouse.move(bread.x + 10, bread.y + 10);
+  await anna.mouse.down();
+  await anna.mouse.move(bread.x + 10, bread.y + 40, { steps: 3 });
+  await expect(anna.getByRole("heading", { name: "Pets" })).toBeAttached();
+  const now = (await anna.getByRole("heading", { name: "Drinks" }).boundingBox()) ?? drinks;
+  await anna.mouse.move(bread.x + 10, now.y + 10, { steps: 5 });
+  await anna.mouse.up();
+  await expect(anna.getByRole("list", { name: "Drinks" })).toContainText("Bread");
+  await expect(anna.getByRole("checkbox", { name: "Bread" })).not.toBeChecked();
+  await anna.getByRole("button", { name: "Undo" }).click();
+  await expect(anna.getByRole("list", { name: "Bakery" })).toContainText("Bread");
+
+  await anna.context().setOffline(false);
+  await expect(bert.getByRole("list", { name: "Pantry" })).toContainText("Tomatoes");
+  await expect(bert.getByRole("list", { name: "Drinks" })).toHaveText(/^Milk$/);
+  await expect(bert.getByRole("list", { name: "Dairy" })).toContainText("Oat milk");
 });
 
 test("other names for the same thing are combined, offline too", async ({ browser }) => {
