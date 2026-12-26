@@ -415,6 +415,18 @@ button.row-link {
   gap: 1rem;
 }
 
+.with-action h2 {
+  margin-bottom: 0;
+}
+
+.over-hero .with-action {
+  margin: 1.5rem 0 0.25rem;
+}
+
+.over-hero .with-action h2 {
+  margin: 0;
+}
+
 /* Choices in a row: which store to show, and what to add. */
 .chips {
   display: flex;
@@ -429,6 +441,10 @@ button.row-link {
   flex-wrap: wrap;
 }
 
+.chips.wrap .chip {
+  white-space: normal;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
@@ -441,6 +457,7 @@ button.row-link {
   border-radius: 1.375rem;
   font-size: 0.9375rem;
   font-weight: 600;
+  white-space: nowrap;
   text-decoration: none;
   color: var(--text);
   background: var(--card);
@@ -592,22 +609,31 @@ input:focus-visible + .bean {
   margin: 0;
 }
 
-.full-title {
-  margin-bottom: 0.25rem;
-  font-size: 1.25rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+/* Five stars, as many of them filled as the rating says. */
+.stars {
+  display: inline-block;
+  flex: none;
+  width: 5.25rem;
+  height: 1.05rem;
+  vertical-align: -0.15rem;
+  background: linear-gradient(to right, var(--star, var(--accent)) var(--rated), var(--no-star, var(--line)) var(--rated));
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 20 20'%3E%3Cpath d='M12 3l2.8 5.800 6.300.8-4.600 4.400 1.200 6.300L12 17.200l-5.700 3.100 1.200-6.300-4.600-4.400 6.300-.8z'/%3E%3C/svg%3E") 0 0 / 1.05rem 1.05rem repeat-x;
 }
 
-.rating {
+.details {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin: 0.25rem 0 0 -0.5rem;
+  gap: 0.125rem 0.75rem;
+}
+
+.rating h2 {
+  margin-bottom: 0;
 }
 
 .rating > div {
   display: flex;
+  margin-left: -0.625rem;
 }
 
 .estimate {
@@ -662,10 +688,6 @@ input:focus-visible + .bean {
   color: var(--muted);
 }
 
-.rating > .hint:first-child {
-  margin-left: 0.5rem;
-}
-
 .star {
   color: var(--muted);
 }
@@ -680,10 +702,12 @@ input:focus-visible + .bean {
 
 .stepper {
   display: flex;
+  font-size: 0.9375rem;
+  font-weight: 600;
   align-items: center;
   justify-content: space-between;
   border: 1px solid var(--line);
-  border-radius: 0.75rem;
+  border-radius: 1.4375rem;
   background: var(--card);
 }
 
@@ -699,7 +723,41 @@ input:focus-visible + .bean {
 }
 
 .ingredients .row-link {
+  min-height: 3rem;
   padding: 0.375rem 0;
+}
+
+/* The name first, as that's what people look for. It's read aloud as it's written. */
+.ingredient {
+  display: flex;
+  flex: 1;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.ingredient > span:last-child {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.ingredient .amount {
+  flex: none;
+  max-width: 50%;
+  text-align: end;
+  color: var(--muted);
+}
+
+.offer-dot {
+  display: inline-block;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  margin-inline-start: 0.5rem;
+  border: 1px solid var(--on-butter);
+  border-radius: 50%;
+  background: var(--butter);
 }
 
 .ingredients del {
@@ -712,10 +770,6 @@ h3 {
   padding: 1.125rem 0 0.5rem;
   font-size: 1.0625rem;
   font-weight: 600;
-}
-
-.shop {
-  margin-top: 1rem;
 }
 
 .wanted {
@@ -739,14 +793,34 @@ input:not(:checked) ~ .wanted {
 
 .steps {
   display: grid;
-  gap: 0.875rem;
+  gap: 1.125rem;
   margin: 0;
-  padding-left: 1.625rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
 }
 
-.steps li::marker {
-  font-weight: 600;
+.steps li {
+  position: relative;
+  min-height: 1.75rem;
+  padding: 0.0625rem 0 0 2.625rem;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  font-size: 0.9375rem;
+  font-weight: 700;
   color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
 }
 
 .steps li,
@@ -754,6 +828,195 @@ input:not(:checked) ~ .wanted {
   line-height: 1.5;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  min-height: 0;
+  height: 2.75rem;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--card);
+}
+
+.round.primary {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+/* A recipe. Its photo fills the top, with the buttons floating on it. */
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.top.floating {
+  justify-content: space-between;
+  height: 0;
+  min-height: 0;
+  padding: 0 0.75rem;
+  background: none;
+}
+
+.top.floating .icon-button {
+  align-self: start;
+  margin: calc(0.75rem + env(safe-area-inset-top)) 0 0;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 0.125rem 0.625rem rgb(0 0 0 / 0.2);
+}
+
+.hero {
+  height: min(25rem, 48dvh);
+  flex: none;
+  overflow: hidden;
+  background-color: var(--line);
+}
+
+.hero img,
+.tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* In place of a photo: the name, large, on a green with beans. */
+.beans {
+  --bean: 58% 42% 46% 54% / 62% 58% 42% 38%;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff;
+  background: #1f4530;
+}
+
+.beans::before,
+.beans::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: var(--bean);
+}
+
+.beans::before {
+  top: -8%;
+  right: -18%;
+  width: 78%;
+  aspect-ratio: 1.3;
+  rotate: -18deg;
+  background: #2c5e3f;
+}
+
+.beans::after {
+  top: 30%;
+  left: -24%;
+  width: 58%;
+  aspect-ratio: 1.3;
+  rotate: 24deg;
+  background: #28563a;
+}
+
+.hero.beans {
+  display: flex;
+  align-items: end;
+  height: auto;
+  min-height: 15rem;
+  padding: calc(4.5rem + env(safe-area-inset-top)) 1.25rem 3.5rem;
+}
+
+.hero.beans h1,
+.about h1 {
+  font-size: 1.8125rem;
+  line-height: 1.16;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.hero.beans h1 {
+  min-width: 0;
+  font-size: 2.5rem;
+  line-height: 1.06;
+}
+
+.over-hero {
+  position: relative;
+  margin-top: -2rem;
+  padding: 1.5rem 1.25rem 1rem;
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: var(--bg);
+}
+
+.over-hero h2 {
+  font-size: 1.375rem;
+  color: inherit;
+}
+
+.about {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.875rem;
+  font-weight: 600;
+}
+
+.saving {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.375rem;
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  font-size: 0.9375rem;
+  color: var(--on-butter);
+  background: var(--butter);
+}
+
+.saving strong {
+  flex: none;
+  font-size: 1.375rem;
+}
+
+/* What to do with a recipe, in reach of a thumb. */
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  gap: 0.625rem;
+  padding: 2rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--bg) 60%, transparent);
+  pointer-events: none;
+}
+
+.bar > * {
+  min-height: 3.5rem;
+  border-radius: 1.75rem;
+  box-shadow: 0 0.375rem 1.25rem rgb(0 0 0 / 0.2);
+  pointer-events: auto;
+}
+
+.bar .primary {
+  flex: 1;
+}
+
+.bar .round {
+  width: 3.5rem;
+  border: 1px solid var(--line);
 }
 
 /* Photos. The boxes keep their size while a photo loads. */
@@ -780,14 +1043,37 @@ input:not(:checked) ~ .wanted {
   padding-right: 6rem;
 }
 
+.thumbnail {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  border-radius: 0.625rem;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.thumbnail.none {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+}
+
+.thumbnail.none .icon {
+  color: inherit;
+  stroke-width: 1.6;
+}
+
 .card .thumbnail {
   position: absolute;
   inset: 0.5rem 0.5rem auto auto;
   width: 4rem;
   height: 4rem;
-  border-radius: 0.625rem;
-  overflow: hidden;
-  background: var(--line);
+}
+
+.row-link .thumbnail + span {
+  flex: 1;
+  min-width: 0;
 }
 
 .photo-buttons {
@@ -819,48 +1105,218 @@ input:not(:checked) ~ .wanted {
 }
 
 .week button:not(.icon-button) {
-  display: grid;
-  gap: 0;
+  flex-direction: row-reverse;
+  gap: 0.5rem;
+  padding: 0;
   border: 0;
   opacity: 1;
   background: none;
 }
 
+/* The whole week in one card, so that it's seen at a glance. */
+.days {
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  background: var(--card);
+}
+
 .day {
-  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: stretch;
+  min-height: 3.5rem;
 }
 
-.day h2 {
-  margin: 0;
-  font-size: 1.0625rem;
+.day + .day {
+  border-top: 1px solid var(--line);
 }
 
-.day.past h2 {
-  font-weight: 400;
+.day.past {
+  color: var(--muted);
 }
 
-.day.today h2 {
+.day.past .thumbnail {
+  opacity: 0.6;
+}
+
+.day.today {
+  color: var(--on-butter);
+  background: var(--butter);
+}
+
+.day.today :is(small, .icon, .nothing) {
+  color: inherit;
+}
+
+.weekday {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: 3.5rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+}
+
+.weekday .icon {
+  width: 1rem;
+  height: 1rem;
   color: var(--accent);
 }
 
-.day .rows {
-  margin: 0 0 0.5rem;
+.day ul {
+  flex: 1;
+  min-width: 0;
 }
 
-.day .rows li {
-  min-height: 2.75rem;
+.day li {
+  display: flex;
+  align-items: center;
+}
+
+.meal,
+button.nothing {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0.375rem 0;
   border: 0;
+  border-radius: 0;
+  text-align: start;
+  text-decoration: none;
+  color: inherit;
+  background: none;
 }
 
-.meal {
-  padding: 0.5rem 0.875rem;
-  border-radius: 0.75rem;
-  background: var(--card);
+.meal > span {
+  flex: 1;
+  min-width: 0;
 }
 
-button.meal {
-  padding: 0.5rem 0.875rem;
-  background: var(--card);
+.meal strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.meal small {
+  font-weight: 400;
+}
+
+button.meal > .icon {
+  margin-inline-end: 0.625rem;
+  color: var(--muted);
+}
+
+.nothing {
+  align-self: center;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+button.nothing {
+  gap: 0.375rem;
+  color: var(--muted);
+}
+
+.nothing .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* Above the tabs if the week is a full one. */
+.shop {
+  position: sticky;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  margin-top: 0.875rem;
+}
+
+@media (max-height: 45rem) {
+  .shop {
+    position: static;
+  }
+}
+
+/* The queue */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 1.25rem 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.tiles li {
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.tiles li > :first-child {
+  display: grid;
+  justify-items: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+
+.tile {
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: 0.5rem;
+  border-radius: 1.25rem;
+  overflow: hidden;
+  background-color: var(--line);
+}
+
+.tile.beans {
+  padding: 3.25rem 1rem 0;
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  background: #1f4530;
+}
+
+.tiles strong {
+  line-height: 1.3;
+}
+
+.tiles .stars {
+  margin: 0.25rem 0;
+}
+
+.tiles .round {
+  position: absolute;
+  top: calc(100cqw - 3.25rem);
+  right: 0.5rem;
+}
+
+.tiles .quiet {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  border-radius: 50%;
+  color: var(--text);
+  background: color-mix(in srgb, var(--card) 85%, transparent);
 }
 
 .actions {
@@ -894,41 +1350,6 @@ button.meal {
 
 .dish h3 {
   padding: 0;
-}
-
-/* A recipe at a glance: time, cost, calories and offers next to each other. */
-
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  margin: 0;
-}
-
-.facts div {
-  display: flex;
-  flex-direction: column-reverse;
-}
-
-.facts dt {
-  font-size: 0.8125rem;
-  line-height: 1.25;
-  color: var(--muted);
-}
-
-.facts dd {
-  margin: 0;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.photo + .facts,
-.full-title + .facts {
-  margin-top: 0.5rem;
-}
-
-main > .facts {
-  margin-bottom: 0.75rem;
 }
 
 /* Suggestions to swipe through. They fill the screen without scrolling. */
@@ -967,10 +1388,10 @@ main:has(.swipe) {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: 1.25rem;
+  border-radius: 1.625rem;
   overflow: hidden;
-  background: var(--card);
+  color: #fff;
+  background: #1f4530;
   cursor: grab;
   touch-action: pan-y;
   user-select: none;
@@ -985,10 +1406,11 @@ main:has(.swipe) {
   transform: scale(0.95);
 }
 
+/* The photo fills the card, and what to know about it lies on top. */
 .suggestion-photo {
-  flex: 1 1 0;
-  min-height: 0;
-  background: var(--line);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
 }
 
 .suggestion-photo img {
@@ -1000,85 +1422,123 @@ main:has(.swipe) {
 }
 
 .suggestion-text {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 0.875rem 1rem 0.25rem;
-}
-
-/* In place of a photo, so that all cards look alike. */
-.suggestion-photo.none {
+  --star: #f6d873;
+  --no-star: rgb(255 255 255 / 0.35);
   display: grid;
-  place-items: center;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+  gap: 0.5rem;
+  margin-top: auto;
+  padding: 6rem 1.25rem 0.5rem;
+  background: linear-gradient(to top, rgb(12 20 14 / 0.9), rgb(12 20 14 / 0.8) 60%, transparent);
 }
 
-.suggestion-photo.none .icon {
-  width: 4.5rem;
-  height: 4.5rem;
-  stroke-width: 1;
-  opacity: 0.6;
-}
-
-.suggestion-text p {
-  margin: 0;
+.suggestion.beans .suggestion-text {
+  background: none;
 }
 
 .suggestion-text .credit {
   font-size: 0.8125rem;
+  color: #d3dccf;
+}
+
+.suggestion-text .credit a {
+  color: inherit;
 }
 
 .suggestion-text .reason {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
+  font-size: 0.9375rem;
+  color: #e3eadf;
 }
 
 .card-actions {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0.25rem 1rem 0.75rem;
+  padding: 0 1.25rem 0.25rem;
+  background: rgb(12 20 14 / 0.9);
+}
+
+.beans .card-actions {
+  background: none;
 }
 
 .card-actions button:first-child {
-  flex: 1;
+  width: 100%;
+  justify-content: space-between;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 0;
+  font-size: 0.9375rem;
+  color: inherit;
+  background: none;
 }
 
-/* A long name leaves room for the photo. The sheet with the ingredients has all of it. */
+.card-actions button:first-child .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
 .suggestion h2 {
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-  font-size: 1.375rem;
-  line-height: 1.25;
+  font-size: 1.75rem;
+  line-height: 1.16;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
   overflow-wrap: anywhere;
   color: inherit;
+}
+
+.suggestion.beans h2 {
+  -webkit-line-clamp: 5;
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1.04;
+}
+
+.suggestion.beans h2.long {
+  font-size: 2.125rem;
 }
 
 @media (max-height: 43rem) {
   .suggestion h2 {
     -webkit-line-clamp: 2;
-    font-size: 1.1875rem;
+    font-size: 1.375rem;
   }
 
-  .suggestion-text {
-    gap: 0.375rem;
-    padding-top: 0.625rem;
+  .suggestion.beans h2 {
+    font-size: 2.25rem;
   }
 
   .suggestion-text .reason {
-    -webkit-line-clamp: 1;
+    -webkit-line-clamp: 2;
   }
+}
+
+.card-actions .round {
+  position: absolute;
+  top: 0.875rem;
+  right: 0.875rem;
+}
+
+.off {
+  position: absolute;
+  top: 1rem;
+  left: 0.875rem;
+  padding: 0.375rem 0.875rem;
+  border-radius: 1.25rem;
+  font-weight: 700;
+  color: var(--on-butter);
+  background: var(--butter);
 }
 
 .verdict {
   position: absolute;
-  top: 1rem;
+  top: 4.5rem;
   right: 1rem;
   padding: 0.25rem 0.875rem;
   border-radius: 1rem;
@@ -1097,15 +1557,44 @@ main:has(.swipe) {
 
 .answers {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
+  justify-content: center;
+  gap: 1.75rem;
 }
 
-.answers button:not(.icon-button) {
-  flex: 1;
-  min-height: 3.25rem;
-  padding: 0 0.5rem;
+.answers button {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  width: 4.75rem;
+  padding: 0;
+  border: 0;
+  font-size: 0.8125rem;
   white-space: nowrap;
+  color: var(--muted);
+  background: none;
+}
+
+.answers span {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--card);
+}
+
+.answers .undo span {
+  width: 3rem;
+  height: 3rem;
+  margin: 0.5rem 0;
+}
+
+.answers .yes span {
+  border-color: transparent;
+  color: var(--on-accent);
+  background: var(--accent);
 }
 
 .source,

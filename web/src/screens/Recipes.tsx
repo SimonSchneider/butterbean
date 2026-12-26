@@ -4,7 +4,7 @@ import type { Row } from "../sync/store.ts";
 import { useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
 import { keep, kept, Link, navigate } from "../ui/router.tsx";
-import { count, Icon, Screen, Sheet } from "../ui/widgets.tsx";
+import { count, Icon, Screen, Sheet, Stars } from "../ui/widgets.tsx";
 import { sharedWith } from "./Lists.tsx";
 import { Missing } from "./Missing.tsx";
 import { NewShared } from "./NewShared.tsx";
@@ -164,7 +164,6 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string }) {
           const rating = stars.get(r.id);
           const minutes = (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0);
           const details = [
-            rating && `★ ${Number(rating.average.toFixed(1))}`,
             minutes > 0 && formatMinutes(minutes),
             !props.book && store.get("book", r.scope)?.name,
           ];
@@ -172,7 +171,10 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string }) {
             <li key={r.id}>
               <Link href={`/recipes/${r.id}`} class={r.photo ? "card with-photo" : "card"}>
                 <strong>{r.title}</strong>
-                <span>{details.filter(Boolean).join(" · ")}</span>
+                <span class="details">
+                  {rating && <Stars value={rating.average} />}
+                  <span>{details.filter(Boolean).join(" · ")}</span>
+                </span>
                 {r.photo && <Photo id={r.photo} class="thumbnail" />}
               </Link>
             </li>

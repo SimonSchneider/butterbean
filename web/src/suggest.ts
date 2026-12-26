@@ -14,6 +14,8 @@ export interface Suggestion {
   points: number;
   /** What speaks for the recipe, the most important first. */
   reasons: string[];
+  /** The average rating, if there is any. */
+  stars?: number | undefined;
 }
 
 export interface Suggestions {
@@ -84,6 +86,7 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
       recipe,
       points: parts.reduce((sum, p) => sum + p.points, 0),
       reasons: parts.flatMap((p) => p.reason ?? []),
+      stars: stars.get(id)?.average,
     });
   }
   recipes.sort((a, b) => b.points - a.points || (a.recipe.id < b.recipe.id ? -1 : 1));
@@ -130,8 +133,7 @@ function ofOffers(names: string[]): Part {
 
 /** From -2 points for one star to 2 for five. */
 function ofRating(average: number | undefined): Part {
-  if (average === undefined) return { points: 0 };
-  return { points: average - 3, reason: `★\u00a0${Number(average.toFixed(1))}` };
+  return { points: average === undefined ? 0 : average - 3 };
 }
 
 /** From -3 points for cooked this week to 1 for not in three months. */

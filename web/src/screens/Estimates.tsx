@@ -8,7 +8,7 @@ import { servingOf, parseIngredient, scaleIngredient } from "../recipes/ingredie
 import type { Line } from "../recipes/lines.ts";
 import type { Row } from "../sync/store.ts";
 import { useOffers, useRegularPrices, useStore } from "../ui/context.tsx";
-import { count, Credit, Sheet } from "../ui/widgets.tsx";
+import { count, Sheet } from "../ui/widgets.tsx";
 
 /** The share of each serving, and what's on the screen in all: "About 12 kr per serving, 48 kr in all". */
 function sums(recipe: Row<"recipe">, factor: number, total: number, show: (n: number) => string): string {
@@ -80,7 +80,6 @@ export function formatCost(kronor: number): string {
 
 /** Prices are what people entered, ordinary ones, or what the stores on their lists have on offer. */
 export function Cost(props: { recipe: Row<"recipe">; ingredients: Line[]; factor: number; canEdit: boolean }) {
-  const offers = useOffers();
   const [pricing, setPricing] = useState<CostLine>();
   const { recipe, factor, canEdit } = props;
   const cost = useCost(props.ingredients, recipe.scope);
@@ -116,7 +115,6 @@ export function Cost(props: { recipe: Row<"recipe">; ingredients: Line[]; factor
       )}
       {cost.skipped.length > 0 && <p class="hint">Not counted: {cost.skipped.map((s) => scaleIngredient(s, factor)).join("; ")}</p>}
       <p class="hint">An estimate, for the amounts in the recipe and not for whole packages. A price you add counts in all your recipes.</p>
-      {needsCredit(cost, offers) && <Credit />}
       {pricing && <Price line={pricing} book={recipe.scope} onClose={() => setPricing(undefined)} />}
     </details>
   );

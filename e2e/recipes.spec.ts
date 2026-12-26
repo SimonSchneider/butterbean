@@ -39,7 +39,7 @@ test("a recipe can be written offline, scaled, rated, found and deleted", async 
   await synced(page);
   await page.goto("/recipes");
   const recipe = page.getByRole("link", { name: /Linsgryta/ });
-  await expect(recipe).toContainText("★ 4 · 25 min · Weekdays");
+  await expect(recipe).toHaveAccessibleName("Linsgryta Rated 4 of 5 25 min · Weekdays");
   await page.getByLabel("Search recipes").fill("lök");
   await expect(recipe).toBeVisible();
   await page.getByLabel("Search recipes").fill("fisk");
@@ -182,7 +182,7 @@ test("a recipe is imported from a website", async ({ browser }) => {
   await page.getByRole("button", { name: "Save recipe" }).click();
   await expect(page.getByRole("link", { name: "Receptsajten" })).toHaveAttribute("href", "https://example.com/pannkakor");
   await expect(page.getByRole("region", { name: "Ingredients" }).getByRole("listitem")).toHaveText(["3 ägg", "6 dl mjölk", "3 dl mjöl"]);
-  await expect(page.locator(".facts")).toContainText("time30 min");
+  await expect(page.locator(".facts")).toContainText("30 min");
 
   // Our own estimate follows what's used, whatever the recipe states.
   const ingredients = page.getByRole("region", { name: "Ingredients" });
@@ -224,7 +224,7 @@ test("a shared recipe book is edited together", async ({ browser }) => {
 
   await anna.goto("/recipes");
   await anna.getByRole("link", { name: /Pancakes/ }).click();
-  await expect(anna.getByText("★ 5 from 1 person")).toBeVisible();
+  await expect(anna.getByRole("region", { name: "Rating" }).getByText("from 1 person")).toBeVisible();
 
   // Both edit it at the same time, and both changes survive.
   await anna.getByRole("link", { name: "Edit" }).click();
@@ -246,7 +246,7 @@ test("a shared recipe book is edited together", async ({ browser }) => {
   await anna.getByRole("link", { name: "Edit" }).click();
   await anna.getByLabel("Recipe book").selectOption("Secret");
   await anna.getByRole("button", { name: "Save recipe" }).click();
-  await expect(anna.getByText("★ 5 from 1 person")).toBeVisible();
+  await expect(anna.getByRole("region", { name: "Rating" }).getByText("from 1 person")).toBeVisible();
   await expect(bert.getByText("was deleted, or isn’t shared with you")).toBeVisible();
 });
 

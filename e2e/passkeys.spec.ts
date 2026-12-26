@@ -160,10 +160,10 @@ test("a household moves here from another server, with its photos", async ({ bro
   await anna.getByRole("link", { name: "Households" }).click();
   await expect(anna.getByRole("link", { name: /Home/ })).toHaveCount(1);
   await anna.getByRole("link", { name: "Recipes" }).click();
-  await expect(anna.getByRole("link", { name: /Bean stew/ })).toContainText("★ 4");
+  await expect(anna.getByRole("link", { name: /Bean stew Rated 4 of 5/ })).toBeVisible();
   await anna.getByRole("link", { name: /Bean stew/ }).click();
   await expect(anna.getByRole("button", { name: "4 stars" })).toHaveAttribute("aria-pressed", "true");
   await expect(anna.getByRole("region", { name: "Ingredients" }).getByRole("listitem")).toHaveText(["2 dl beans", "1 onion"]);
-  const photo = anna.locator("main img").first();
+  const photo = anna.getByRole("img", { name: "Bean stew" });
   await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(60);
 });

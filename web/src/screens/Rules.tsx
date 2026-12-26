@@ -1,6 +1,6 @@
 // Ingredients that people always skip or replace.
 import { useState } from "preact/hooks";
-import { parseIngredient, scaleIngredient } from "../recipes/ingredient.ts";
+import { parseIngredient, scaleIngredient, splitAmount } from "../recipes/ingredient.ts";
 import { isPersonal, rulePlaces, rules, saveRule, type Rule, type Ruled } from "../recipes/rules.ts";
 import { maxLength } from "../schema.gen.ts";
 import { useApp, useStore } from "../ui/context.tsx";
@@ -14,12 +14,17 @@ export function RuleNote(props: { line: Ruled<{ text: string }>; factor: number 
 }
 
 /** A line of a recipe as it's used. What's skipped is still there, crossed out. */
-export function RuledIngredient(props: { line: Ruled<{ text: string }>; factor: number }) {
-  const text = scaleIngredient(props.line.text, props.factor);
+export function RuledIngredient(props: { line: Ruled<{ text: string }>; factor: number; onOffer?: boolean }) {
+  const { amount, rest } = splitAmount(scaleIngredient(props.line.text, props.factor));
+  const shown = (text: string) => (props.line.skip ? <del>{text}</del> : text);
   return (
-    <span>
-      {props.line.skip ? <del>{text}</del> : text}
-      <RuleNote {...props} />
+    <span class="ingredient">
+      {amount && <span class="amount">{shown(amount)}</span>}{" "}
+      <span>
+        {shown(rest)}
+        {props.onOffer && <span class="offer-dot" role="img" aria-label="On offer" />}
+        <RuleNote {...props} />
+      </span>
     </span>
   );
 }

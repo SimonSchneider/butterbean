@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countsServings, lookupName, servingOf, parseIngredient, parseServings, scaleIngredient, toItem } from "../src/recipes/ingredient.ts";
+import { countsServings, lookupName, servingOf, parseIngredient, parseServings, scaleIngredient, splitAmount, toItem } from "../src/recipes/ingredient.ts";
 
 // line, quantity, most, unit, name, note
 const lines: [string, number | null, number | null, string, string, string][] = [
@@ -103,4 +103,11 @@ test("what a recipe makes is counted in its own unit", () => {
   const expected = { "4 portioner": "per serving", "20 bullar": "each", "5 dl": "per dl", "5 dl sås": "per dl", "2 kg": "per kg", "1 sats": undefined, "en sats": undefined };
   for (const [text, want] of Object.entries(expected)) assert.equal(per(text)?.per, want, text);
   assert.deepEqual(per("500 g"), { share: 0.2, per: "per 100 g" });
+});
+
+test("splits a line into the amount and the rest", () => {
+  assert.deepEqual(splitAmount("3 dl röda linser"), { amount: "3 dl", rest: "röda linser" });
+  assert.deepEqual(splitAmount("1 ½ gul lök, hackad"), { amount: "1 ½", rest: "gul lök, hackad" });
+  // Without an amount in front, the line stays whole.
+  for (const line of ["salt", "lax 400 g"]) assert.deepEqual(splitAmount(line), { amount: "", rest: line });
 });

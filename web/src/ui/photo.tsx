@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useApp } from "./context.tsx";
+import { Icon } from "./widgets.tsx";
 
 /** Shows a photo once it's on the screen and on the device. Until then, a blank box. */
 export function Photo(props: { id: string; class: string; alt?: string }) {
@@ -26,6 +27,17 @@ export function Photo(props: { id: string; class: string; alt?: string }) {
   return (
     <div ref={ref} class={props.class}>
       {loaded?.id === props.id && <img src={loaded.url} alt={props.alt ?? ""} />}
+    </div>
+  );
+}
+
+/** A small photo of a recipe, or a quiet picture in its place. */
+export function Thumbnail(props: { recipe: { photo: string } | undefined }) {
+  const photo = props.recipe?.photo;
+  if (photo) return <Photo id={photo} class="thumbnail" />;
+  return (
+    <div class="thumbnail none">
+      <Icon name="recipe" />
     </div>
   );
 }

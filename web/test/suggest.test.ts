@@ -26,12 +26,12 @@ async function setUp() {
 }
 
 test("better rated recipes come first", async () => {
-  const { store, recipe, titles, reasons } = await setUp();
+  const { store, plan, recipe, titles } = await setUp();
   const [bad, , good] = [recipe("Bad"), recipe("Unknown"), recipe("Good")];
   rate(store, bad, store.userId, 1);
   rate(store, good, store.userId, 5);
   assert.deepEqual(titles(), ["Good", "Unknown", "Bad"]);
-  assert.deepEqual(reasons("Good"), ["★\u00a05"]);
+  assert.deepEqual(suggest(store, plan, { now }).recipes.map((s) => s.stars), [5, undefined, 1]);
 });
 
 test("what was cooked lately comes last", async () => {
