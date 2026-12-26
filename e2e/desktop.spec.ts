@@ -59,6 +59,9 @@ test("the sidebar leads to every book and list", async ({ browser }) => {
 test("meals are dragged between the queue and the days", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await page.clock.setFixedTime(new Date(2026, 11, 23, 12));
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Create list" }).click();
   await newBook(page, "Weekdays");
   await synced(page);
   await newRecipe(page, "Stew");
@@ -90,8 +93,18 @@ test("meals are dragged between the queue and the days", async ({ browser }) => 
   await page.getByRole("button", { name: "Choose" }).click();
   await page.getByRole("button", { name: "Open" }).click();
   await expect(page.getByRole("region", { name: "Wednesday 30 December" }).getByRole("listitem")).toHaveText([/^Stew/]);
+
+  // The button to shop comes and goes with the meals, without moving the choice of week.
+  const next = page.getByRole("button", { name: "Next week" });
+  const shop = page.getByRole("button", { name: /^Shop for/ });
+  await expect(shop).toBeVisible();
+  const place = await next.boundingBox();
+  await next.click();
+  await expect(shop).toBeHidden();
+  expect(await next.boundingBox()).toEqual(place);
   await page.getByRole("button", { name: "Back to this week" }).click();
   await expect(thursday).toBeVisible();
+  expect(await next.boundingBox()).toEqual(place);
 });
 
 test("a shopping list has columns, and edits next to it", async ({ browser }) => {
