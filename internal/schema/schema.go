@@ -229,6 +229,13 @@ var Types = []Type{
 		{Name: "always", Kind: Bool}, // a staple, such as flour, and not just what's there now
 		{Name: "addedAt", Kind: Number},
 	}},
+	// An ingredient that people don't want suggested as something at home. It's
+	// in the same places, and its id is made of the name and of always.
+	{Name: "homeSkip", Fields: []Field{
+		{Name: "name", Kind: String, Max: 200},
+		{Name: "always", Kind: Bool}, // not as a staple, rather than not as what's there now
+		{Name: "at", Kind: Number},
+	}},
 }
 
 // Lookup finds a type by name.

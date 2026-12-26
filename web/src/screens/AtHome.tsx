@@ -1,6 +1,6 @@
 // What people have at home: staples, and what's there now.
 import { useState } from "preact/hooks";
-import { addAtHome, staples, suggestAtHome, thereNow } from "../recipes/home.ts";
+import { addAtHome, skipAtHome, staples, suggestAtHome, thereNow } from "../recipes/home.ts";
 import { rulePlaces } from "../recipes/rules.ts";
 import { maxLength } from "../schema.gen.ts";
 import type { Row } from "../sync/store.ts";
@@ -50,7 +50,7 @@ export function AtHome(props: { always?: boolean; onClose: () => void }) {
       <p class="hint">
         {always
           ? "Staples such as flour and spices. They start unticked when you shop for a recipe. Water, salt and pepper are here already."
-          : "Things you’d like to use up. Recipes that use them come first in the queue and in swipe mode. Tap one when it’s gone."}
+          : "Things you’d like to use up. Recipes that use them come first in the queue and in swipe mode. Take them off when they’re gone."}
       </p>
       {places.length > 1 && (
         <label class="field">
@@ -87,31 +87,47 @@ export function AtHome(props: { always?: boolean; onClose: () => void }) {
       {suggested.length > 0 && (
         <div role="group" aria-label="From your recipes">
           <h3>{starting ? "Which of these do you always have?" : "From your recipes"}</h3>
-          <div class="chips wrap">
-            {suggested.map((name) =>
-              starting ? (
-                <button
-                  key={name}
-                  type="button"
-                  class="chip"
-                  aria-pressed={!without.has(name)}
-                  onClick={() => {
-                    const next = new Set(without);
-                    if (!next.delete(name)) next.add(name);
-                    setWithout(next);
-                  }}
-                >
-                  {name}
-                </button>
-              ) : (
-                <button key={name} type="button" class="chip" aria-label={`Add ${name}`} onClick={() => add([name])}>
-                  <Icon name="plus" /> {name}
-                </button>
-              ),
-            )}
-          </div>
+          {starting ? (
+            <ul class="home-list">
+              {suggested.map((name) => (
+                <li key={name}>
+                  <button
+                    type="button"
+                    aria-pressed={!without.has(name)}
+                    onClick={() => {
+                      const next = new Set(without);
+                      if (!next.delete(name)) next.add(name);
+                      setWithout(next);
+                    }}
+                  >
+                    <span>{name}</span>
+                    <Icon name={without.has(name) ? "plus" : "check"} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul class="home-list">
+              {suggested.map((name) => (
+                <li key={name}>
+                  <button type="button" class="add-home" aria-label={`Add ${name}`} onClick={() => add([name])}>
+                    <Icon name="plus" />
+                    <span>{name}</span>
+                  </button>
+                  {!text.trim() && (
+                    <button type="button" class="icon-button quiet" aria-label={`Don’t suggest ${name}`} onClick={() => skipAtHome(store, place, [name], always)}>
+                      <Icon name="close" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           {starting && (
-            <button type="button" class="wide" disabled={chosen.length === 0} onClick={() => add(chosen)}>
+            <button type="button" class="wide" disabled={chosen.length === 0} onClick={() => {
+                add(chosen);
+                skipAtHome(store, place, suggested.filter((name) => without.has(name)), always);
+              }}>
               Add {count(chosen.length, "staple")}
             </button>
           )}
@@ -120,21 +136,25 @@ export function AtHome(props: { always?: boolean; onClose: () => void }) {
       {all.length > 0 && (
         <>
           <h3>{always ? "Always at home" : "At home now"}</h3>
-          <ul class="chips wrap" aria-label={always ? "Always at home" : "At home now"}>
-            {all.map((h) => {
-              const label = several ? `${h.name}, ${whose(h)}` : h.name;
-              return (
-                <li key={h.id}>
-                  {store.can("editor", h.scope) ? (
-                    <button type="button" class="chip at-home" aria-label={`Remove ${label}`} onClick={() => store.remove(h)}>
-                      {label} <Icon name="close" />
-                    </button>
-                  ) : (
-                    <span class="chip at-home">{label}</span>
-                  )}
-                </li>
-              );
-            })}
+          <ul class="home-list" aria-label={always ? "Always at home" : "At home now"}>
+            {all.map((h) => (
+              <li key={h.id}>
+                <span>
+                  {h.name}
+                  {several && <small>{whose(h)}</small>}
+                </span>
+                {store.can("editor", h.scope) && (
+                  <button
+                    type="button"
+                    class="icon-button quiet"
+                    aria-label={`Remove ${several ? `${h.name}, ${whose(h)}` : h.name}`}
+                    onClick={() => store.remove(h)}
+                  >
+                    <Icon name="close" />
+                  </button>
+                )}
+              </li>
+            ))}
           </ul>
         </>
       )}

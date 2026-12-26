@@ -102,10 +102,19 @@ export function addAtHome(store: Store, household: string, names: string[], alwa
   });
 }
 
+/** Stops suggesting these: as staples for good, or as what's there now for a while. */
+export function skipAtHome(store: Store, household: string, names: string[], always: boolean, now = Date.now()): void {
+  store.batch(() => {
+    const scope = household || ownPlace(store);
+    for (const name of names) store.put("homeSkip", `${scope}-${always ? "a" : "n"}-${hash(sameName(name))}`, scope, { name: name.trim(), always, at: now });
+  });
+}
+
 /**
  * Names from the user's recipes that aren't at home yet. Without a text, that's
  * what most kitchens always have, such as flour, spices and oil, or else what
- * isn't that. What was bought lately comes first, then what most recipes use.
+ * isn't that, less what people skipped. What was bought lately comes first,
+ * then what most recipes use.
  */
 export function suggestAtHome(store: Store, always: boolean, text = "", now = Date.now()): string[] {
   const query = sameName(text);
@@ -117,12 +126,20 @@ export function suggestAtHome(store: Store, always: boolean, text = "", now = Da
       if (boughtAt && boughtAt > now - RECENT) bought.set(key, Math.max(boughtAt, bought.get(key) ?? 0));
     }
   }
+  const skipped = new Set<string>();
+  for (const { name, always: staple, at } of query ? [] : store.all("homeSkip")) {
+    if (!name || staple !== always) continue;
+    const key = nameKey(meaning(store, name));
+    // It may well be there again after a while, or once it's been bought.
+    if (always || ((at ?? 0) > now - RECENT && (bought.get(key) ?? 0) <= (at ?? 0))) skipped.add(key);
+  }
   const found = new Map<string, { name: string; recipes: Set<string>; at: number }>();
   for (const { recipe, name, heading, skip } of applyRules(store, store.all("ingredient"))) {
     if (!recipe || heading || skip || !name || has(name)) continue;
     const meant = meaning(store, name);
     if (query ? !sameName(name).includes(query) : isBasic(meant) !== always) continue;
     const key = nameKey(meant);
+    if (skipped.has(key)) continue;
     const same = found.get(key);
     // The shortest is the plainest: "vetemjöl" and not "siktat vetemjöl".
     if (!same) found.set(key, { name, recipes: new Set([recipe]), at: bought.get(key) ?? 0 });

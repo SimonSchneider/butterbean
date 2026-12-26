@@ -482,10 +482,77 @@ button.row-link {
   outline-offset: 2px;
 }
 
-.chip.at-home {
+/* Two columns that read downwards, as staples can be many. */
+.home-list {
+  margin-bottom: 0.875rem;
+  columns: 2 8rem;
+  column-gap: 1.25rem;
+}
+
+.home-list li,
+.home-list li > button[aria-pressed] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+}
+
+.home-list li {
+  break-inside: avoid;
+  border-bottom: 1px solid var(--line);
+}
+
+.home-list span {
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.home-list small {
+  display: block;
+  color: var(--muted);
+}
+
+.home-list .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.home-list .add-home {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+}
+
+.home-list .add-home,
+.home-list li > button[aria-pressed] {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  font-weight: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+}
+
+.home-list .add-home .icon {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--card));
-  border-color: transparent;
+}
+
+.home-list li > button[aria-pressed="false"] {
+  color: var(--muted);
+}
+
+.home-list [aria-pressed="true"] .icon {
+  color: var(--accent);
+}
+
+.home-list .icon-button {
+  margin: 0 -0.75rem 0 -0.5rem;
 }
 
 button.home-card {

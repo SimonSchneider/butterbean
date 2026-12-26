@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addItem, chooseSameAs, items, removeItems } from "../src/lists.ts";
-import { addAtHome, describeNeeds, findAtHome, homeFirst, needsByRecipe, staples, stockOf, suggestAtHome } from "../src/recipes/home.ts";
+import { addAtHome, describeNeeds, findAtHome, homeFirst, needsByRecipe, skipAtHome, staples, stockOf, suggestAtHome } from "../src/recipes/home.ts";
 import { parseIngredientLines } from "../src/recipes/lines.ts";
 import { createRecipe } from "../src/recipes/recipes.ts";
 import { saveRule } from "../src/recipes/rules.ts";
@@ -85,4 +85,25 @@ test("what was bought lately is suggested first", async () => {
   removeItems(store, items(store, list));
   assert.deepEqual(suggestAtHome(store, false), ["lime", "avokado"]);
   assert.deepEqual(suggestAtHome(store, false, "", Date.now() + 40 * 86_400_000), ["avokado", "lime"]);
+});
+
+test("a skipped suggestion stays away: a staple for good, and other things for a month or until they're bought", async () => {
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Home" });
+  const list = store.createRoot("list", { name: "Food" });
+  createRecipe(store, book, { fields: { title: "A" }, ingredients: parseIngredientLines("5 dl vetemjöl\n1 msk rapsolja\n1 lime\n1 avokado"), steps: [], tags: [] });
+  const now = Date.now();
+  const later = now + 40 * 86_400_000;
+  skipAtHome(store, "", ["vetemjöl"], true, now);
+  assert.deepEqual(suggestAtHome(store, true, "", later), ["rapsolja"]);
+  assert.deepEqual(suggestAtHome(store, true, "vete"), ["vetemjöl"]);
+  assert.ok(!stockOf(store)("vetemjöl"));
+
+  skipAtHome(store, "", ["lime"], false, now - 1000);
+  assert.deepEqual(suggestAtHome(store, false, "", now), ["avokado"]);
+  assert.deepEqual(suggestAtHome(store, false, "", later), ["avokado", "lime"]);
+  addItem(store, list, { name: "Lime", quantity: "" });
+  store.update(items(store, list)[0]!, { checked: true });
+  removeItems(store, items(store, list));
+  assert.deepEqual(suggestAtHome(store, false), ["lime", "avokado"]);
 });
