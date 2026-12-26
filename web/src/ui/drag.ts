@@ -11,6 +11,7 @@ interface Press {
   touch: boolean;
   /** Where the pointer went down, and where it is now, on the screen. */
   from: { x: number; y: number };
+  x: number;
   y: number;
   moved: boolean;
 }
@@ -25,13 +26,15 @@ export interface Dragging {
  * Lets rows be dragged to places in the container, which are elements with
  * data-drop. By touch people hold a row first, as moving at once scrolls. With
  * a mouse they just drag. More places may appear during a drag: the row stays
- * under the finger. Rows have to be elements with data-row, their id.
+ * under the finger. Rows have to be elements with data-row, their id. Places
+ * may be in several columns, where rows can also be dragged sideways.
  */
 export function useDrag(props: {
   container: RefObject<HTMLElement | null>;
   onDrop: (id: string, place: string) => void;
   /** Held and let go without moving. */
   onHold: (id: string) => void;
+  sideways: boolean;
 }): {
   drag: Dragging | undefined;
   onPointerDown: (id: string, e: PointerEvent & { currentTarget: HTMLElement }) => void;
@@ -46,33 +49,42 @@ export function useDrag(props: {
   const dropped = useRef<{ id: string; top: number }>(undefined);
   const ended = useRef(-Infinity);
   const stop = useRef(() => {});
-  const { container } = props;
+  const { container, sideways } = props;
 
-  const place = (y: number) => {
-    const all = [...container.current!.querySelectorAll<HTMLElement>("[data-drop]")];
+  const place = ({ x, y }: { x: number; y: number }) => {
+    let all = [...container.current!.querySelectorAll<HTMLElement>("[data-drop]")];
+    if (sideways) {
+      const aside = (p: HTMLElement) => {
+        const { left, right } = p.getBoundingClientRect();
+        return Math.max(left - x, x - right, 0);
+      };
+      const least = Math.min(...all.map(aside));
+      all = all.filter((p) => aside(p) === least);
+    }
     return (all.findLast((p) => p.getBoundingClientRect().top <= y) ?? all[0])?.dataset["drop"];
   };
   const follow = () => {
     const p = press.current!;
     const box = p.row.parentElement!.getBoundingClientRect(); // unlike the row, it stays
-    p.row.style.transform = `translateY(${p.y - grip.current - (box.top + p.row.offsetTop - p.row.parentElement!.offsetTop)}px)`;
-    const over = place(p.y);
+    p.row.style.transform = `translate(${sideways ? p.x - p.from.x : 0}px, ${p.y - grip.current - (box.top + p.row.offsetTop - p.row.parentElement!.offsetTop)}px)`;
+    const over = place(p);
     setDrag((d) => (d?.id === p.id && d.over === over ? d : { id: p.id, over }));
   };
 
   const down = (id: string, e: PointerEvent & { currentTarget: HTMLElement }) => {
     stop.current();
     if (e.button !== 0 || !e.isPrimary) return;
-    const p: Press = { id, row: e.currentTarget, pointer: e.pointerId, touch: e.pointerType !== "mouse", from: { x: e.clientX, y: e.clientY }, y: e.clientY, moved: false };
+    const p: Press = { id, row: e.currentTarget, pointer: e.pointerId, touch: e.pointerType !== "mouse", from: { x: e.clientX, y: e.clientY }, x: e.clientX, y: e.clientY, moved: false };
     press.current = p;
     const begin = () => {
       active.current = true;
       grip.current = p.from.y - p.row.getBoundingClientRect().top;
-      setDrag({ id, over: place(p.y) });
+      setDrag({ id, over: place(p) });
     };
     const timer = p.touch ? setTimeout(begin, HOLD) : undefined;
     const move = (e: PointerEvent) => {
       if (e.pointerId !== p.pointer) return;
+      p.x = e.clientX;
       p.y = e.clientY;
       const far = Math.hypot(e.clientX - p.from.x, e.clientY - p.from.y) > 8;
       if (active.current) {
@@ -86,7 +98,7 @@ export function useDrag(props: {
     };
     const up = (e: PointerEvent) => {
       if (e.pointerId !== p.pointer) return;
-      const [dragged, over] = [active.current, active.current ? place(p.y) : undefined];
+      const [dragged, over] = [active.current, active.current ? place(p) : undefined];
       if (dragged) dropped.current = { id, top: p.row.getBoundingClientRect().top };
       stop.current();
       if (!dragged) return;

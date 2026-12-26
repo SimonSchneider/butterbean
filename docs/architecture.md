@@ -22,6 +22,7 @@ web/src/plan.ts     what meal plans can do
 web/src/suggest.ts  which recipes to suggest, and why
 web/src/transfer.ts takes data to another server, in a file
 web/src/screens     one file per screen
+web/src/ui          what screens are built from
 e2e                 browser tests
 testdata            merge cases that the Go and TypeScript code must agree on
 ```
@@ -199,6 +200,12 @@ Imports, scraping and sharing are ordinary JSON endpoints, called through [api.t
 - Chains without a source don't exist for `/api/chains`, and the app then says nothing about offers. A source is added only after it has read the real website.
 - Offers aren't entities, as they would have to be copied into every list each week. [offers.ts](../web/src/offers/offers.ts) keeps the last ones on the device, so they show offline.
 - [match.ts](../web/src/offers/match.ts) finds offers by the name of an ingredient or item, in Swedish. An offer on another variety, such as mjölig potatis for fast, doesn't count, nor does one on something made from it or with its flavour, such as inlagd chili, smaksatt olivolja or yoghurt jordgubb. It knows that shops write "Lök Röd", "Sallad Isberg" and "Gruyére". Add another word for the same product to its `synonyms`, and a dish that is named after an ingredient to `dishes`. Use its `OfferIndex` for anything that needs to know what's on offer, such as ranking recipes.
+
+## Wide screens
+
+From 60rem wide, the app has a sidebar instead of tabs, and its screens use the room: a week as seven columns, recipes as a grid, a list in two columns with an item's details beside it. From 75rem the sidebar also has the books and lists. It's the same screens and addresses, not another app. What only looks different is in the media queries at the end of [style.css](../web/src/style.css), and what is built differently asks `useWide` in [wide.ts](../web/src/ui/wide.ts). Both have the same limit, so change them together. A `Screen` without `full` stays one column, which is right for forms.
+
+Meals and queued recipes can be dragged with a mouse, but everything that dragging does also has a button. The tests run on a phone, except for [desktop.spec.ts](../e2e/desktop.spec.ts).
 
 ## The app shell
 

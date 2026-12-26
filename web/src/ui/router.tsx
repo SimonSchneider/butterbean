@@ -45,10 +45,16 @@ export function keep(value: unknown): void {
 
 export const kept = (): unknown => place().kept;
 
-export function usePath(): string {
-  const [path, setPath] = useState(location.pathname);
+export const usePath = (): string => useAddress(() => location.pathname);
+
+/** What's after the "?" in the address. */
+export const useSearch = (): string => useAddress(() => location.search);
+
+function useAddress(read: () => string): string {
+  const [value, setValue] = useState(read);
   useEffect(() => {
-    const update = () => setPath(location.pathname);
+    const update = () => setValue(read());
+    update(); // it may have changed since the first render
     const returned = () => {
       const { scroll = 0 } = place();
       update();
@@ -61,7 +67,7 @@ export function usePath(): string {
       removeEventListener(CHANGED, update);
     };
   }, []);
-  return path;
+  return value;
 }
 
 /** Matches "/lists/:id" style patterns and returns the parameters. */
