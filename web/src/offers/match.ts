@@ -127,6 +127,7 @@ export class OfferIndex<T extends Named> {
     const ranked: { offer: T; rank: number }[] = [];
     for (const { offer, stems, variety: offered, category: other } of this.all) {
       if (!fits(variety, offered)) continue;
+      if (category === "produce" && percentage.test(offer.name)) continue;
       if (category === "produce" && !wanted.some((w) => altered.has(w)) && stems.some((s) => preserved.has(s) && !wanted.includes(s))) continue;
       if (stems.some((s) => altered.has(s) && !wanted.includes(s) && !wanted.some((w) => usuallySo.some((u) => w.endsWith(u))))) continue;
       if (stems.some((s) => isDish(s, wanted))) continue;
@@ -163,8 +164,11 @@ function isDish(offered: string, wanted: string[]): boolean {
 // Whatever starts with these is one, whether it's frozen or tastes of basil.
 const anyKind = new Set(["quorn", "tempeh", "pastasås", "pesto", "salsiccia"].map(stem));
 
+// Fat, as in the cheese "Vitlök & Örter 28%". No vegetable says how much it has.
+const percentage = /\d\s*%/;
+
 // Not what a recipe means by a vegetable or a herb, unless it says so.
-const preserved = new Set(["malen", "torkad", "soltorkad", "klassisk", "burk", stem("bitar"), "konserverad", ...["flakes", "flingor", "pulver"].map(stem)]);
+const preserved = new Set(["malen", "torkad", "soltorkad", "klassisk", "burk", stem("bitar"), stem("örter"), "konserverad", ...["flakes", "flingor", "pulver"].map(stem)]);
 
 /** Undefined unless the offer covers every word. Lower is closer. */
 function closeness(wanted: string[], offered: string[], compounds: boolean): number | undefined {

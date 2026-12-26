@@ -760,6 +760,7 @@ input:focus-visible + .bean {
 
 .ingredient > span:last-child {
   min-width: 0;
+  margin-inline-end: auto; /* also on the left without an amount */
   font-weight: 600;
 }
 

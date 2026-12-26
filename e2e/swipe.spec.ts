@@ -117,7 +117,7 @@ test("recipes with ingredients on offer say so", async ({ browser }) => {
   await page.context().route("**/api/prices?**", (r) => r.fulfill({ json: prices }));
   await page.goto("/recipes/new");
   await page.getByLabel("Name").fill("Linssoppa");
-  await page.getByLabel(/^Ingredients/).fill("3 dl linser\n1 rödlök");
+  await page.getByLabel(/^Ingredients/).fill("3 dl linser\n1 rödlök\npeppar");
   await page.getByRole("button", { name: "Save recipe" }).click();
   await synced(page);
   await page.goto("/plan");
@@ -128,7 +128,10 @@ test("recipes with ingredients on offer say so", async ({ browser }) => {
   const card = page.getByRole("article", { name: "Linssoppa" });
   await expect(card).toContainText(/−\d+% with offers/);
   await page.getByRole("button", { name: "Ingredients" }).click();
-  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["3 dl linser", "1 rödlökHemköp · Rödlök · 10 kr/kg"]);
+  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(["3 dl linser", "1 rödlökHemköp · Rödlök · 10 kr/kg", "peppar"]);
+  // Names start at the same place, with an amount or without.
+  const start = async (name: string) => (await page.getByRole("dialog").getByText(name, { exact: true }).boundingBox())!.x;
+  expect(await start("peppar")).toBe(await start("linser"));
 });
 
 test("recipes are tagged while swiping, and tags left out", async ({ browser }) => {

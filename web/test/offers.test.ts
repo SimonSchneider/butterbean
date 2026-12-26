@@ -48,7 +48,7 @@ test("pickles aren't cucumbers", () => {
 test("another product with the same word in its name isn't it", () => {
   const index = new OfferIndex(
     ["Smaksatt olivolja", "Rapsolja", "Inlagd chili", "Nötkorv Persilja & Vitlök", "Persilja Kruka", "Fruktdryck mango", "Yoghurt jordgubb & smultron", "Yoghurt Naturell", "Kallrökt lax", "Julskinka av rapsgris",
-      "Rågkex Cheddar Cheese", "Rökt ost", "Lagrad ost", "Inlagd sill", "Rökt skinka"].map((name) => ({ name })),
+      "Rågkex Cheddar Cheese", "Rökt ost", "Lagrad ost", "Inlagd sill", "Rökt skinka", "Vitlök & Örter 28%", "Färskost Vitlök & Örter"].map((name) => ({ name })),
   );
   const expected: Record<string, string[]> = {
     olivolja: [], rapsolja: ["Rapsolja"], "röd chili": [], "inlagd jalapeño": ["Inlagd chili"], persilja: ["Persilja Kruka"], vitlök: [], mango: [], yoghurt: ["Yoghurt Naturell"], lax: [], ris: [],
