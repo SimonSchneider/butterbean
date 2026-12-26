@@ -18,7 +18,7 @@ export function saveUser(user: User): void {
 }
 
 export function forgetUser(): void {
-  for (const key of Object.keys(localStorage)) if (key === KEY || key.startsWith(SHOP)) localStorage.removeItem(key);
+  for (const key of Object.keys(localStorage)) if (key === KEY || key.startsWith(SHOP) || key.startsWith(COOKING)) localStorage.removeItem(key);
 }
 
 // Which shop a list was last filtered by. That depends on where this device
@@ -32,6 +32,43 @@ export function savedShop(list: string): string | undefined {
 export function saveShop(list: string, shop: string | undefined): void {
   if (shop) localStorage.setItem(SHOP + list, shop);
   else localStorage.removeItem(SHOP + list);
+}
+
+// How far someone got with cooking a recipe. It's on this device only, so that
+// it's still there after a look at something else.
+const COOKING = "butterbean.cooking.";
+
+export interface Cooking {
+  /** When it was last changed. */
+  at: number;
+  servings?: number | undefined;
+  /** The ids of steps and of ingredients. */
+  done: string[];
+  gathered: string[];
+  timers: CookTimer[];
+}
+
+export interface CookTimer {
+  id: string;
+  /** The number of the step, and what it's about. */
+  step: number;
+  text: string;
+  endsAt: number;
+}
+
+/** What was started lately. Yesterday's dinner is over, whether or not someone said so. */
+export function savedCooking(recipe: string, now = Date.now()): Cooking | undefined {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COOKING + recipe) ?? "null") as Cooking | null;
+    return saved && now - saved.at < 12 * 3600_000 ? saved : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveCooking(recipe: string, cooking: Cooking | undefined): void {
+  if (cooking) localStorage.setItem(COOKING + recipe, JSON.stringify(cooking));
+  else localStorage.removeItem(COOKING + recipe);
 }
 
 /** Where to go after signing in. Only paths of this site, as the address may come from anyone. */

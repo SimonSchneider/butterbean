@@ -117,3 +117,14 @@ function fillPositions(known: (number | undefined)[]): number[] {
   const filled = out as number[];
   return filled.every((p, k) => k === 0 || p > filled[k - 1]!) ? filled : filled.map((_, k) => k);
 }
+
+/** The lines under each heading. Those before the first one come without. */
+export function sections<T extends Line>(lines: T[]): { heading?: string; lines: T[] }[] {
+  const out: { heading?: string; lines: T[] }[] = [];
+  for (const l of lines) {
+    if (l.heading) out.push({ heading: l.text, lines: [] });
+    else if (out.length === 0) out.push({ lines: [l] });
+    else out.at(-1)!.lines.push(l);
+  }
+  return out;
+}

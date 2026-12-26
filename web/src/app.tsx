@@ -11,6 +11,7 @@ import { Invite } from "./screens/Invite.tsx";
 import { List } from "./screens/List.tsx";
 import { Lists } from "./screens/Lists.tsx";
 import { Missing } from "./screens/Missing.tsx";
+import { Cook } from "./screens/Cook.tsx";
 import { EditRecipe, NewRecipe } from "./screens/EditRecipe.tsx";
 import { Passkeys } from "./screens/Passkeys.tsx";
 import { Plan } from "./screens/Plan.tsx";
@@ -146,6 +147,7 @@ function Screens(props: { onJoined: () => void }) {
   if (path === "/recipes/import") return <ImportRecipe />;
   if (path === "/recipes/anylist") return <ImportAnyList />;
   if ((params = match("/recipes/:id/edit", path))) return <EditRecipe key={path} id={params["id"]!} />;
+  if ((params = match("/recipes/:id/cook", path))) return <Cook key={path} id={params["id"]!} />;
   if ((params = match("/recipes/:id", path))) return <Recipe key={path} id={params["id"]!} />;
   if ((params = match("/books/:id", path))) return <Book key={path} id={params["id"]!} />;
   if (path === "/plan/swipe") return <Swipe />;
