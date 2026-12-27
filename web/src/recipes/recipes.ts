@@ -153,13 +153,14 @@ export function moveRecipe(store: Store, recipe: Row<"recipe">, book: string): s
   return store.batch(() => {
     const { id: _i, type: _t, scope: _s, ...fields } = recipe;
     const moved = store.create("recipe", book, fields);
-    for (const { id: _i, type, scope: _s, ...rest } of parts(store, recipe)) {
+    const ids = new Map<string, string>();
+    for (const { id, type, scope: _s, ...rest } of parts(store, recipe)) {
       const copy = { ...rest, recipe: moved } as Types["rating"];
       if (type === "rating") rate(store, { id: moved, scope: book }, copy.user, copy.stars);
-      else store.create(type as "step", book, copy as unknown as Types["step"]);
+      else ids.set(id, store.create(type as "step", book, copy as unknown as Types["step"]));
     }
     followRecipe(store, recipe.id, moved);
-    followRecipeOnLists(store, recipe.id, moved);
+    followRecipeOnLists(store, recipe.id, moved, ids);
     followSubrecipe(store, recipe.id, moved);
     removeRecipe(store, recipe);
     return moved;

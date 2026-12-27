@@ -53,7 +53,8 @@ async function household() {
   rate(store, { id: stew, scope: book }, "someone-else", 2);
   savePrice(store, book, { name: "beans", kronor: 10, quantity: 500, unit: "g" });
 
-  addItem(store, list, { name: "Beans" }, store.get("recipe", stew)!);
+  const ingredient = store.all("ingredient", book).find((i) => i.recipe === stew)!.id;
+  addItem(store, list, { name: "Beans" }, { source: stew, ingredient, recipe: store.get("recipe", stew)! });
 
   const plan = store.createRoot("plan", { name: "Meals" }, home);
   addMeal(store, plan, "2020-01-01", { recipe: store.get("recipe", stew)! });
@@ -109,7 +110,7 @@ test("a whole household is the same on the other server, under new ids", async (
 
   // Nothing refers to the other server's ids, except for a photo, which never changes.
   const old = new Set(["household", "list", "book", "plan", "tastes", "recipe", "shop", "product", "ingredient"].flatMap((t) => from.store.all(t as "recipe").map((r) => r.id)));
-  for (const type of ["listItem", "itemRecipe", "aisle", "productShop", "product", "rating", "subrecipe", "meal", "queued", "swipe", "leftOut", "ingredientRule", "ingredientCategory"] as const)
+  for (const type of ["listItem", "itemRecipe", "itemPart", "aisle", "productShop", "product", "rating", "subrecipe", "meal", "queued", "swipe", "leftOut", "ingredientRule", "ingredientCategory"] as const)
     for (const row of store.all(type)) for (const value of Object.values(row)) assert.ok(![...old].some((id) => String(value).startsWith(id)), `${type}: ${value}`);
 
   await to.photos.sync();
@@ -178,7 +179,7 @@ test("what this version doesn't know is left out", async () => {
 
 /** All that's there, to compare. */
 const contents = (store: Store) =>
-  (["household", "list", "listItem", "itemRecipe", "shop", "category", "aisle", "product", "productShop", "book", "recipe", "ingredient", "step", "subrecipe", "recipeTag", "price", "plan", "meal", "queued", "leftOut", "tastes", "ingredientRule", "atHome", "ingredientCategory", "rating", "swipe"] as const)
+  (["household", "list", "listItem", "itemRecipe", "itemPart", "shop", "category", "aisle", "product", "productShop", "book", "recipe", "ingredient", "step", "subrecipe", "recipeTag", "price", "plan", "meal", "queued", "leftOut", "tastes", "ingredientRule", "atHome", "ingredientCategory", "rating", "swipe"] as const)
     .flatMap((type) => store.all(type) as { id: string }[])
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 

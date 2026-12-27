@@ -73,6 +73,7 @@ var Types = []Type{
 		{Name: "createdAt", Kind: Number},
 		{Name: "quantity", Kind: String, Max: 100}, // as people write it: "2", "500 g"
 		{Name: "note", Kind: String},
+		{Name: "forRecipes", Kind: Bool}, // it's only there because of its itemParts, and nobody added it by hand
 	}},
 	// Says that an item is for a recipe. Its id is made of both of theirs. The
 	// recipe is in another scope, which not everyone who sees the list may see,
@@ -81,6 +82,15 @@ var Types = []Type{
 		{Name: "item", Kind: Ref},
 		{Name: "recipe", Kind: Ref},
 		{Name: "title", Kind: String, Max: 200},
+	}},
+	// What one ingredient added to an item, so that it can be taken off again.
+	{Name: "itemPart", Fields: []Field{
+		{Name: "item", Kind: Ref},
+		{Name: "source", Kind: Ref}, // the meal it was added for, or the recipe if that wasn't planned
+		{Name: "ingredient", Kind: Ref},
+		{Name: "recipe", Kind: Ref}, // whose ingredient it is, which may be a part of the one that's cooked
+		{Name: "quantity", Kind: String, Max: 100},
+		{Name: "note", Kind: String},
 	}},
 
 	// The types below are in a list's scope too. web/src/lists.ts reads and
