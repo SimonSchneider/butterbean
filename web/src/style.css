@@ -567,6 +567,17 @@ button.row-link {
   display: contents;
 }
 
+/* How many recipes have the tag. */
+.chip .uses {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.chip[aria-pressed="true"] .uses {
+  color: inherit;
+}
+
 /* The select fills the chip, so that all of it can be tapped. */
 .chip.sort {
   position: relative;
