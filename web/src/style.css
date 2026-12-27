@@ -3409,3 +3409,45 @@ main:has(.swipe, .days) {
     gap: 0.125rem;
   }
 }
+
+/* What two people changed in different ways */
+
+.other-versions {
+  margin: 1rem 0;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+.other-versions h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.other-versions li {
+  padding-top: 0.75rem;
+}
+
+.other-versions li + li {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.other-versions p {
+  max-height: 10rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.other-versions li > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.other-versions .icon-button {
+  margin-right: -0.75rem;
+}

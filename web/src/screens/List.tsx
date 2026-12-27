@@ -12,6 +12,7 @@ import { AddBar, Confirm, count, Credit, Icon, Screen, Sheet } from "../ui/widge
 import { useWide } from "../ui/wide.ts";
 import { sharedWith } from "./Lists.tsx";
 import { Missing } from "./Missing.tsx";
+import { OtherVersions } from "./OtherVersions.tsx";
 import { ShopOffers } from "./Shops.tsx";
 
 type Item = Row<"listItem">;
@@ -253,6 +254,7 @@ export function List(props: { id: string }) {
               </div>
             )}
           </div>
+          <OtherVersions scope={list.id} />
           {shop && <ShopOffers key={shop.id} shop={shop} canEdit={canEdit} />}
           {items.length === 0 && <p class="empty">{canEdit ? `The list is empty. Add something ${wide ? "above" : "below"}.` : "The list is empty."}</p>}
           <div class={drag ? "sections dragging" : "sections"} ref={sectionsRef}>

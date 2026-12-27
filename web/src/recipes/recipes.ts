@@ -35,11 +35,21 @@ export function readRecipe(store: Store, id: string): FullRecipe | undefined {
   };
 }
 
-function ingredientFields(line: Line): Partial<Types["ingredient"]> {
+export function ingredientFields(line: Line): Partial<Types["ingredient"]> {
   const text = line.text.slice(0, maxLength.ingredient.text);
   const parsed = line.heading ? { quantity: null, quantityMax: null, unit: "", name: "", note: "" } : parseIngredient(text);
   const preparation = line.heading ? "" : (line.preparation ?? "").slice(0, maxLength.ingredient.preparation);
   return { text, heading: line.heading, ...parsed, preparation };
+}
+
+/** Only what's different, so that others' edits to the rest survive. */
+function changedIngredient(row: Row<"ingredient">, line: Line): Partial<Types["ingredient"]> {
+  const { text, preparation, ...rest } = ingredientFields(line);
+  return {
+    ...((text !== row.text || line.heading !== row.heading) && rest),
+    ...(text !== row.text && { text }),
+    ...(preparation !== row.preparation && { preparation }),
+  };
 }
 
 function stepFields(line: Line): Partial<Types["step"]> {
@@ -116,7 +126,7 @@ export function updateRecipe(store: Store, before: FullRecipe, content: RecipeCo
     }
     for (const u of ingredients.updated) {
       const row = before.ingredients.find((r) => r.id === u.id)!;
-      store.update(row, { ...(u.position !== undefined && { position: u.position }), ...(u.line && ingredientFields(u.line)) });
+      store.update(row, { ...(u.position !== undefined && { position: u.position }), ...(u.line && changedIngredient(row, u.line)) });
     }
     for (const row of before.ingredients) if (ingredients.removed.includes(row.id)) store.remove(row);
 

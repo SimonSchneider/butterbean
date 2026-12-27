@@ -32,12 +32,33 @@ const HouseholdType = "household"
 
 const defaultMaxLength = 500
 
+// Length is how long a string is for the web app, in UTF-16 units.
+func Length(s string) int { return len(utf16.Encode([]rune(s))) }
+
 // Field is one independently merged value.
 type Field struct {
 	Name string
 	Kind Kind
 	Max  int // longest string in UTF-16 units, 0 means 500
+	// Merge is what happens if two people change the value without knowing of
+	// each other's change. By default the last one wins, and that's all.
+	Merge Merge
+	// From names the field that this one is worked out from. The two are always
+	// written together. If the other is merged into something new, this one is
+	// cleared, and the app works it out again.
+	From string
 }
+
+// Merge is a way to combine two changes to one value. When that's not
+// possible, the last write wins, and the other one is kept as an "overwritten".
+type Merge string
+
+const (
+	Words   Merge = "words"   // a line of text: changes to different words are combined
+	Prose   Merge = "prose"   // longer text: what both add in the same place is kept too
+	Amounts Merge = "amounts" // what was added or taken away is, see web/src/quantities.ts
+	Keep    Merge = "keep"    // can't be combined
+)
 
 // MaxLength is the longest string the field accepts.
 func (f Field) MaxLength() int {
@@ -56,6 +77,10 @@ type Type struct {
 	Name   string
 	Root   bool
 	Fields []Field
+	// PartOf names the field with the entity that this is a line of. If someone
+	// deletes a line that someone else changes, the change is kept as an
+	// "overwritten".
+	PartOf string
 }
 
 // Types lists every synced type. Fields and types may be added freely, but
@@ -68,11 +93,11 @@ var Types = []Type{
 		{Name: "name", Kind: String, Max: 100},
 	}},
 	{Name: "listItem", Fields: []Field{
-		{Name: "name", Kind: String, Max: 200},
+		{Name: "name", Kind: String, Max: 200, Merge: Words},
 		{Name: "checked", Kind: Bool},
 		{Name: "createdAt", Kind: Number},
-		{Name: "quantity", Kind: String, Max: 100}, // as people write it: "2", "500 g"
-		{Name: "note", Kind: String},
+		{Name: "quantity", Kind: String, Max: 100, Merge: Amounts}, // as people write it: "2", "500 g"
+		{Name: "note", Kind: String, Merge: Words},
 		{Name: "forRecipes", Kind: Bool}, // it's only there because of its itemParts, and nobody added it by hand
 	}},
 	// Says that an item is for a recipe. Its id is made of both of theirs. The
@@ -133,12 +158,12 @@ var Types = []Type{
 		{Name: "name", Kind: String, Max: 100},
 	}},
 	{Name: "recipe", Fields: []Field{
-		{Name: "title", Kind: String, Max: 200},
-		{Name: "servings", Kind: Number},
-		{Name: "servingsUnit", Kind: String, Max: 100}, // what servings counts, such as "buns"; "" means servings
-		{Name: "prepMinutes", Kind: Number},
-		{Name: "cookMinutes", Kind: Number},
-		{Name: "notes", Kind: String, Max: 10000},
+		{Name: "title", Kind: String, Max: 200, Merge: Words},
+		{Name: "servings", Kind: Number, Merge: Keep},
+		{Name: "servingsUnit", Kind: String, Max: 100, Merge: Keep}, // what servings counts, such as "buns"; "" means servings
+		{Name: "prepMinutes", Kind: Number, Merge: Keep},
+		{Name: "cookMinutes", Kind: Number, Merge: Keep},
+		{Name: "notes", Kind: String, Max: 10000, Merge: Prose},
 		{Name: "nutrition", Kind: String, Max: 2000}, // as stated by the source
 		{Name: "sourceName", Kind: String, Max: 200},
 		{Name: "sourceUrl", Kind: String, Max: 2000},
@@ -151,22 +176,22 @@ var Types = []Type{
 	// see. The rest is worked out from it by web/src/recipes/ingredient.ts and
 	// always written together with it. The server can't do that, so when it
 	// changes the text it clears them, and the app reads the text instead.
-	{Name: "ingredient", Fields: []Field{
+	{Name: "ingredient", PartOf: "recipe", Fields: []Field{
 		{Name: "recipe", Kind: Ref},
 		{Name: "position", Kind: Number},
-		{Name: "text", Kind: String, Max: 500},
+		{Name: "text", Kind: String, Max: 500, Merge: Words},
 		{Name: "heading", Kind: Bool}, // names the group of ingredients that follows
-		{Name: "quantity", Kind: Number},
-		{Name: "quantityMax", Kind: Number}, // the end of a range such as 2-3
-		{Name: "unit", Kind: String, Max: 20},
-		{Name: "name", Kind: String, Max: 200},
-		{Name: "note", Kind: String, Max: 500},
-		{Name: "preparation", Kind: String, Max: 200}, // what to do with it before cooking, "finely chopped", if the text doesn't say
+		{Name: "quantity", Kind: Number, From: "text"},
+		{Name: "quantityMax", Kind: Number, From: "text"}, // the end of a range such as 2-3
+		{Name: "unit", Kind: String, Max: 20, From: "text"},
+		{Name: "name", Kind: String, Max: 200, From: "text"},
+		{Name: "note", Kind: String, Max: 500, From: "text"},
+		{Name: "preparation", Kind: String, Max: 200, Merge: Words}, // what to do with it before cooking, "finely chopped", if the text doesn't say
 	}},
-	{Name: "step", Fields: []Field{
+	{Name: "step", PartOf: "recipe", Fields: []Field{
 		{Name: "recipe", Kind: Ref},
 		{Name: "position", Kind: Number},
-		{Name: "text", Kind: String, Max: 5000},
+		{Name: "text", Kind: String, Max: 5000, Merge: Words},
 		{Name: "heading", Kind: Bool},
 	}},
 	// Another recipe that a recipe uses as one of its parts, such as the pastry
@@ -211,9 +236,9 @@ var Types = []Type{
 		{Name: "date", Kind: String, Max: 10}, // "2026-12-24", the same day in every time zone
 		{Name: "slot", Kind: String, Max: 20}, // "breakfast", "lunch", "dinner", "snack" or ""
 		{Name: "recipe", Kind: Ref},           // null for the likes of "Leftovers"
-		{Name: "title", Kind: String, Max: 200},
-		{Name: "servings", Kind: Number}, // null means as many as the recipe makes
-		{Name: "note", Kind: String},
+		{Name: "title", Kind: String, Max: 200, Merge: Words},
+		{Name: "servings", Kind: Number, Merge: Keep}, // null means as many as the recipe makes
+		{Name: "note", Kind: String, Merge: Prose},
 		{Name: "createdAt", Kind: Number},
 		{Name: "shoppedAt", Kind: Number}, // when its ingredients went on a shopping list
 	}},
@@ -277,6 +302,17 @@ var Types = []Type{
 		{Name: "categoryName", Kind: String, Max: 100}, // or the name of one that people added. Without either, guess
 		{Name: "at", Kind: Number},                     // when someone chose that
 	}},
+
+	// What someone wrote and someone else overwrote without having seen it, for
+	// people to choose from. The server makes these, in the same scope.
+	{Name: "overwritten", Fields: []Field{
+		{Name: "about", Kind: Ref},                // what it shows with: a recipe, item or meal
+		{Name: "entity", Kind: Ref},               // whose field it was, such as an ingredient
+		{Name: "kind", Kind: String, Max: 50},     // the type of that
+		{Name: "field", Kind: String, Max: 50},    // its name
+		{Name: "value", Kind: String, Max: 10000}, // numbers too, as text
+		{Name: "at", Kind: Number},
+	}},
 }
 
 // Lookup finds a type by name.
@@ -306,6 +342,12 @@ func (t Type) Validate(values map[string]json.RawMessage) error {
 	return nil
 }
 
+// Field returns how a field is declared.
+func (t Type) Field(name string) Field {
+	f, _ := t.field(name)
+	return f
+}
+
 func (t Type) field(name string) (Field, bool) {
 	if name == DeletedField {
 		return Field{Name: DeletedField, Kind: Bool}, true
@@ -331,7 +373,7 @@ func (f Field) validate(raw json.RawMessage) error {
 		if err := json.Unmarshal(raw, &s); err != nil {
 			return fmt.Errorf("want a string")
 		}
-		if n := len(utf16.Encode([]rune(s))); n > f.MaxLength() {
+		if n := Length(s); n > f.MaxLength() {
 			return fmt.Errorf("too long: %d characters, at most %d", n, f.MaxLength())
 		}
 	case Number:

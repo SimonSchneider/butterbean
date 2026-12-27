@@ -30,7 +30,7 @@ class FakeServer implements Transport {
       const role = this.scopes.get(op.scope)?.role;
       if (!role || role === "viewer") return "forbidden";
       const e = this.entities.get(op.id) ?? { id: op.id, type: op.type, scope: op.scope, fields: {}, stamps: {}, seq: 0 };
-      merge(e, op.fields, op.stamp);
+      merge(e, op);
       e.seq = ++this.seq;
       this.entities.set(op.id, e);
       if (op.id === op.scope && e.fields["deleted"]) this.scopes.delete(op.scope);

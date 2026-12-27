@@ -15,6 +15,7 @@ import { useWide } from "../ui/wide.ts";
 import { Calories, Cost, needsCredit, useCost } from "./Estimates.tsx";
 import { Facts, takenOff } from "./Facts.tsx";
 import { Missing } from "./Missing.tsx";
+import { OtherVersions } from "./OtherVersions.tsx";
 import { PlanRecipe } from "./PlanRecipe.tsx";
 import { Rating } from "./Rating.tsx";
 import { EditRule, RuledIngredient } from "./Rules.tsx";
@@ -132,6 +133,8 @@ export function Recipe(props: { id: string }) {
         about
       )}
       {planning && <PlanRecipe recipe={recipe} servings={wanted ?? null} onClose={() => setPlanning(false)} />}
+
+      <OtherVersions scope={recipe.scope} about={recipe.id} />
 
       <div class="recipe-body">
         {(ingredients.length > 0 || canEdit) && (

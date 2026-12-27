@@ -166,6 +166,14 @@ export interface Types {
     categoryName: string;
     at: number | null;
   };
+  overwritten: {
+    about: string | null;
+    entity: string | null;
+    kind: string;
+    field: string;
+    value: string;
+    at: number | null;
+  };
 }
 
 export type TypeName = keyof Types;
@@ -202,6 +210,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   atHome: { name: "", always: false, addedAt: null },
   homeSkip: { name: "", always: false, at: null },
   ingredientCategory: { name: "", category: "", categoryName: "", at: null },
+  overwritten: { about: null, entity: null, kind: "", field: "", value: "", at: null },
 };
 
 /** Longest value the server accepts, for use as an input's maxLength. */
@@ -234,4 +243,23 @@ export const maxLength = {
   atHome: { name: 200 },
   homeSkip: { name: 200 },
   ingredientCategory: { name: 200, category: 20, categoryName: 100 },
+  overwritten: { kind: 50, field: 50, value: 10000 },
 } as const;
+
+/** How two changes to a field are combined. For all others the last one wins. */
+export type Merge = "words" | "prose" | "amounts" | "keep";
+export const merging: Partial<Record<string, Partial<Record<string, Merge>>>> = {
+  listItem: { name: "words", quantity: "amounts", note: "words" },
+  recipe: { title: "words", servings: "keep", servingsUnit: "keep", prepMinutes: "keep", cookMinutes: "keep", notes: "prose" },
+  ingredient: { text: "words", preparation: "words" },
+  step: { text: "words" },
+  meal: { title: "words", servings: "keep", note: "prose" },
+};
+
+/** Fields that are worked out from another one, and written together with it. */
+export const workedOutFrom: Partial<Record<string, Partial<Record<string, string>>>> = {
+  ingredient: { quantity: "text", quantityMax: "text", unit: "text", name: "text", note: "text" },
+};
+
+/** Types that are lines of something, and the field that says of what. */
+export const partOf: Partial<Record<string, string>> = { ingredient: "recipe", step: "recipe" };

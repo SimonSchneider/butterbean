@@ -553,6 +553,17 @@ test("signing out clears the device", async ({ browser }) => {
   await newList(page, "Groceries");
   await synced(page);
   await page.goto("/account");
+  await expect(page.getByText("Up to date")).toBeVisible();
+  // A sync meanwhile finds that the session has ended, which is nothing to tell them.
+  await page.route("/auth/logout", async (route) => {
+    const response = await route.fetch();
+    const refused = page.waitForResponse((r) => r.url().endsWith("/api/sync") && r.status() === 401);
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    await refused;
+    await expect(page.getByText("Up to date")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in" })).toBeHidden();
+    await route.fulfill({ response });
+  });
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
   expect(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).toEqual([]);

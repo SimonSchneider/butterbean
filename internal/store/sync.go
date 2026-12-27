@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/simonschneider/butterbean/internal/schema"
 )
@@ -17,6 +19,12 @@ type Op struct {
 	Scope  string                     `json:"scope"`
 	Fields map[string]json.RawMessage `json:"fields"`
 	Stamp  string                     `json:"stamp"`
+	// Was has the values that the user started from, for fields where edits can
+	// be combined. With them, the server can tell what this edit changed.
+	Was map[string]json.RawMessage `json:"was,omitempty"`
+	// Add and Take say what was added to a quantity or taken away from it.
+	Add  map[string]json.RawMessage `json:"add,omitempty"`
+	Take map[string]json.RawMessage `json:"take,omitempty"`
 	// Create marks the op that brings a root entity, and so its scope, into
 	// being. Household optionally shares the new scope right away.
 	Create    bool   `json:"create,omitempty"`
@@ -114,6 +122,11 @@ func (s *Store) apply(ctx context.Context, tx *sql.Tx, userID string, op Op, aff
 		typ.Root != (op.ID == op.Scope) || typ.Validate(op.Fields) != nil {
 		return RejectedInvalid, false, nil
 	}
+	for _, values := range []map[string]json.RawMessage{op.Was, op.Add, op.Take} {
+		if len(values) > 0 && typ.Validate(values) != nil {
+			return RejectedInvalid, false, nil
+		}
+	}
 	stamp := op.Stamp
 	if stampTime(stamp).After(s.now().Add(maxClockSkew)) {
 		stamp = s.clock.next(s.now())
@@ -151,8 +164,20 @@ func (s *Store) apply(ctx context.Context, tx *sql.Tx, userID string, op Op, aff
 			return "", false, err
 		}
 	}
-	if !merge(entity.Fields, entity.Stamps, op.Fields, stamp) {
-		return Accepted, false, nil
+	if len(op.Was) > 0 {
+		// Combining twice would add twice, if the device never got our answer.
+		first, err := s.firstTime(ctx, tx, op.Stamp)
+		if err != nil || !first {
+			return Accepted, false, err
+		}
+	}
+	op.Stamp = stamp
+	changed, gone := merge(typ, &entity, op)
+	if err := s.keepOverwritten(ctx, tx, typ, entity, gone); err != nil {
+		return "", false, err
+	}
+	if !changed {
+		return Accepted, len(gone) > 0, nil
 	}
 	if err := save(ctx, tx, entity); err != nil {
 		return "", false, err
@@ -168,6 +193,48 @@ func (s *Store) apply(ctx context.Context, tx *sql.Tx, userID string, op Op, aff
 		return Accepted, true, err
 	}
 	return Accepted, true, nil
+}
+
+// mergedEditTTL is how long an edit is recognized that a device sends again.
+// It does so as soon as it's online, but that may be a while.
+const mergedEditTTL = 90 * 24 * time.Hour
+
+// firstTime notes that an edit arrived, and reports whether it's new.
+func (s *Store) firstTime(ctx context.Context, tx *sql.Tx, stamp string) (bool, error) {
+	now := s.now()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM merged_edits WHERE at < ?`, now.Add(-mergedEditTTL).UnixMilli()); err != nil {
+		return false, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO merged_edits (stamp, at) VALUES (?, ?) ON CONFLICT DO NOTHING`, stamp, now.UnixMilli())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// keepOverwritten saves what was lost in merging, for people to choose from.
+func (s *Store) keepOverwritten(ctx context.Context, tx *sql.Tx, typ schema.Type, e Entity, gone []lost) error {
+	about := e.ID
+	if typ.PartOf != "" {
+		if about = text(e, typ.PartOf); about == "" {
+			return nil
+		}
+	}
+	for _, l := range gone {
+		at := s.now()
+		o := Entity{ID: newID(), Type: "overwritten", Scope: e.Scope, Stamps: map[string]string{}, Fields: encode(map[string]any{
+			"about": about, "entity": e.ID, "kind": e.Type, "field": l.field, "value": fmt.Sprint(l.value), "at": at.UnixMilli(),
+		})}
+		stamp := s.clock.next(at)
+		for name := range o.Fields {
+			o.Stamps[name] = stamp
+		}
+		if err := save(ctx, tx, o); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) createScope(ctx context.Context, tx *sql.Tx, userID string, op Op) error {

@@ -62,6 +62,7 @@ export async function exportFile(store: Store, photos: Pick<Photos, "read">, roo
       const usual = defaults[type] as unknown as Fields;
       const fields = Object.fromEntries(Object.entries(all as unknown as Fields).filter(([name, value]) => name in usual && value !== usual[name]));
       // What others answered in swipe mode only matters to them.
+      if (type === "overwritten") continue; // it's about ids that an import changes, and about what's decided soon
       if (type === "swipe" && fields["user"] !== store.userId) continue;
       entities.push({ id, type, scope, fields });
     }
@@ -187,7 +188,7 @@ function differences(store: Store, entities: Saved[], ids: Map<string, string>, 
   const inPlace = entities.filter((e) => ids.get(e.scope) === e.scope);
   const scopes = new Set(inPlace.map((e) => e.scope));
   const current = new Map<string, Row<TypeName>>();
-  for (const type of Object.keys(defaults) as TypeName[]) for (const row of store.all(type)) if (scopes.has(row.scope)) current.set(row.id, row);
+  for (const type of Object.keys(defaults) as TypeName[]) for (const row of store.all(type)) if (scopes.has(row.scope) && type !== "overwritten") current.set(row.id, row);
   const kept = new Set<string>();
   for (const e of inPlace) {
     const id = isRoot(e) ? e.id : (rename.id(e) ?? e.id);
