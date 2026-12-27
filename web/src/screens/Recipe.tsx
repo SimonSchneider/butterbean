@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { formatDay, lastCooked, today } from "../plan.ts";
+import { describeCooked, lastCooked } from "../plan.ts";
 import { sections, type Line } from "../recipes/lines.ts";
 import { applyRules, type Ruled } from "../recipes/rules.ts";
 import { formatServings, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
@@ -85,7 +85,7 @@ export function Recipe(props: { id: string }) {
           ) : (
             recipe.sourceName && <span>{recipe.sourceName}</span>
           )}
-          {cooked && <span>{cooked === today() ? "On the menu today" : `Last cooked ${formatDay(cooked, "short")}`}</span>}
+          {cooked && <span>{describeCooked(cooked)}</span>}
         </p>
       </AtAGlance>
     </div>

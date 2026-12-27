@@ -7,6 +7,7 @@ import {
   enqueue,
   formatDay,
   isDay,
+  describeCooked,
   lastCooked,
   mealsByDay,
   mealsToShop,
@@ -691,9 +692,7 @@ function RecipeChoices(props: { query: string; except: Set<string | null>; onCho
 
 function details(recipe: Row<"recipe"> | undefined, cooked: string | undefined): string {
   const minutes = (recipe?.prepMinutes ?? 0) + (recipe?.cookMinutes ?? 0);
-  return [minutes > 0 && formatMinutes(minutes), cooked && (cooked === today() ? "On the menu today" : `Last cooked ${formatDay(cooked, "short")}`)]
-    .filter(Boolean)
-    .join(" · ");
+  return [minutes > 0 && formatMinutes(minutes), cooked && describeCooked(cooked)].filter(Boolean).join(" · ");
 }
 
 function Queue(props: { plan: string; dragging: Dragging | undefined }) {
