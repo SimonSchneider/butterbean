@@ -1082,6 +1082,20 @@ h3 {
   border-bottom: 0;
 }
 
+/* A subrecipe can be opened and changed. */
+.ingredients .heading > .row-link {
+  font-weight: inherit;
+  color: inherit;
+}
+
+.ingredients .heading small {
+  font-weight: 400;
+}
+
+.add-subrecipe {
+  margin: 1rem 0;
+}
+
 .wanted {
   min-width: 0;
   padding: 0.5rem 0;

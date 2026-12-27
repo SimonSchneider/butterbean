@@ -8,6 +8,7 @@ import type { Row, Store } from "../sync/store.ts";
 import { allIngredients } from "./ingredient.ts";
 import { applyRules } from "./rules.ts";
 import { isPantry } from "./shopping.ts";
+import { ingredientsByUse } from "./subrecipes.ts";
 
 const RECENT = 30 * 86_400_000;
 
@@ -61,7 +62,7 @@ export function needsByRecipe(store: Store): Map<string, Needs> {
   const out = new Map<string, Needs>();
   const bought = new Set<string>();
   const has = stockOf(store);
-  for (const { recipe, name, heading, skip } of applyRules(store, allIngredients(store))) {
+  for (const { recipe, name, heading, skip } of applyRules(store, ingredientsByUse(store))) {
     if (!recipe || heading || skip || !name) continue;
     let needs = out.get(recipe);
     if (!needs) out.set(recipe, (needs = { uses: [], toBuy: 0 }));

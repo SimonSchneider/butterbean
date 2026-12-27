@@ -159,6 +159,16 @@ var Types = []Type{
 		{Name: "text", Kind: String, Max: 5000},
 		{Name: "heading", Kind: Bool},
 	}},
+	// Another recipe that a recipe uses as one of its parts, such as the pastry
+	// of a pie. web/src/recipes/subrecipes.ts puts the two together. It may be
+	// in a book that not everyone sees, so the title is copied.
+	{Name: "subrecipe", Fields: []Field{
+		{Name: "recipe", Kind: Ref},
+		{Name: "uses", Kind: Ref},
+		{Name: "title", Kind: String, Max: 200},
+		{Name: "batches", Kind: Number}, // how often to make it for the recipe as written, null means once
+		{Name: "position", Kind: Number},
+	}},
 	{Name: "recipeTag", Fields: []Field{
 		{Name: "recipe", Kind: Ref},
 		{Name: "name", Kind: String, Max: 50},

@@ -47,6 +47,16 @@ type Line struct {
 	position float64
 }
 
+// Subrecipe is another recipe that a recipe uses as one of its parts.
+type Subrecipe struct {
+	Recipe  string  `json:"recipe"`
+	Title   string  `json:"title"`
+	Batches float64 `json:"batches"`
+
+	id       string
+	position float64
+}
+
 // Recipe is a whole recipe.
 type Recipe struct {
 	ID           string   `json:"id"`
@@ -59,10 +69,12 @@ type Recipe struct {
 	PrepMinutes  float64  `json:"prep_minutes,omitempty"`
 	CookMinutes  float64  `json:"cook_minutes,omitempty"`
 	Tags         []string `json:"tags"`
-	Ingredients  []Line   `json:"ingredients"`
-	Steps        []Line   `json:"steps"`
-	Notes        string   `json:"notes,omitempty"`
-	Source       string   `json:"source,omitempty"`
+	// Subrecipes come before the recipe's own ingredients and steps.
+	Subrecipes  []Subrecipe `json:"subrecipes,omitempty"`
+	Ingredients []Line      `json:"ingredients"`
+	Steps       []Line      `json:"steps"`
+	Notes       string      `json:"notes,omitempty"`
+	Source      string      `json:"source,omitempty"`
 
 	scope string
 	role  Role
@@ -81,9 +93,10 @@ type RecipeChange struct {
 	CookMinutes  *float64 `json:"cook_minutes"`
 	Notes        *string  `json:"notes"`
 
-	Tags        *[]string     `json:"tags"`
-	Ingredients *[]LineChange `json:"ingredients"`
-	Steps       *[]LineChange `json:"steps"`
+	Tags        *[]string          `json:"tags"`
+	Subrecipes  *[]SubrecipeChange `json:"subrecipes"`
+	Ingredients *[]LineChange      `json:"ingredients"`
+	Steps       *[]LineChange      `json:"steps"`
 }
 
 // LineChange is a line as it should be. Those that are there already have an id.
@@ -92,6 +105,12 @@ type LineChange struct {
 	Text        string  `json:"text"`
 	Heading     bool    `json:"heading"`
 	Preparation *string `json:"preparation"` // nil leaves it as it is
+}
+
+// SubrecipeChange is a subrecipe as it should be.
+type SubrecipeChange struct {
+	Recipe  string   `json:"recipe"`
+	Batches *float64 `json:"batches"` // nil leaves it as it is, or means one
 }
 
 // Preparation says how to prepare one ingredient.
@@ -177,7 +196,7 @@ func (s *Store) Recipes(ctx context.Context, userID string, ids []string) (out [
 
 // recipeParts has to have the same condition as its index.
 const recipeParts = `SELECT id, type, scope_id, seq, fields, stamps FROM entities
-	WHERE type IN ('ingredient', 'step', 'recipeTag') AND json_extract(fields, '$.recipe') IN (`
+	WHERE type IN ('ingredient', 'step', 'recipeTag', 'subrecipe') AND json_extract(fields, '$.recipe') IN (`
 
 func (s *Store) recipes(ctx context.Context, tx *sql.Tx, userID string, ids []string) ([]Recipe, error) {
 	if len(ids) == 0 || len(ids) > MaxRecipes {
@@ -236,11 +255,14 @@ func (s *Store) recipes(ctx context.Context, tx *sql.Tx, userID string, ids []st
 			case "recipeTag":
 				r.Tags = append(r.Tags, text(p, "name"))
 				r.tags = append(r.tags, p)
+			case "subrecipe":
+				r.Subrecipes = append(r.Subrecipes, Subrecipe{Recipe: text(p, "uses"), Title: text(p, "title"), Batches: cmp.Or(number(p, "batches"), 1), id: p.ID, position: number(p, "position")})
 			}
 		}
 		for _, lines := range [][]Line{r.Ingredients, r.Steps} {
 			slices.SortFunc(lines, func(a, b Line) int { return cmp.Or(cmp.Compare(a.position, b.position), cmp.Compare(a.ID, b.ID)) })
 		}
+		slices.SortFunc(r.Subrecipes, func(a, b Subrecipe) int { return cmp.Or(cmp.Compare(a.position, b.position), cmp.Compare(a.id, b.id)) })
 		slices.Sort(r.Tags)
 		r.Version = strconv.FormatInt(latest, 36)
 		out = append(out, r)
@@ -276,6 +298,13 @@ func (s *Store) UpdateRecipe(ctx context.Context, userID string, c RecipeChange)
 		ops, err := changes(before, c)
 		if err != nil {
 			return err
+		}
+		if c.Subrecipes != nil {
+			more, err := s.changeSubrecipes(ctx, tx, userID, before, *c.Subrecipes)
+			if err != nil {
+				return err
+			}
+			ops = append(ops, more...)
 		}
 		if affected, err = s.edit(ctx, tx, userID, ops); err != nil {
 			return err
@@ -447,6 +476,82 @@ func changeTags(r Recipe, names []string) []Op {
 		}
 	}
 	return ops
+}
+
+func (s *Store) changeSubrecipes(ctx context.Context, tx *sql.Tx, userID string, r Recipe, after []SubrecipeChange) ([]Op, error) {
+	left := slices.Clone(r.Subrecipes)
+	var ops []Op
+	var added, seen []string
+	for i, c := range after {
+		if slices.Contains(seen, c.Recipe) {
+			return nil, invalid("subrecipe %q is there twice. Use batches to make more of it", c.Recipe)
+		}
+		seen = append(seen, c.Recipe)
+		if c.Batches != nil && *c.Batches <= 0 {
+			return nil, invalid("batches has to be more than 0")
+		}
+		fields := map[string]any{}
+		var row Subrecipe
+		if at := slices.IndexFunc(left, func(s Subrecipe) bool { return s.Recipe == c.Recipe }); at >= 0 {
+			row = left[at]
+			left = slices.Delete(left, at, at+1)
+		} else {
+			title, err := visibleRecipe(ctx, tx, userID, c.Recipe)
+			if err != nil {
+				return nil, err
+			}
+			row = Subrecipe{id: newID(), position: -1, Batches: 1}
+			fields["recipe"], fields["uses"], fields["title"] = r.ID, c.Recipe, title
+			added = append(added, c.Recipe)
+		}
+		if c.Batches != nil && *c.Batches != row.Batches {
+			fields["batches"] = *c.Batches
+		}
+		if row.position != float64(i) {
+			fields["position"] = i
+		}
+		if len(fields) > 0 {
+			ops = append(ops, Op{Type: "subrecipe", ID: row.id, Scope: r.scope, Fields: encode(fields)})
+		}
+	}
+	for _, s := range left {
+		ops = append(ops, Op{Type: "subrecipe", ID: s.id, Scope: r.scope, Fields: encode(map[string]any{schema.DeletedField: true})})
+	}
+	return ops, notMadeWith(ctx, tx, r.ID, added)
+}
+
+// visibleRecipe returns the title of a recipe, if the user can see it.
+func visibleRecipe(ctx context.Context, tx *sql.Tx, userID, id string) (title string, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT coalesce(fields ->> 'title', '') FROM entities
+		WHERE type = 'recipe' AND NOT deleted AND id = ? AND scope_id IN (SELECT scope_id FROM access WHERE user_id = ?)`, id, userID).Scan(&title)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", invalid("there's no recipe %q to use as a subrecipe, or the user can't see it", id)
+	}
+	return title, err
+}
+
+// notMadeWith makes sure that none of the parts is made with the recipe, or is
+// the recipe.
+func notMadeWith(ctx context.Context, tx *sql.Tx, recipe string, parts []string) error {
+	seen := map[string]bool{}
+	for next := parts; len(next) > 0; {
+		if slices.Contains(next, recipe) {
+			return invalid("a recipe can't be made with itself, not through other recipes either")
+		}
+		marks, args := placeholders(next)
+		found, err := collect(ctx, tx, scanEntity, recipeParts+marks+`)`, args...)
+		if err != nil {
+			return err
+		}
+		next = nil
+		for _, e := range found {
+			if uses := text(e, "uses"); e.Type == "subrecipe" && !isTrue(e.Fields[schema.DeletedField]) && uses != "" && !seen[uses] {
+				seen[uses] = true
+				next = append(next, uses)
+			}
+		}
+	}
+	return nil
 }
 
 // SetPreparations says how to prepare some of a recipe's ingredients, and

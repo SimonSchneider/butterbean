@@ -5,6 +5,7 @@ import { maxLength, type TypeName, type Types } from "../schema.gen.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { allIngredients, parseIngredient } from "./ingredient.ts";
 import { byPosition, diffLines, type Line } from "./lines.ts";
+import { followSubrecipe } from "./subrecipes.ts";
 
 /** A whole recipe, before it's saved. */
 export interface RecipeContent {
@@ -136,7 +137,7 @@ export function updateRecipe(store: Store, before: FullRecipe, content: RecipeCo
 }
 
 function parts(store: Store, recipe: Row<"recipe">): Row<TypeName>[] {
-  const types = ["ingredient", "step", "recipeTag", "rating"] as const;
+  const types = ["ingredient", "step", "subrecipe", "recipeTag", "rating"] as const;
   return types.flatMap((type) => store.all(type, recipe.scope).filter((e) => e.recipe === recipe.id) as Row<TypeName>[]);
 }
 
@@ -159,6 +160,7 @@ export function moveRecipe(store: Store, recipe: Row<"recipe">, book: string): s
     }
     followRecipe(store, recipe.id, moved);
     followRecipeOnLists(store, recipe.id, moved);
+    followSubrecipe(store, recipe.id, moved);
     removeRecipe(store, recipe);
     return moved;
   });

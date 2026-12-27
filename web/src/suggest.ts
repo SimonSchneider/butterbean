@@ -4,9 +4,9 @@ import { hash } from "./lists.ts";
 import { addDays, dequeue, enqueue, formatDay, isQueued, lastCooked, queue, slotOf, swipeId, titleOf, toDate, toDay } from "./plan.ts";
 import { kindsOf } from "./recipes/kinds.ts";
 import { ratings, tagKey } from "./recipes/recipes.ts";
-import { allIngredients } from "./recipes/ingredient.ts";
 import { applyRules } from "./recipes/rules.ts";
 import { needsByRecipe, stockOf, type Needs } from "./recipes/home.ts";
+import { ingredientsByUse } from "./recipes/subrecipes.ts";
 import type { Row, Store } from "./sync/store.ts";
 
 const DAY = 86_400_000;
@@ -209,7 +209,7 @@ function kindsInWeek(store: Store, plan: string, today: string, kinds: (id: stri
 
 function namesByRecipe(store: Store): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  for (const { recipe, name, heading } of allIngredients(store)) {
+  for (const { recipe, name, heading } of ingredientsByUse(store)) {
     if (!recipe || heading || !name) continue;
     const names = out.get(recipe);
     if (names) names.push(name);
@@ -240,7 +240,7 @@ function likingByTag(answers: Map<string, Row<"swipe">>, tags: Map<string, strin
 function offersByRecipe(store: Store, isOnOffer: (name: string) => boolean): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const has = stockOf(store);
-  for (const { recipe, name, heading, skip } of applyRules(store, allIngredients(store))) {
+  for (const { recipe, name, heading, skip } of applyRules(store, ingredientsByUse(store))) {
     // An offer on flour is no reason to bake: people needn't buy it.
     if (!recipe || heading || skip || !name || has(name) || !isOnOffer(name)) continue;
     const names = out.get(recipe) ?? [];

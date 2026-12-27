@@ -3,7 +3,8 @@ import { addMeal, currentPlan, enqueue, isQueued, plans, today, type Slot } from
 import { formatClock, ingredientsOfSteps, timesIn } from "../recipes/cook.ts";
 import { scaleIngredient, splitAmount } from "../recipes/ingredient.ts";
 import { sections } from "../recipes/lines.ts";
-import { formatServings, readRecipe } from "../recipes/recipes.ts";
+import { formatServings } from "../recipes/recipes.ts";
+import { wholeRecipe } from "../recipes/subrecipes.ts";
 import { applyRules } from "../recipes/rules.ts";
 import { saveCooking, savedCooking, type Cooking, type CookTimer } from "../session.ts";
 import type { Row, Store } from "../sync/store.ts";
@@ -22,7 +23,7 @@ import { plannedServings } from "./Recipe.tsx";
  */
 export function Cook(props: { id: string }) {
   const store = useStore();
-  const full = readRecipe(store, props.id);
+  const full = wholeRecipe(store, props.id);
   const [cooking, setCooking] = useState<Cooking>(() => {
     const saved = savedCooking(props.id) ?? { at: 0, done: [], gathered: [], timers: [] };
     return { ...saved, servings: plannedServings() ?? saved.servings };

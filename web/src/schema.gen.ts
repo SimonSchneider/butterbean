@@ -82,6 +82,13 @@ export interface Types {
     text: string;
     heading: boolean;
   };
+  subrecipe: {
+    recipe: string | null;
+    uses: string | null;
+    title: string;
+    batches: number | null;
+    position: number | null;
+  };
   recipeTag: {
     recipe: string | null;
     name: string;
@@ -171,6 +178,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   recipe: { title: "", servings: null, servingsUnit: "", prepMinutes: null, cookMinutes: null, notes: "", nutrition: "", sourceName: "", sourceUrl: "", photoUrl: "", photo: "", importId: "", createdAt: null },
   ingredient: { recipe: null, position: null, text: "", heading: false, quantity: null, quantityMax: null, unit: "", name: "", note: "", preparation: "" },
   step: { recipe: null, position: null, text: "", heading: false },
+  subrecipe: { recipe: null, uses: null, title: "", batches: null, position: null },
   recipeTag: { recipe: null, name: "" },
   rating: { recipe: null, user: "", stars: null },
   price: { name: "", kronor: null, quantity: null, unit: "" },
@@ -201,6 +209,7 @@ export const maxLength = {
   recipe: { title: 200, servingsUnit: 100, notes: 10000, nutrition: 2000, sourceName: 200, sourceUrl: 2000, photoUrl: 2000, photo: 64, importId: 100 },
   ingredient: { text: 500, unit: 20, name: 200, note: 500, preparation: 200 },
   step: { text: 5000 },
+  subrecipe: { title: 200 },
   recipeTag: { name: 50 },
   rating: { user: 64 },
   price: { name: 200, unit: 20 },

@@ -3,7 +3,8 @@ import { useState } from "preact/hooks";
 import { describeCooked, lastCooked } from "../plan.ts";
 import { sections, type Line } from "../recipes/lines.ts";
 import { applyRules, type Ruled } from "../recipes/rules.ts";
-import { formatServings, ratings, readRecipe, removeRecipe, webAddress } from "../recipes/recipes.ts";
+import { formatServings, ratings, removeRecipe, webAddress } from "../recipes/recipes.ts";
+import { wholeRecipe, type PartIngredient, type Subrecipe } from "../recipes/subrecipes.ts";
 import { savedCooking } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
@@ -18,16 +19,19 @@ import { PlanRecipe } from "./PlanRecipe.tsx";
 import { Rating } from "./Rating.tsx";
 import { EditRule, RuledIngredient } from "./Rules.tsx";
 import { canShop, Shopping } from "./Shopping.tsx";
+import { AddSubrecipe, ChangeSubrecipe, SubrecipeHeading } from "./Subrecipes.tsx";
 
 export function Recipe(props: { id: string }) {
   const store = useStore();
   const { toast } = useApp();
   const wide = useWide();
-  const full = readRecipe(store, props.id);
+  const full = wholeRecipe(store, props.id);
   const [wanted, setWanted] = useState(plannedServings);
   const [planning, setPlanning] = useState(false);
   const [shopping, setShopping] = useState(false);
   const [ruling, setRuling] = useState<Ruled<Row<"ingredient">>>();
+  const [adding, setAdding] = useState(false);
+  const [changing, setChanging] = useState<string>();
   if (!full) return <Missing what="recipe" back="/recipes" />;
   const { recipe, ingredients, steps, tags } = full;
   const ruled = applyRules(store, ingredients);
@@ -40,6 +44,7 @@ export function Recipe(props: { id: string }) {
   const source = webAddress(recipe.sourceUrl);
   const average = ratings(store, recipe.scope).get(recipe.id)?.average;
   const canList = ingredients.some((i) => !i.heading) && canShop(store);
+  const changed = ingredients.find((i) => i.link?.id === changing)?.link;
   const edit = canEdit && (
     <Link href={`/recipes/${recipe.id}/edit`} class="icon-button" aria-label="Edit">
       <Icon name="edit" />
@@ -129,25 +134,34 @@ export function Recipe(props: { id: string }) {
       {planning && <PlanRecipe recipe={recipe} servings={wanted ?? null} onClose={() => setPlanning(false)} />}
 
       <div class="recipe-body">
-        {ingredients.length > 0 && (
+        {(ingredients.length > 0 || canEdit) && (
           <section aria-label="Ingredients">
             <div class="with-action">
               <h2>Ingredients</h2>
-              <div class="stepper">
-                <button type="button" class="icon-button" aria-label="Fewer" disabled={servings <= 1} onClick={() => setWanted(Math.max(1, Math.ceil(servings) - 1))}>
-                  <Icon name="minus" />
-                </button>
-                <span role="status">{formatServings(recipe, servings)}</span>
-                <button type="button" class="icon-button" aria-label="More" onClick={() => setWanted(Math.floor(servings) + 1)}>
-                  <Icon name="plus" />
-                </button>
-              </div>
+              {ingredients.length > 0 && (
+                <div class="stepper">
+                  <button type="button" class="icon-button" aria-label="Fewer" disabled={servings <= 1} onClick={() => setWanted(Math.max(1, Math.ceil(servings) - 1))}>
+                    <Icon name="minus" />
+                  </button>
+                  <span role="status">{formatServings(recipe, servings)}</span>
+                  <button type="button" class="icon-button" aria-label="More" onClick={() => setWanted(Math.floor(servings) + 1)}>
+                    <Icon name="plus" />
+                  </button>
+                </div>
+              )}
             </div>
-            <Ingredients recipe={recipe} lines={ruled} factor={servings / usual} onChoose={setRuling} />
+            <Ingredients recipe={recipe} lines={ruled} factor={servings / usual} onChoose={setRuling} onChange={(link) => setChanging(link.id)} />
+            {canEdit && (
+              <button type="button" class="add-subrecipe" onClick={() => setAdding(true)}>
+                <Icon name="plus" /> Use another recipe in this one
+              </button>
+            )}
             <Calories recipe={recipe} ingredients={used} factor={servings / usual} />
             <Cost recipe={recipe} ingredients={used} factor={servings / usual} canEdit={canEdit} />
             <PriceCredit recipe={recipe} ingredients={used} />
             {shopping && <Shopping dishes={[{ id: recipe.id, ingredients: ingredients.filter((i) => !i.heading), factor: servings / usual }]} onClose={() => setShopping(false)} />}
+            {adding && <AddSubrecipe recipe={recipe} onClose={() => setAdding(false)} />}
+            {changed && <ChangeSubrecipe link={changed} factor={servings / usual} onClose={() => setChanging(undefined)} />}
             {ruling && <EditRule {...(ruling.rule ? { rule: ruling.rule } : {})} ingredient={ruling.was ?? ruling.text} onClose={() => setRuling(undefined)} />}
           </section>
         )}
@@ -225,7 +239,7 @@ function AtAGlance(props: Used & { factor: number; children: ComponentChildren }
   );
 }
 
-function Ingredients(props: { recipe: Row<"recipe">; lines: Ruled<Row<"ingredient">>[]; factor: number; onChoose: (line: Ruled<Row<"ingredient">>) => void }) {
+function Ingredients(props: { recipe: Row<"recipe">; lines: Ruled<PartIngredient>[]; factor: number; onChoose: (line: Ruled<Row<"ingredient">>) => void; onChange: (link: Subrecipe) => void }) {
   const cost = useCost(props.lines.filter((i) => !i.skip), props.recipe.scope);
   const offered = new Set(cost.lines.filter((l) => l.offered).map((l) => l.text));
   return (
@@ -233,7 +247,7 @@ function Ingredients(props: { recipe: Row<"recipe">; lines: Ruled<Row<"ingredien
       {props.lines.map((i) =>
         i.heading ? (
           <li key={i.id} class="heading">
-            {i.text}
+            {i.link ? <SubrecipeHeading link={i.link} factor={props.factor} onChange={props.onChange} /> : i.text}
           </li>
         ) : (
           <li key={i.id}>

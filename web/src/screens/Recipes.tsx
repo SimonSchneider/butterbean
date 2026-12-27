@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { allIngredients } from "../recipes/ingredient.ts";
+import { ingredientsByUse } from "../recipes/subrecipes.ts";
 import { describeCooked, lastCooked } from "../plan.ts";
 import { formatMinutes, ratings, recipeOrders, sortRecipes, totalMinutes, type RecipeOrder } from "../recipes/recipes.ts";
 import { savedOrder, saveOrder } from "../session.ts";
@@ -186,10 +186,10 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string } & Filteri
   const chosen = tag !== undefined && uses.has(tag) ? tag : undefined;
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  // What each recipe can be found by: its title, tags and ingredients.
+  // What each recipe can be found by: its title, tags and ingredients, also those of subrecipes.
   const texts = new Map(props.recipes.map((r) => [r.id, [r.title, ...(tagsOf.get(r.id) ?? [])].join("\n").toLowerCase()]));
   if (words.length > 0) {
-    for (const i of allIngredients(store, props.book)) {
+    for (const i of ingredientsByUse(store)) {
       if (i.recipe && texts.has(i.recipe)) texts.set(i.recipe, `${texts.get(i.recipe)}\n${i.name.toLowerCase()}`);
     }
   }

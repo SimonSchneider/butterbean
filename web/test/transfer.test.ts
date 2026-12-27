@@ -8,6 +8,7 @@ import { addMeal, enqueue, isQueued, lastCooked, mealsToShop, swipeId } from "..
 import { addAtHome, staples } from "../src/recipes/home.ts";
 import { savePrice } from "../src/recipes/cost.ts";
 import { createRecipe, rate, ratings, readRecipe, removeRecipe } from "../src/recipes/recipes.ts";
+import { linkSubrecipe, subrecipesOf } from "../src/recipes/subrecipes.ts";
 import { rules, saveRule } from "../src/recipes/rules.ts";
 import { answer, isLeftOut, leaveOut } from "../src/suggest.ts";
 import { Storage } from "../src/sync/storage.ts";
@@ -47,6 +48,7 @@ async function household() {
   const recipe = (title: string, fields = {}) =>
     createRecipe(store, book, { fields: { title, ...fields }, ingredients: [{ text: "2 dl beans", heading: false }], steps: [{ text: "Cook.", heading: false }], tags: ["easy"] });
   const [stew, soup] = [recipe("Stew", { photo, servings: 4 }), recipe("Soup", { photo: "lost-photo" })];
+  linkSubrecipe(store, store.get("recipe", stew)!, store.get("recipe", soup)!);
   rate(store, { id: stew, scope: book }, user, 5);
   rate(store, { id: stew, scope: book }, "someone-else", 2);
   savePrice(store, book, { name: "beans", kronor: 10, quantity: 500, unit: "g" });
@@ -96,6 +98,8 @@ test("a whole household is the same on the other server, under new ids", async (
   assert.equal(store.all("price", book)[0]!.kronor, 10);
   assert.deepEqual([...recipesByItem(store, list).values()].map((r) => r.map((f) => f.recipe?.id)), [[stew!.id]]);
 
+  assert.deepEqual(subrecipesOf(store, stew!).map((s) => s.uses), [soup!.id]);
+
   assert.equal(lastCooked(store).get(stew!.id), "2020-01-01");
   assert.equal(mealsToShop(store, plan, ["2999-01-01"]).length, 1);
   assert.ok(isQueued(store, plan, soup!.id));
@@ -105,7 +109,7 @@ test("a whole household is the same on the other server, under new ids", async (
 
   // Nothing refers to the other server's ids, except for a photo, which never changes.
   const old = new Set(["household", "list", "book", "plan", "tastes", "recipe", "shop", "product", "ingredient"].flatMap((t) => from.store.all(t as "recipe").map((r) => r.id)));
-  for (const type of ["listItem", "itemRecipe", "aisle", "productShop", "product", "rating", "meal", "queued", "swipe", "leftOut", "ingredientRule", "ingredientCategory"] as const)
+  for (const type of ["listItem", "itemRecipe", "aisle", "productShop", "product", "rating", "subrecipe", "meal", "queued", "swipe", "leftOut", "ingredientRule", "ingredientCategory"] as const)
     for (const row of store.all(type)) for (const value of Object.values(row)) assert.ok(![...old].some((id) => String(value).startsWith(id)), `${type}: ${value}`);
 
   await to.photos.sync();
@@ -174,7 +178,7 @@ test("what this version doesn't know is left out", async () => {
 
 /** All that's there, to compare. */
 const contents = (store: Store) =>
-  (["household", "list", "listItem", "itemRecipe", "shop", "category", "aisle", "product", "productShop", "book", "recipe", "ingredient", "step", "recipeTag", "price", "plan", "meal", "queued", "leftOut", "tastes", "ingredientRule", "atHome", "ingredientCategory", "rating", "swipe"] as const)
+  (["household", "list", "listItem", "itemRecipe", "shop", "category", "aisle", "product", "productShop", "book", "recipe", "ingredient", "step", "subrecipe", "recipeTag", "price", "plan", "meal", "queued", "leftOut", "tastes", "ingredientRule", "atHome", "ingredientCategory", "rating", "swipe"] as const)
     .flatMap((type) => store.all(type) as { id: string }[])
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 
