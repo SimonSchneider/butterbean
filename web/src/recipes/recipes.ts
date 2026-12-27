@@ -1,6 +1,6 @@
 // Everything the app does with recipes, on top of the store.
 import { followRecipeOnLists } from "../lists.ts";
-import { followRecipe, queuedAs } from "../plan.ts";
+import { followRecipe, lastCooked, queuedAs } from "../plan.ts";
 import { maxLength, type TypeName, type Types } from "../schema.gen.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { allIngredients, parseIngredient } from "./ingredient.ts";
@@ -184,6 +184,42 @@ export function ratings(store: Store, book?: string): Map<string, RatingSummary>
     out.set(r.recipe, { average: (average * count + r.stars) / (count + 1), count: count + 1 });
   }
   return out;
+}
+
+/** The ways to sort recipes, and what they're called. */
+export const recipeOrders = {
+  name: "Name",
+  newest: "Newest",
+  rating: "Highest rated",
+  time: "Quickest",
+  cooked: "Not cooked lately",
+};
+
+export type RecipeOrder = keyof typeof recipeOrders;
+
+/** Preparing and cooking together, or 0 if the recipe doesn't say. */
+export const totalMinutes = (recipe: Row<"recipe">): number => (recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0);
+
+/**
+ * Sorts recipes, by name where they're equal otherwise. Those without a rating
+ * or time come last, and those that were never cooked count as longest ago.
+ */
+export function sortRecipes(store: Store, recipes: Row<"recipe">[], order: RecipeOrder): Row<"recipe">[] {
+  const byName = (a: Row<"recipe">, b: Row<"recipe">) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
+  const stars = order === "rating" ? ratings(store) : new Map<string, RatingSummary>();
+  const cooked = order === "cooked" ? lastCooked(store) : new Map<string, string>();
+  const unrated = { average: 0, count: 0 };
+  const compare: Record<RecipeOrder, typeof byName> = {
+    name: byName,
+    newest: (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0),
+    rating: (a, b) => {
+      const [x, y] = [stars.get(a.id) ?? unrated, stars.get(b.id) ?? unrated];
+      return y.average - x.average || y.count - x.count;
+    },
+    time: (a, b) => (totalMinutes(a) || Number.MAX_VALUE) - (totalMinutes(b) || Number.MAX_VALUE),
+    cooked: (a, b) => (cooked.get(a.id) ?? "").localeCompare(cooked.get(b.id) ?? ""),
+  };
+  return [...recipes].sort((a, b) => compare[order](a, b) || byName(a, b));
 }
 
 /** A link worth showing. Others can write anything in a shared book. */

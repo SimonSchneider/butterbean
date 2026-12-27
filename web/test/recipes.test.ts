@@ -10,6 +10,7 @@ import {
   ratings,
   readRecipe,
   removeRecipe,
+  sortRecipes,
   updateRecipe,
   webAddress,
   type RecipeContent,
@@ -221,4 +222,32 @@ test("what the server couldn't read of an ingredient is read here", async () => 
   const book = store.createRoot("book", { name: "Home" });
   store.create("ingredient", book, { recipe: "some-recipe", text: "2 dl vispgrädde, kall" });
   assert.deepEqual(allIngredients(store).map((i) => [i.quantity, i.unit, i.name, i.note]), [[2, "dl", "vispgrädde", "kall"]]);
+});
+
+test("recipes are sorted, with what's unknown last", async () => {
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Weekdays" });
+  const plan = store.createRoot("plan", { name: "Meals" });
+  const add = (title: string, fields: RecipeContent["fields"]) =>
+    createRecipe(store, book, { fields: { title, ...fields }, ingredients: [], steps: [], tags: [] });
+  const curry = add("Curry", { createdAt: 3, prepMinutes: 10, cookMinutes: 30 });
+  const apple = add("Apple pie", { createdAt: 1, cookMinutes: 50 });
+  const dal = add("Dal", { createdAt: 4 });
+  const bread = add("Bread", { createdAt: 2, prepMinutes: 15 });
+  const stars = (id: string, user: string, n: number) => rate(store, { id, scope: book }, user, n);
+  stars(curry, "a", 5);
+  stars(dal, "a", 5);
+  stars(dal, "b", 5);
+  stars(apple, "a", 2);
+  store.create("meal", plan, { recipe: apple, date: "2020-02-01" });
+  store.create("meal", plan, { recipe: curry, date: "2020-01-01" });
+  store.create("meal", plan, { recipe: curry, date: "2020-03-01" });
+  store.create("meal", plan, { recipe: bread, date: "2999-01-01" }); // only planned
+
+  const sorted = (order: Parameters<typeof sortRecipes>[2]) => sortRecipes(store, store.all("recipe"), order).map((r) => r.title);
+  assert.deepEqual(sorted("name"), ["Apple pie", "Bread", "Curry", "Dal"]);
+  assert.deepEqual(sorted("newest"), ["Dal", "Curry", "Bread", "Apple pie"]);
+  assert.deepEqual(sorted("rating"), ["Dal", "Curry", "Apple pie", "Bread"]);
+  assert.deepEqual(sorted("time"), ["Bread", "Curry", "Apple pie", "Dal"]);
+  assert.deepEqual(sorted("cooked"), ["Bread", "Dal", "Apple pie", "Curry"]);
 });

@@ -104,6 +104,8 @@ Websites describe their recipes as schema.org data, most as JSON-LD and some as 
 
 Ratings are always shown as five stars (`Stars` in [widgets.tsx](../web/src/ui/widgets.tsx)), never as a number. A recipe without a photo gets its name in large type on green instead (`.beans`).
 
+The recipe list is sorted by `sortRecipes`. Each device remembers how, for all books.
+
 Texts are plain, never HTML. Both imports take out codes such as `&ouml;` and tags: [parse.go](../internal/webimport/parse.go) for websites and [html.ts](../web/src/recipes/html.ts) for AnyList. Migration 004 did the same to recipes imported before that. It kept their stamps, so that edits still waiting on a device win as usual.
 
 [energy.ts](../web/src/recipes/energy.ts) estimates the calories from the ingredients, on the device. The values are from the Swedish Food Agency's food database, copied into [foods.ts](../web/src/recipes/foods.ts) for common ingredients, together with our own rough weights for spoons and pieces. To cover another ingredient, add a line there. A name is looked up with what a comma says about its kind (`lookupName`), as in "kokosmjölk, lätt". Tins count without their liquid, "1 krossade tomater" is one tin (`withTin`), and the fresh food's value is never used for a dried one. The estimate says what it leaves out, and isn't shown when too much is unknown. Only then does the app show the calories that the recipe states itself, and says so, as those don't follow what people skip and replace.
