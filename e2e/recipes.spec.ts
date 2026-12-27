@@ -54,6 +54,47 @@ test("a recipe can be written offline, scaled, rated, found and deleted", async 
   await expect(recipe).toBeVisible();
 });
 
+test("tags are searched, chosen and made while writing a recipe", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newBook(page, "Weekdays");
+  await synced(page);
+  const start = async (title: string) => {
+    await page.goto("/recipes/new");
+    await page.getByLabel("Name").fill(title);
+  };
+  const tags = page.getByLabel(/^Tags/);
+  const options = page.getByRole("option");
+  const chosen = page.getByRole("list", { name: "Chosen tags" }).getByRole("listitem");
+  await start("Cake");
+  await tags.fill("Dessert, Quick, Vegetarian");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("heading", { name: "Cake" })).toBeVisible();
+  await synced(page);
+
+  await start("Pie");
+  await expect(options).toHaveText(["Dessert", "Quick", "Vegetarian"]);
+  await options.getByText("Quick").click();
+  await expect(options).toHaveText(["Dessert", "Vegetarian"]);
+  await tags.pressSequentially("veg");
+  await expect(options).toHaveText(["Vegetarian", "Add “veg”"]);
+  await tags.press("Enter");
+  await expect(chosen).toHaveText(["Quick", "Vegetarian"]);
+  await tags.pressSequentially("veg");
+  await tags.press("Enter");
+  await tags.pressSequentially("des");
+  await tags.press("ArrowDown");
+  await tags.press("Enter");
+  await expect(chosen).toHaveText(["Quick", "Vegetarian", "veg", "des"]);
+  await tags.press("Backspace");
+  await page.getByRole("button", { name: "Remove Quick" }).click();
+  await expect(chosen).toHaveText(["Vegetarian", "veg"]);
+  // What's written but not added is saved too, spelled as before.
+  await tags.fill("dessert");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await page.getByRole("link", { name: "Edit" }).click();
+  await expect(chosen).toHaveText(["Dessert", "veg", "Vegetarian"]);
+});
+
 test("a first recipe needs no recipe book beforehand", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await page.getByRole("link", { name: "Recipes" }).click();
