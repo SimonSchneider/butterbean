@@ -196,6 +196,52 @@ test("an answer that gets lost does no harm", async (t) => {
   assert.deepEqual(d.names(), ["Milk"]);
 });
 
+/** Lets what doesn't wait for a timer finish. */
+async function settle() {
+  for (let i = 0; i < 50; i++) await new Promise((done) => setImmediate(done));
+}
+
+test("many edits made offline don't make it wait longer once the connection is back", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const server = new FakeServer();
+  const d = await device(server);
+  const list = d.store.createRoot("list", { name: "Food" });
+  server.before = () => {
+    throw new TypeError("offline");
+  };
+  for (let i = 0; i < 8; i++) {
+    d.store.create("listItem", list, { name: `Item ${i}` });
+    await d.sync();
+  }
+  await d.syncer.reconnected(); // too soon for the network, as happens
+  assert.equal(d.syncer.status, "offline");
+  server.before = () => {};
+  t.mock.timers.tick(2_500);
+  await settle();
+  assert.equal(d.store.unsyncedCount, 0);
+});
+
+test("without a connection it tries less and less often, until there is one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const server = new FakeServer();
+  const d = await device(server);
+  server.before = () => {
+    throw new TypeError("offline");
+  };
+  await d.syncer.request();
+  for (let second = 0; second < 600; second++) {
+    t.mock.timers.tick(1_000);
+    await new Promise((done) => setImmediate(done));
+  }
+  const tries = server.requests.length;
+  assert.ok(tries > 8 && tries < 22, `${tries} requests in ten minutes`);
+  await d.syncer.reconnected();
+  server.before = () => {};
+  t.mock.timers.tick(2_500);
+  await settle();
+  assert.equal(d.syncer.status, "synced");
+});
+
 test("a request made while another one fails isn't forgotten", async () => {
   const server = new FakeServer();
   const d = await device(server);

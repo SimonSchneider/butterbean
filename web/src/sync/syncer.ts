@@ -53,6 +53,15 @@ export class Syncer {
     return this.running;
   }
 
+  /**
+   * Syncs as the connection is back. The first requests may still fail, before
+   * the network really works, so it soon tries again.
+   */
+  reconnected(): Promise<void> {
+    this.retryDelay = FIRST_RETRY;
+    return this.request();
+  }
+
   /** Finishes the request under way, if any, and makes no more. */
   async stop(): Promise<void> {
     this.stopped = true;
@@ -111,8 +120,11 @@ export class Syncer {
     if (!(err instanceof TypeError)) console.error("sync failed", err); // fetch reports being offline as a TypeError
     this.setStatus("offline");
     if (this.stopped) return;
-    this.timer = setTimeout(() => void this.request(), this.retryDelay * (0.75 + Math.random() / 2));
-    this.retryDelay = Math.min(this.retryDelay * 2, LAST_RETRY);
+    this.timer = setTimeout(() => {
+      // Only here, as every edit made offline fails too, and says nothing about how long it'll take.
+      this.retryDelay = Math.min(this.retryDelay * 2, LAST_RETRY);
+      void this.request();
+    }, this.retryDelay * (0.75 + Math.random() / 2));
   }
 
   private setStatus(status: SyncStatus): void {
