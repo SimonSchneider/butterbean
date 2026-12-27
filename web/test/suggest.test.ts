@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { addDays, addMeal, dequeue, enqueue, isQueued, queue, toDate } from "../src/plan.ts";
 import { addAtHome } from "../src/recipes/home.ts";
 import { parseIngredientLines } from "../src/recipes/lines.ts";
-import { createRecipe, moveRecipe, rate, readRecipe, setTag } from "../src/recipes/recipes.ts";
+import { createRecipe, moveRecipe, rate, readRecipe, setTag, suggestTags } from "../src/recipes/recipes.ts";
 import { saveRule } from "../src/recipes/rules.ts";
 import { answer, leaveOut, suggest, type Options } from "../src/suggest.ts";
 import { Storage } from "../src/sync/storage.ts";
@@ -247,4 +247,14 @@ test("a tag is put on once, spelled as before, and taken off", async () => {
   assert.deepEqual(tags(), ["Dessert", "Sweet"]);
   setTag(store, pie, "sweet", false);
   assert.deepEqual(tags(), ["Dessert"]);
+});
+
+test("tags are found by any part of them, the best match first", async () => {
+  const { store, recipe } = await setUp();
+  recipe("Dal", { tags: ["Hot soup", "Soup", "Weekday"] });
+  recipe("Stew", { tags: ["weekday", "Hot soup"] });
+  assert.deepEqual(suggestTags(store, ""), ["Hot soup", "Weekday", "Soup"]);
+  assert.deepEqual(suggestTags(store, " SO"), ["Soup", "Hot soup"]);
+  assert.deepEqual(suggestTags(store, "day"), ["Weekday"]);
+  assert.deepEqual(suggestTags(store, "fish"), []);
 });
