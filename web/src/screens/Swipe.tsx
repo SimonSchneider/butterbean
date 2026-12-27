@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { meaning } from "../lists.ts";
 import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
@@ -345,7 +345,8 @@ function Card(props: {
     const done = () => props.onAnswer(yes);
     card.current!.animate(out, { duration: calm ? 0 : 200, easing: "ease-in", fill: "forwards" }).finished.then(done, done);
   };
-  useEffect(() => {
+  // Before the card shows, or an answer right then goes to the previous one and is lost.
+  useLayoutEffect(() => {
     if (props.handle) props.handle.current = { leave };
   });
 

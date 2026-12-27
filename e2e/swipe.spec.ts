@@ -72,10 +72,16 @@ test("recipes are swiped into the queue offline", async ({ browser }) => {
   await page.goBack();
   expect(await topCard(page)).toBe(second);
 
+  // An answer counts from the moment that the next card comes up.
+  const third = ["Stew", "Soup", "Tacos"].find((t) => t !== first && t !== second)!;
+  await page.evaluate(() => {
+    const press = new MutationObserver(() => {
+      press.disconnect();
+      dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    });
+    press.observe(document.querySelector(".deck")!, { subtree: true, attributeFilter: ["inert"] });
+  });
   await drag(page, -200);
-  await expect(page.getByRole("article", { name: second })).toHaveCount(0);
-  const third = await topCard(page);
-  await page.keyboard.press("ArrowRight");
   await expect(queue).toHaveText("Queue · 2");
   await expect(page.getByText("That’s all for now")).toBeVisible();
   await page.getByRole("button", { name: "See the 1 recipe you passed on" }).click();
