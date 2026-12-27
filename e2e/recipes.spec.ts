@@ -54,6 +54,31 @@ test("a recipe can be written offline, scaled, rated, found and deleted", async 
   await expect(recipe).toBeVisible();
 });
 
+test("tags show how many recipes have them", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  const write = async (title: string, tags: string) => {
+    await page.getByRole("link", { name: "Write a recipe" }).click();
+    await page.getByLabel("Name").fill(title);
+    await page.getByLabel(/^Tags/).fill(tags);
+    await page.getByRole("button", { name: "Save recipe" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await page.goBack();
+  };
+  await newBook(page, "Desserts");
+  await write("Cake", "Quick");
+  await newBook(page, "Weekdays");
+  await write("Dal", "Quick, Vegetarian");
+  await write("Stew", "Quick");
+
+  const tags = page.getByRole("list", { name: "Tags" }).getByRole("button");
+  await expect(tags).toHaveText(["Quick 2", "Vegetarian 1"]); // in this book
+  await page.goto("/recipes");
+  await expect(tags).toHaveText(["Quick 3", "Vegetarian 1"]);
+  await expect(tags.first()).toHaveAccessibleName("Quick, 3 recipes");
+  await tags.first().click();
+  await expect(page.getByRole("list", { name: "Recipes" }).getByRole("listitem")).toHaveCount(3);
+});
+
 test("tags are searched, chosen and made while writing a recipe", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await newBook(page, "Weekdays");

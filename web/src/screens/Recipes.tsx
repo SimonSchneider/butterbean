@@ -178,7 +178,8 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string } & Filteri
   const tagsOf = new Map<string, string[]>();
   const uses = new Map<string, number>();
   for (const t of store.all("recipeTag", props.book)) {
-    if (!t.recipe || !visible.has(t.recipe)) continue;
+    // Two devices may have put the same tag on a recipe, which still counts once.
+    if (!t.recipe || !visible.has(t.recipe) || tagsOf.get(t.recipe)?.includes(t.name)) continue;
     tagsOf.set(t.recipe, [...(tagsOf.get(t.recipe) ?? []), t.name]);
     uses.set(t.name, (uses.get(t.name) ?? 0) + 1);
   }
@@ -217,8 +218,14 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string } & Filteri
           <ul aria-label="Tags">
             {tags.map((t) => (
               <li key={t}>
-                <button type="button" class="chip" aria-pressed={t === chosen} onClick={() => props.onFilter({ search, tag: t === chosen ? undefined : t })}>
-                  {t}
+                <button
+                  type="button"
+                  class="chip"
+                  aria-label={`${t}, ${count(uses.get(t)!, "recipe")}`}
+                  aria-pressed={t === chosen}
+                  onClick={() => props.onFilter({ search, tag: t === chosen ? undefined : t })}
+                >
+                  {t} <span class="uses">{uses.get(t)}</span>
                 </button>
               </li>
             ))}
