@@ -2242,7 +2242,7 @@ main:has(.swipe, .days) {
 .answers {
   display: flex;
   justify-content: center;
-  gap: clamp(0.25rem, 4vw, 1.75rem);
+  gap: 1.75rem;
 }
 
 .answers button {
@@ -2269,11 +2269,7 @@ main:has(.swipe, .days) {
   background: var(--card);
 }
 
-.answers .small {
-  width: 4rem;
-}
-
-.answers .small span {
+.answers .undo span {
   width: 3rem;
   height: 3rem;
   margin: 0.5rem 0;
@@ -2287,7 +2283,27 @@ main:has(.swipe, .days) {
 
 .source {
   display: flex;
-  gap: 0.5rem;
+  flex: 1;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.swipe-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Close together, to leave room for what to swipe through. */
+.source .icon-button,
+.top .swipe-actions .icon-button {
+  width: 2.5rem;
+  margin: 0;
+}
+
+.source + .swipe-actions {
+  margin-left: -0.5rem;
 }
 
 .source select {

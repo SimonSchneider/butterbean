@@ -27,6 +27,7 @@ const PATH = "/plan/swipe";
 export function Swipe() {
   const store = useStore();
   const [from, setFrom] = useState("");
+  const deck = useRef<{ startOver: () => void }>(null);
   const plan = currentPlan(store);
   if (!plan || !store.can("editor", plan.id)) return <Missing what="meal plan" back="/plan" />;
   const waiting = queue(store, plan.id).length;
@@ -36,14 +37,19 @@ export function Swipe() {
       full
       back="/plan/queue"
       action={
-        <Link href="/plan/queue" class="chip">
-          Queue{waiting > 0 && ` · ${waiting}`}
-        </Link>
+        <div class="swipe-actions">
+          <button type="button" class="icon-button" aria-label="Start over" title="Start over" disabled={!canStartOver(store, plan.id)} onClick={() => deck.current?.startOver()}>
+            <Icon name="restart" />
+          </button>
+          <Link href="/plan/queue" class="chip">
+            Queue{waiting > 0 && ` · ${waiting}`}
+          </Link>
+        </div>
       }
       heading={hasGroups(store, plan.id) && <Source plan={plan} value={from} onChange={setFrom} />}
     >
       <div class="swipe">
-        <Deck key={`${plan.id} ${from}`} plan={plan.id} from={from} />
+        <Deck key={`${plan.id} ${from}`} plan={plan.id} from={from} handle={deck} />
       </div>
     </Screen>
   );
@@ -174,7 +180,7 @@ function Tags(props: { plan: string; recipe: string; onClose: () => void }) {
   );
 }
 
-function Deck(props: { plan: string; from: string }) {
+function Deck(props: { plan: string; from: string; handle: { current: { startOver: () => void } | null } }) {
   const store = useStore();
   const offers = useOffers();
   const wide = useWide();
@@ -211,6 +217,9 @@ function Deck(props: { plan: string; from: string }) {
     const takeBack = startOver(store, props.plan);
     setUndos((u) => [...u, { cards, undo: takeBack }]);
   };
+  useLayoutEffect(() => {
+    props.handle.current = { startOver: again };
+  });
 
   // Before the card shows, so that no key press comes too early.
   useLayoutEffect(() => {
@@ -264,19 +273,13 @@ function Deck(props: { plan: string; from: string }) {
         ))}
       </div>
       <div class="answers">
-        <button type="button" class="small" disabled={!canStartOver(store, props.plan)} onClick={again}>
-          <span>
-            <Icon name="restart" />
-          </span>
-          Start over
-        </button>
         <button type="button" disabled={cards.length === 0} onClick={() => top.current?.leave(false)}>
           <span>
             <Icon name="close" />
           </span>
           <div>Not now {wide && <kbd aria-hidden="true">←</kbd>}</div>
         </button>
-        <button type="button" class="small" disabled={undos.length === 0} onClick={undo}>
+        <button type="button" class="undo" disabled={undos.length === 0} onClick={undo}>
           <span>
             <Icon name="undo" />
           </span>
