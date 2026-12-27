@@ -2,6 +2,7 @@
 // through here; docs/architecture.md explains the model.
 import { builtIn, guessCategory, type BuiltIn } from "./guess.ts";
 import { nameKey, readName } from "./names.ts";
+import { addQuantities } from "./quantities.ts";
 import { maxLength } from "./schema.gen.ts";
 import type { Row, Store } from "./sync/store.ts";
 
@@ -445,7 +446,8 @@ function placeItem(store: Store, list: string, item: NewItem): { id: string; nam
       if (category) chooseCategory(store, list, combined.name, category);
       if (at.length > 0) chooseShops(store, list, combined.name, at);
     }
-    store.update(open, combined);
+    const changed = Object.entries(combined).filter(([key, value]) => open[key as keyof typeof combined] !== value);
+    store.update(open, Object.fromEntries(changed), combined.quantity === open.quantity ? {} : { add: { quantity } });
     return { id: open.id, name: combined.name, result: "combined" };
   }
   // Things added in the same millisecond, as from a recipe, keep their order.
@@ -517,7 +519,7 @@ export function suggestions(store: Store, list: string, text: string, max = 4): 
     .map(([, { name }]) => name);
 }
 
-// Quantities
+export { addQuantities };
 
 const units = "x|st|pcs|g|hg|kg|mg|ml|cl|dl|l|msk|tsk|krm|tbsp|tsp|cups?|oz|lbs?|pack|paket|pkt|burk|burkar|can|cans|flaska|flaskor|påse|påsar";
 const leading = new RegExp(`^(\\d+(?:[.,/]\\d+)?)\\s*(?:(${units})\\.?\\s+|\\s)(\\p{L}.*)$`, "iu");
@@ -528,26 +530,4 @@ export function parseItem(text: string): { name: string; quantity: string } {
   if (!found) return { name: text.trim(), quantity: "" };
   const unit = found[2]?.toLowerCase() ?? "";
   return { name: found[3]!.trim(), quantity: unit && unit !== "x" ? `${found[1]} ${unit}` : found[1]! };
-}
-
-/** Adds up what has the same unit and lists the rest: "2 + 500 g". */
-export function addQuantities(a: string, b: string): string {
-  const parts = a ? a.split(" + ") : [];
-  for (const added of b ? b.split(" + ") : []) {
-    const y = amount(added);
-    const i = parts.findIndex((p) => y && amount(p)?.unit === y.unit);
-    if (!y || i < 0) {
-      parts.push(added);
-      continue;
-    }
-    const sum = String(Math.round((amount(parts[i]!)!.n + y.n) * 1000) / 1000);
-    parts[i] = `${(parts[i]! + added).includes(",") ? sum.replace(".", ",") : sum}${y.unit && ` ${y.unit}`}`;
-  }
-  const sum = parts.join(" + ");
-  return sum.length > maxLength.listItem.quantity ? a : sum;
-}
-
-function amount(text: string): { n: number; unit: string } | undefined {
-  const found = /^(\d+(?:[.,]\d+)?)\s*([^\d\s/.,-]*)$/.exec(text.trim());
-  return found ? { n: Number(found[1]!.replace(",", ".")), unit: found[2]!.toLowerCase() } : undefined;
 }

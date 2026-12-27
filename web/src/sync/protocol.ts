@@ -11,6 +11,11 @@ export interface Op {
   scope: string;
   fields: Fields;
   stamp: string;
+  /** What the user started from, for fields where edits can be combined. */
+  was?: Fields;
+  /** What was added to a quantity or taken away from it. */
+  add?: Fields;
+  take?: Fields;
   create?: boolean;
   household?: string;
 }

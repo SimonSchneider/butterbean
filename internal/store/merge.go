@@ -3,10 +3,15 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/simonschneider/butterbean/internal/schema"
 )
 
 // A stamp says when a field was written: 12 hex digits of Unix milliseconds,
@@ -49,17 +54,153 @@ func (c *clock) see(e Entity) {
 	}
 }
 
-// merge applies written fields to an entity's fields and stamps, keeping
-// whichever value is newer, field by field. It reports whether anything
-// changed. testdata/merge.json holds cases shared with the web app.
-func merge(fields map[string]json.RawMessage, stamps map[string]string, written map[string]json.RawMessage, stamp string) bool {
-	changed := false
-	for name, value := range written {
-		if stamp > stamps[name] {
-			fields[name] = value
-			stamps[name] = stamp
-			changed = true
+// lost is a value that someone wrote and that didn't make it into an entity,
+// although nobody who wrote another one had seen it.
+type lost struct {
+	field string
+	value any
+}
+
+// merge applies an edit to an entity, field by field. It reports whether
+// anything changed, and what was lost.
+//
+// An edit that says what the values were before is combined with what others
+// did meanwhile, if the schema says how. Otherwise the last write wins.
+// web/src/sync/merge.ts is the other implementation. testdata/merge.json and
+// testdata/conflicts.json hold cases that both must agree on.
+func merge(typ schema.Type, e *Entity, op Op) (changed bool, gone []lost) {
+	set := func(name string, value json.RawMessage, stamp string) {
+		if e.Stamps[name] == stamp && same(e.Fields[name], value) {
+			return
+		}
+		e.Fields[name] = value
+		e.Stamps[name] = stamp
+		changed = true
+	}
+	wasDeleted, deletedAt := isTrue(e.Fields[schema.DeletedField]), e.Stamps[schema.DeletedField]
+	_, deletes := op.Fields[schema.DeletedField]
+	before := maps.Clone(e.Fields)
+
+	for _, name := range slices.Sorted(maps.Keys(op.Fields)) {
+		value, field := op.Fields[name], typ.Field(name)
+		if _, together := op.Fields[field.From]; field.From != "" && together {
+			continue
+		}
+		now, stamp := e.Fields[name], e.Stamps[name]
+		was, knows := op.Was[name]
+		later := op.Stamp > stamp
+		switch {
+		case field.Merge == "" || !knows || stamp == "" || same(now, value):
+			if later {
+				set(name, value, op.Stamp)
+			}
+		case same(now, was):
+			set(name, value, laterStamp(stamp, op.Stamp))
+		default:
+			if combined, ok := combine(field, was, now, value, op, later); ok {
+				if !same(now, combined) {
+					set(name, combined, mergedStamp(stamp, op.Stamp))
+				}
+				break
+			}
+			other := value
+			if later {
+				other = now
+				set(name, value, op.Stamp)
+			}
+			// Someone who overwrites themselves means to.
+			if !same(other, nil) && deviceOf(stamp) != deviceOf(op.Stamp) {
+				gone = append(gone, lost{name, plain(other)})
+			}
 		}
 	}
-	return changed
+	for name, value := range op.Fields {
+		from := typ.Field(name).From
+		text, together := op.Fields[from]
+		switch {
+		case from == "" || !together:
+		case same(e.Fields[from], text):
+			set(name, value, e.Stamps[from])
+		case !same(e.Fields[from], before[from]):
+			set(name, json.RawMessage("null"), e.Stamps[from])
+		}
+	}
+
+	if typ.PartOf == "" || deviceOf(deletedAt) == deviceOf(op.Stamp) {
+		return changed, gone
+	}
+	switch {
+	case deletes && !wasDeleted && isTrue(e.Fields[schema.DeletedField]):
+		// What others changed before this, unknown to whoever deletes it.
+		for _, name := range slices.Sorted(maps.Keys(op.Was)) {
+			if now := e.Fields[name]; typ.Field(name).Merge != "" && !same(now, op.Was[name]) && !same(now, nil) {
+				gone = append(gone, lost{name, plain(now)})
+			}
+		}
+	case !deletes && wasDeleted:
+		gone = nil // what's in the entity can't be seen either
+		for _, name := range slices.Sorted(maps.Keys(op.Was)) {
+			if value, ok := op.Fields[name]; ok && typ.Field(name).Merge != "" && !same(value, nil) {
+				gone = append(gone, lost{name, plain(value)})
+			}
+		}
+	}
+	return changed, gone
+}
+
+// combine makes one value of two changes, or reports that it can't.
+func combine(field schema.Field, was, now, value json.RawMessage, op Op, later bool) (json.RawMessage, bool) {
+	before, _ := plain(was).(string)
+	theirs, _ := plain(now).(string)
+	ours, _ := plain(value).(string)
+	var out string
+	switch field.Merge {
+	case schema.Words, schema.Prose:
+		if !later {
+			theirs, ours = ours, theirs
+		}
+		var ok bool
+		if out, ok = mergeTexts(before, theirs, ours, field.Merge == schema.Prose); !ok {
+			return nil, false
+		}
+	case schema.Amounts:
+		added, _ := plain(op.Add[field.Name]).(string)
+		taken, _ := plain(op.Take[field.Name]).(string)
+		if added == "" && taken == "" {
+			return nil, false
+		}
+		out = subtractQuantities(addQuantities(theirs, added, field.MaxLength()), taken)
+	default:
+		return nil, false
+	}
+	if schema.Length(out) > field.MaxLength() {
+		return nil, false
+	}
+	raw, err := json.Marshal(out)
+	return raw, err == nil
+}
+
+// plain returns a value as it is for people: nil if it's the default.
+func plain(raw json.RawMessage) (v any) {
+	if json.Unmarshal(raw, &v) != nil || v == "" || v == false {
+		return nil
+	}
+	return v
+}
+
+func same(a, b json.RawMessage) bool { return plain(a) == plain(b) }
+
+func deviceOf(stamp string) string {
+	_, device, _ := strings.Cut(stamp, "-")
+	return device
+}
+
+// mergedStamp is for a value that's nobody's own. It's as late as the later one.
+func mergedStamp(a, b string) string { return max(a, b)[:17] + "merged00" }
+
+func laterStamp(now, op string) string {
+	if op > now {
+		return op
+	}
+	return mergedStamp(now, op)
 }

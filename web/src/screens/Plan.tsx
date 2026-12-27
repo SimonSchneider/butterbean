@@ -36,6 +36,7 @@ import { Link, navigate, useSearch } from "../ui/router.tsx";
 import { count, Icon, Screen, Sheet, Stars } from "../ui/widgets.tsx";
 import { useWide } from "../ui/wide.ts";
 import { AtHome, FromHome } from "./AtHome.tsx";
+import { OtherVersions } from "./OtherVersions.tsx";
 import { sharedWith } from "./Lists.tsx";
 import { NewShared } from "./NewShared.tsx";
 import { Days } from "./PlanRecipe.tsx";
@@ -171,6 +172,7 @@ export function Plan(props: { view: "calendar" | "queue" }) {
           )}
         </ul>
       )}
+      <OtherVersions scope={plan.id} />
       {(wide || props.view === "calendar") && <Calendar key={plan.id} plan={plan.id} days={days} now={now} dragging={dragging} />}
       {(wide || props.view === "queue") && <Queue key={`queue ${plan.id}`} plan={plan.id} dragging={dragging} />}
       {open === "plans" && (

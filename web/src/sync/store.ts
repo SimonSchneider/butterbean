@@ -1,7 +1,7 @@
-import { defaults, type RootTypeName, type TypeName, type Types } from "../schema.gen.ts";
+import { defaults, merging, partOf, type RootTypeName, type TypeName, type Types } from "../schema.gen.ts";
 import { Clock, newDeviceId } from "./clock.ts";
 import { merge } from "./merge.ts";
-import type { Entity, Fields, Op, Role, Scope, SyncResponse } from "./protocol.ts";
+import type { Entity, Fields, Json, Op, Role, Scope, SyncResponse } from "./protocol.ts";
 import type { Storage, Update } from "./storage.ts";
 
 /** An entity as the app sees it: every field present, local edits included. */
@@ -123,14 +123,25 @@ export class Store {
     return id;
   }
 
-  /** Changes only the given fields, so edits to others elsewhere survive. */
-  update<T extends TypeName>(row: Row<T>, fields: Partial<Types[T]>): void {
-    this.edit({ type: row.type, id: row.id, scope: row.scope, fields: fields as Fields });
+  /**
+   * Changes only the given fields, so edits to others elsewhere survive. The row
+   * has to be the one that the user saw. If someone else changed the same field
+   * since, the two changes are combined where possible.
+   *
+   * @param how what was added to a quantity or taken away from it, if that's
+   * how it got its new value. It then counts whatever the quantity has become.
+   */
+  update<T extends TypeName>(row: Row<T>, fields: Partial<Types[T]>, how: { add?: Partial<Types[T]>; take?: Partial<Types[T]> } = {}): void {
+    const { type, id, scope } = row;
+    const was = seen(row, (name, value) => name in fields && (fields as Fields)[name] !== value);
+    this.edit({ type, id, scope, fields: fields as Fields, ...(was && { was }), ...(how as Pick<Op, "add" | "take">) });
   }
 
   /** Deleting a root entity deletes everything in its scope, for everyone. */
   remove(row: Row<TypeName>): void {
-    this.edit({ type: row.type, id: row.id, scope: row.scope, fields: { deleted: true } });
+    // So that what someone else changed about a line isn't lost without a word.
+    const was = partOf[row.type] ? seen(row, () => true) : undefined;
+    this.edit({ type: row.type, id: row.id, scope: row.scope, fields: { deleted: true }, ...(was && { was }) });
   }
 
   /** Undoes remove. This doesn't work for root entities. */
@@ -313,7 +324,7 @@ export class Store {
     if (!known) return undefined;
     const { type, scope } = known;
     const entity = { id, type, scope, fields: { ...base?.fields }, stamps: { ...base?.stamps } };
-    for (const op of ops) merge(entity, op.fields, op.stamp);
+    for (const op of ops) merge(entity, op);
     return this.visible(entity, created);
   }
 
@@ -336,4 +347,11 @@ function toRow(e: Pick<Entity, "id" | "type" | "scope" | "fields">): Row<TypeNam
     if (value !== null && name !== "deleted") row[name] = value;
   }
   return row as Row<TypeName>;
+}
+
+/** The row's fields for which edits can be combined. */
+function seen(row: Row<TypeName>, include: (name: string, value: Json) => boolean): Fields | undefined {
+  const all = row as unknown as Fields;
+  const some = Object.keys(merging[row.type] ?? {}).flatMap((name) => (include(name, all[name]!) ? [[name, all[name]!] as const] : []));
+  return some.length > 0 ? Object.fromEntries(some) : undefined;
 }
