@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatClock, ingredientsOfSteps, timesIn } from "../src/recipes/cook.ts";
+import { formatClock, ingredientsOfSteps, needsWork, timesIn } from "../src/recipes/cook.ts";
 import { parseIngredientLines } from "../src/recipes/lines.ts";
 
 const steps = (...texts: string[]) => texts.map((t) => ({ text: t.replace(/^# /, ""), heading: t.startsWith("# ") }));
@@ -34,6 +34,14 @@ test("what could be one of several isn't guessed", () => {
 
 test("an ingredient under a heading belongs to the steps under the same", () => {
   assert.deepEqual(amounts("Mos:\n50 g smör\nSås:\n25 g smör", "# Sås", "Smält smöret.", "# Mos", "Rör i smör."), [["25 g smör"], ["50 g smör"]]);
+});
+
+test("what to do beforehand is in the preparation, or in the line itself", () => {
+  const needs = (...texts: string[]) => texts.filter((text) => needsWork({ text }));
+  const all = ["1 gul lök, skalad och hackad", "2 lime, i klyftor", "400 g tofu (tärnad)", "2 dl kidneybönor, sköljda och avrunna", "1 citron, saften", "3 onions, thinly sliced"];
+  assert.deepEqual(needs(...all), all);
+  assert.deepEqual(needs("1 gul lök", "2 dl riven ost", "2 dl svarta bönor, kokta", "1 vitlöksklyfta (eller 1 tsk hackad vitlök)", "1 pkt fisk (ca 4 bitar)", "smör, till stekning"), []);
+  assert.equal(needsWork({ text: "1 gul lök", preparation: "finhackad" }), true);
 });
 
 test("times become timers", () => {

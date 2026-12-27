@@ -108,7 +108,7 @@ People edit ingredients and steps as text, one per line. Saving compares the tex
 
 An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](../web/src/recipes/ingredient.ts) works out `quantity`, `unit`, `name` and `note` from it, in Swedish and English, and they are always saved together. Units have one spelling, so "2 msk" and "2 tablespoons" both have the unit `tbsp`. Use these fields for calculations. The server can't read a text, so when an agent changes one, it clears the other fields. Go through `allIngredients`, which reads the text again if they're empty.
 
-An ingredient's `preparation` is what to do with it before cooking, such as "finhackad". It comes after `>` where people edit the recipe, and shows under the ingredient on the screen to cook from. It doesn't go for what a rule uses instead.
+An ingredient's `preparation` is what to do with it before cooking, such as "finhackad". It comes after `>` where people edit the recipe, and shows in the list of what to prepare on the screen to cook from. It doesn't go for what a rule uses instead.
 
 Websites describe their recipes as schema.org data, most as JSON-LD and some as microdata. [microdata.go](../internal/webimport/microdata.go) turns the second into the form of the first, so [parse.go](../internal/webimport/parse.go) reads both the same way.
 
@@ -146,13 +146,14 @@ A recipe's `photo` field holds the id of its photo, and syncs like any field. Th
 
 On the server, photos are in the database, so a backup is one file. Anyone signed in can get a photo by its id, but ids are random and only found in recipes. The server deletes a photo when no recipe has had it for 30 days.
 
-[Cook.tsx](../web/src/screens/Cook.tsx) is the screen to cook from: all steps at once, to tick off in any order. [cook.ts](../web/src/recipes/cook.ts) reads from a step's text which ingredients it needs and which times are worth a timer. An ingredient goes with the first step that mentions it, and what could be one of several isn't guessed. Ingredients are ticked twice, as people first take everything out and then prepare it: half a bean is on the counter, and a full one is prepared. How far someone got stays on the device for twelve hours. Timers only ring while the screen is open, so it keeps the phone awake. Finishing puts a meal on today's calendar, unless the recipe is planned for today already.
+[Cook.tsx](../web/src/screens/Cook.tsx) is the screen to cook from: all steps at once, to tick off in any order. [cook.ts](../web/src/recipes/cook.ts) reads from a step's text which ingredients it needs and which times are worth a timer. An ingredient goes with the first step that mentions it, and what could be one of several isn't guessed. Before the steps come two lists of ingredients, as people first take everything out and then prepare it. The one to prepare only has those with a `preparation`, or with one in the line itself, as in "1 lök, hackad" (`needsWork`). A phone shows one of the three at a time, and a wide screen has the steps next to a list. How far someone got stays on the device for twelve hours. Timers only ring while the screen is open, so it keeps the phone awake. Finishing puts a meal on today's calendar, unless the recipe is planned for today already.
 
 ## Meal plans
 
 A `plan` is a root, so it's shared like a list. In its scope are `meal`s, each on a day, and the queue: `queued` recipes that someone wants to cook some time. [plan.ts](../web/src/plan.ts) reads and writes both.
 
 - **Days** are text such as "2026-12-24", never times. Weeks start on Monday.
+- **The week on screen** is the one in the address, or else the last one opened on this device, from [session.ts](../web/src/session.ts). This week isn't remembered, and neither is a week that has gone by since, so the plan moves on by itself.
 - **The queue** has a recipe once, as the id of a `queued` follows from the plan and the recipe. Use `enqueue` to put a recipe there. Planning a recipe takes it out.
 - **The past is the record of what was cooked.** A meal counts as cooked once its day has come, so nobody has to tick anything. People remove or move what they didn't cook. `lastCooked` answers when each recipe was last cooked, over all plans the user sees.
 - **Shopping** for a week adds the ingredients of its remaining meals with the same step as a single recipe, scaled to the planned servings. A meal's `shoppedAt` says that this was done, so its ingredients start unticked the next time.

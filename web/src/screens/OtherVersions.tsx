@@ -16,8 +16,10 @@ export function OtherVersions(props: { scope: string; about?: string }) {
         {found.map((c) => (
           <li key={c.row.id}>
             {c.label && <small>{c.label}</small>}
-            <p class="kept">{c.now === undefined ? "Deleted" : c.now || "Nothing"}</p>
-            <p class="other">
+            <p>
+              <span class="hint">Now:</span> {c.now === undefined ? "deleted" : c.now || "nothing"}
+            </p>
+            <p>
               <span class="hint">Other version:</span> {c.other}
             </p>
             <div>

@@ -15,7 +15,7 @@ test("a recipe is cooked offline, with its steps in any order", async ({ browser
   await page.getByRole("link", { name: "Write a recipe" }).click();
   await page.getByLabel("Name").fill("Fish and mash");
   await page.getByLabel("Makes").fill("4");
-  await page.getByLabel(/^Ingredients/).fill("1 kg potatoes\n400 g salmon\n1 dl milk");
+  await page.getByLabel(/^Ingredients/).fill("# Mash\n1 kg potatoes > peeled\n1 dl milk\n# Fish\n400 g salmon");
   await page.getByLabel(/^Steps/).fill("# Mash\nBoil the potatoes for 20 minutes.\nMash them with the milk.\n# Fish\nBake the salmon for 15 minutes.");
   await page.getByRole("button", { name: "Save recipe" }).click();
   await synced(page);
@@ -24,22 +24,27 @@ test("a recipe is cooked offline, with its steps in any order", async ({ browser
   // Twice as much, as it was on the recipe.
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("link", { name: "Cook" }).click();
+
+  // First everything is taken out.
+  const stages = page.getByRole("group", { name: "Stages" });
+  const out = page.getByRole("list", { name: "Ingredients" });
+  await expect(out.getByRole("listitem")).toHaveText(["Mash", "2 kg potatoes", "2 dl milk", "Fish", "800 g salmon"]);
+  await out.getByText("potatoes").click();
+  await out.getByText("salmon").click();
+  await expect(page.getByLabel("2 of 3 taken out")).toBeVisible();
+  // Then what needs it is prepared.
+  await page.getByRole("button", { name: "Start preparing" }).click();
+  const work = page.getByRole("list", { name: "To prepare" });
+  await expect(work.getByRole("listitem")).toHaveText(["Mash", /2 kg potatoes\s*peeled/]);
+  await expect(work.getByRole("checkbox")).not.toBeChecked();
+  await work.getByText("potatoes").click();
+  await expect(page.getByLabel("1 of 1 prepared")).toBeVisible();
+  await page.getByRole("button", { name: "Start cooking" }).click();
+
   const mash = page.getByRole("region", { name: "Mash" }).getByRole("listitem");
   const fish = page.getByRole("region", { name: "Fish" }).getByRole("listitem");
   await expect(mash).toHaveText([/Boil the potatoes.*2 kg potatoes/, /Mash them.*2 dl milk/]);
   await expect(fish).toHaveText([/800 g salmon/]);
-
-  // Everything is taken out first, and then prepared.
-  const potatoes = page.getByRole("checkbox", { name: "2 kg potatoes" });
-  const salmon = page.getByRole("checkbox", { name: "800 g salmon" });
-  await page.getByRole("list", { name: "Ingredients" }).getByText("potatoes").click();
-  await expect(potatoes).toBeChecked({ indeterminate: true });
-  await expect(page.getByText("1 of 3 taken out")).toBeVisible();
-  await page.getByRole("list", { name: "Ingredients" }).getByText("salmon").click();
-  await page.getByRole("list", { name: "Ingredients" }).getByText("milk").click();
-  await page.getByRole("list", { name: "Ingredients" }).getByText("potatoes").click();
-  await expect(potatoes).toBeChecked();
-  await expect(page.getByText("Everything’s out, 1 of 3 prepared")).toBeVisible();
 
   // The last step first, while the first one's timer runs.
   await mash.getByRole("button", { name: "Start a timer for 20 minutes" }).click();
@@ -58,15 +63,10 @@ test("a recipe is cooked offline, with its steps in any order", async ({ browser
   await page.reload();
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   await expect(timers).toHaveCount(1);
-  await expect(potatoes).toBeHidden(); // the list is open only at the start
-  await page.getByText("Ingredients", { exact: true }).click();
-  await expect(potatoes).toBeChecked();
-  await expect(salmon).toBeChecked({ indeterminate: true });
-  // A third tap takes it back.
-  await page.getByRole("list", { name: "Ingredients" }).getByText("potatoes").click();
-  await expect(potatoes).not.toBeChecked();
-  await expect(potatoes).not.toBeChecked({ indeterminate: true });
-  await expect(page.getByText("2 of 3 taken out")).toBeVisible();
+  await stages.getByRole("button", { name: "Gather" }).click();
+  await expect(out.getByRole("checkbox", { name: "potatoes" })).toBeChecked();
+  await expect(out.getByRole("checkbox", { name: "milk" })).not.toBeChecked();
+  await stages.getByRole("button", { name: "Cook" }).click();
   await page.getByRole("link", { name: "Back" }).click();
   await page.getByRole("link", { name: "Continue cooking" }).click();
   await fish.getByText("Bake the salmon").click();

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import {
   addDays,
   addMeal,
@@ -28,6 +28,7 @@ import {
 import { describeNeeds, homeFirst, needsByRecipe, thereNow } from "../recipes/home.ts";
 import { formatMinutes, ratings } from "../recipes/recipes.ts";
 import { maxLength } from "../schema.gen.ts";
+import { savedWeek, saveWeek } from "../session.ts";
 import { suggest } from "../suggest.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useStore } from "../ui/context.tsx";
@@ -36,9 +37,9 @@ import { Link, navigate, useSearch } from "../ui/router.tsx";
 import { count, Icon, Screen, Sheet, Stars } from "../ui/widgets.tsx";
 import { useWide } from "../ui/wide.ts";
 import { AtHome, FromHome } from "./AtHome.tsx";
-import { OtherVersions } from "./OtherVersions.tsx";
 import { sharedWith } from "./Lists.tsx";
 import { NewShared } from "./NewShared.tsx";
+import { OtherVersions } from "./OtherVersions.tsx";
 import { Days } from "./PlanRecipe.tsx";
 import { canShop, Shopping } from "./Shopping.tsx";
 
@@ -98,7 +99,7 @@ export function Plan(props: { view: "calendar" | "queue" }) {
   const wide = useWide();
   const [dragged, setDragged] = useState<Dragged>();
   const now = today();
-  const days = weekOf(askedDay(useSearch()) ?? now);
+  const [days, showWeek] = useWeek(now);
   const [open, setOpen] = useState<"plans" | "new">();
   const plan = currentPlan(store);
   const creating = open === "new" && (
@@ -147,7 +148,7 @@ export function Plan(props: { view: "calendar" | "queue" }) {
             <Icon name="people" />
           </button>
           {/* Last, so that it stays under the pointer while the button to shop comes and goes. */}
-          {wide && <WeekChoice days={days} now={now} />}
+          {wide && <WeekChoice days={days} now={now} onShow={showWeek} />}
         </>
       }
     >
@@ -173,7 +174,7 @@ export function Plan(props: { view: "calendar" | "queue" }) {
         </ul>
       )}
       <OtherVersions scope={plan.id} />
-      {(wide || props.view === "calendar") && <Calendar key={plan.id} plan={plan.id} days={days} now={now} dragging={dragging} />}
+      {(wide || props.view === "calendar") && <Calendar key={plan.id} plan={plan.id} days={days} now={now} onShow={showWeek} dragging={dragging} />}
       {(wide || props.view === "queue") && <Queue key={`queue ${plan.id}`} plan={plan.id} dragging={dragging} />}
       {open === "plans" && (
         <Sheet title="Meal plans" onClose={() => setOpen(undefined)}>
@@ -226,30 +227,51 @@ function askedDay(search: string): string | undefined {
   return isDay(day) ? day : undefined;
 }
 
-const showWeek = (day: string | undefined) => navigate(day ? `/plan?day=${day}` : "/plan", { replace: true });
+/** The week to show, and how to show the one of another day. Without a day in the address, it's the last one opened. */
+function useWeek(now: string): [days: string[], show: (day: string) => void] {
+  const asked = askedDay(useSearch());
+  const [last, setLast] = useState(() => savedWeek(now));
+  const open = (day: string) => {
+    saveWeek(day, now);
+    setLast(savedWeek(now));
+  };
+  useEffect(() => {
+    if (asked) open(asked);
+  }, [asked]);
+  const show = (day: string) => {
+    open(day);
+    navigate(weekOf(day).includes(now) ? "/plan" : `/plan?day=${day}`, { replace: true });
+  };
+  return [weekOf(asked ?? last ?? now), show];
+}
 
 interface Week {
   days: string[];
   now: string;
 }
 
-function WeekChoice({ days, now }: Week) {
+interface Turning {
+  /** Shows the week of a day. */
+  onShow: (day: string) => void;
+}
+
+function WeekChoice({ days, now, onShow }: Week & Turning) {
   const isNow = days.includes(now);
   const [first, last] = [days[0]!, days[6]!];
   const from = formatDay(first, "short");
   return (
     <div class="week">
-      <button type="button" class="icon-button" aria-label="Previous week" onClick={() => showWeek(addDays(days[0]!, -7))}>
+      <button type="button" class="icon-button" aria-label="Previous week" onClick={() => onShow(addDays(first, -7))}>
         <Icon name="back" />
       </button>
-      <button type="button" disabled={isNow} onClick={() => showWeek(undefined)}>
-        <span role="status">
-          {/* The year once, if it's the same. */}
-          {first.slice(0, 4) === last.slice(0, 4) ? from.replace(/ \d{4}$/, "") : from} – {formatDay(last, "short")}
-        </span>
-        <small>{isNow ? "This week" : "Back to this week"}</small>
+      <span role="status">
+        {/* The year once, if it's the same. */}
+        {first.slice(0, 4) === last.slice(0, 4) ? from.replace(/ \d{4}$/, "") : from} – {formatDay(last, "short")}
+      </span>
+      <button type="button" class="this-week" disabled={isNow} onClick={() => onShow(now)}>
+        This week
       </button>
-      <button type="button" class="icon-button" aria-label="Next week" onClick={() => showWeek(addDays(days[0]!, 7))}>
+      <button type="button" class="icon-button" aria-label="Next week" onClick={() => onShow(addDays(first, 7))}>
         <Icon name="next" />
       </button>
     </div>
@@ -284,10 +306,10 @@ function ShopForWeek({ plan, days, now }: Week & { plan: string }) {
   );
 }
 
-function Calendar(props: Week & { plan: string; dragging: Dragging | undefined }) {
+function Calendar(props: Week & Turning & { plan: string; dragging: Dragging | undefined }) {
   const store = useStore();
   const wide = useWide();
-  const { days, now, dragging } = props;
+  const { days, now, onShow, dragging } = props;
   const [adding, setAdding] = useState<string>();
   const [editing, setEditing] = useState<string>();
   const meals = mealsByDay(store, props.plan);
@@ -313,8 +335,8 @@ function Calendar(props: Week & { plan: string; dragging: Dragging | undefined }
   const meal = editing ? store.get("meal", editing) : undefined;
   return (
     <>
-      {!wide && <WeekChoice days={days} now={now} />}
-      {wide ? <div class="days columns-of-days">{shown}</div> : <Weeks onTurn={(weeks) => showWeek(addDays(days[0]!, 7 * weeks))}>{shown}</Weeks>}
+      {!wide && <WeekChoice days={days} now={now} onShow={onShow} />}
+      {wide ? <div class="days columns-of-days">{shown}</div> : <Weeks onTurn={(weeks) => onShow(addDays(days[0]!, 7 * weeks))}>{shown}</Weeks>}
       {!wide && <ShopForWeek plan={props.plan} days={days} now={now} />}
       {adding && <AddMeal plan={props.plan} day={adding} onClose={() => setAdding(undefined)} />}
       {meal && <EditMeal key={meal.id} meal={meal} onClose={() => setEditing(undefined)} />}
