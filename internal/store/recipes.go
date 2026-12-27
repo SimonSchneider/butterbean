@@ -618,33 +618,56 @@ func (s *Store) Ingredients(ctx context.Context, userID string) (IngredientList,
 			return err
 		}
 		out.Categories = append(out.Categories, own...)
-		chosen, err := collect(ctx, tx, scanEntity, visible+`e.type = 'ingredientCategory' ORDER BY e.fields ->> 'at', e.id`, userID)
+		chosen, err := collect(ctx, tx, scanEntity, visible+`e.type = 'ingredientCategory' ORDER BY e.fields ->> 'at', e.id DESC`, userID)
 		if err != nil {
 			return err
 		}
 		categories := map[string]string{}
 		for _, c := range chosen { // the latest choice counts
-			categories[sameName(text(c, "name"))] = cmp.Or(text(c, "category"), text(c, "categoryName"))
+			name := text(c, "name")
+			category := cmp.Or(text(c, "category"), text(c, "categoryName"))
+			categories[sameName(name)] = category
+			// Earlier versions could suggest a whole line as a category key.
+			if parsed := ingredientName(name); parsed != "" {
+				categories[sameName(parsed)] = category
+			}
 		}
-		uses, err := collect(ctx, tx, func(r *sql.Rows, u *IngredientUse) error { return r.Scan(&u.Name, &u.Recipes) }, `
-			SELECT coalesce(nullif(e.fields ->> 'name', ''), e.fields ->> 'text', '') AS name, count(DISTINCT e.fields ->> 'recipe')
+		rows, err := tx.QueryContext(ctx, `
+			SELECT coalesce(e.fields ->> 'name', ''), coalesce(e.fields ->> 'text', ''), e.fields ->> 'recipe'
 			FROM entities e
 			WHERE e.scope_id IN (SELECT scope_id FROM access WHERE user_id = ?)
 			  AND e.type = 'ingredient' AND NOT e.deleted AND NOT coalesce(e.fields ->> 'heading', 0)
-			GROUP BY name`, userID)
+			  AND e.fields ->> 'recipe' IS NOT NULL
+			ORDER BY e.fields ->> 'recipe', e.id`, userID)
 		if err != nil {
 			return err
 		}
+		defer rows.Close()
 		at := map[string]int{}
-		for _, u := range uses {
-			key := sameName(u.Name)
-			if i, ok := at[key]; ok {
-				out.Ingredients[i].Recipes += u.Recipes
-			} else if key != "" {
-				at[key] = len(out.Ingredients)
-				u.Category = categories[key]
-				out.Ingredients = append(out.Ingredients, u)
+		// Different lines in the same recipe can name the same ingredient.
+		last := map[string]string{}
+		for rows.Next() {
+			var name, line, recipe string
+			if err := rows.Scan(&name, &line, &recipe); err != nil {
+				return err
 			}
+			if name == "" {
+				name = ingredientName(line)
+			}
+			key := sameName(name)
+			if key == "" || last[key] == recipe {
+				continue
+			}
+			last[key] = recipe
+			if i, ok := at[key]; ok {
+				out.Ingredients[i].Recipes++
+			} else {
+				at[key] = len(out.Ingredients)
+				out.Ingredients = append(out.Ingredients, IngredientUse{Name: name, Recipes: 1, Category: categories[key]})
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
 		}
 		slices.SortFunc(out.Ingredients, func(a, b IngredientUse) int {
 			return cmp.Or(cmp.Compare(b.Recipes, a.Recipes), cmp.Compare(a.Name, b.Name))

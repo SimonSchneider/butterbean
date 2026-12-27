@@ -390,3 +390,29 @@ test("a device with data from before bundles keeps all of it", async () => {
   assert.equal(store.get("list", list)?.name, "Food");
   assert.deepEqual([store.unsyncedCount, store.clock.offset, store.cursors()[list]], [1, 5, 7]);
 });
+
+test("a failed device write blocks reload until the edits are saved", async () => {
+  const name = crypto.randomUUID();
+  const storage = await Storage.open(name);
+  const store = await Store.open(name, storage);
+  const list = store.createRoot("list", { name: "Food" });
+  await store.saved();
+  const write = storage.addOps.bind(storage);
+  const problem = new DOMException("Test quota exceeded", "QuotaExceededError");
+  const errors: unknown[] = [];
+  store.onSaveError = (e) => errors.push(e);
+  storage.addOps = async () => { throw problem; };
+  store.create("listItem", list, { name: "Milk" });
+  await assert.rejects(store.saved(), problem);
+  assert.deepEqual(errors, [problem]);
+  assert.equal((await Store.open(name, await Storage.open(name))).all("listItem").length, 0);
+  assert.equal(store.all("listItem").length, 1);
+  assert.equal(store.pending().length, 1); // only the saved list
+  await store.reload();
+  await assert.rejects(store.saved(), problem);
+  storage.addOps = write;
+  await store.retrySave();
+  await store.saved();
+  assert.equal(store.pending().length, 2);
+  assert.equal((await Store.open(name, await Storage.open(name))).all("listItem")[0]!.name, "Milk");
+});

@@ -76,17 +76,28 @@ export function cleanTags(names: string[]): string[] {
 /** Tags that differ only in upper and lower case are the same. */
 export const tagKey = (name: string) => name.toLowerCase();
 
-/** Every tag on any recipe, the most used first, by tagKey. */
-export function allTags(store: Store): Map<string, string> {
+/** Offline edits can create several spellings or duplicate rows for the same tag. */
+export function tagUsage(store: Store, book?: string) {
+  const tagsOf = new Map<string, Set<string>>();
   const uses = new Map<string, { name: string; count: number }>();
-  for (const { recipe, name } of store.all("recipeTag")) {
-    if (!recipe || !name) continue;
-    const known = uses.get(tagKey(name));
+  for (const { recipe, name } of store.all("recipeTag", book)) {
+    if (!recipe || !name || !store.get("recipe", recipe)) continue;
+    const key = tagKey(name);
+    const tags = tagsOf.get(recipe) ?? new Set<string>();
+    if (tags.has(key)) continue;
+    tags.add(key);
+    tagsOf.set(recipe, tags);
+    const known = uses.get(key);
     if (known) known.count++;
-    else uses.set(tagKey(name), { name, count: 1 });
+    else uses.set(key, { name, count: 1 });
   }
   const sorted = [...uses].sort(([a, x], [b, y]) => y.count - x.count || a.localeCompare(b));
-  return new Map(sorted.map(([key, { name }]) => [key, name]));
+  return { tagsOf, uses: new Map(sorted) };
+}
+
+/** Every tag on any recipe, the most used first, by tagKey. */
+export function allTags(store: Store): Map<string, string> {
+  return new Map([...tagUsage(store).uses].map(([key, { name }]) => [key, name]));
 }
 
 /** The tag as it's spelled on other recipes. */

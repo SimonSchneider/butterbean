@@ -38,6 +38,7 @@ export interface Scope {
   members: number;
   /** Which of the user's households it is shared with. */
   households: string[];
+  /** Opaque server checkpoint. Only send it back for this scope. */
   cursor: number;
 }
 

@@ -66,8 +66,8 @@ type ScopeState struct {
 	Role       Role     `json:"role"`
 	Members    int      `json:"members"`    // people with access, however they got it
 	Households []string `json:"households"` // the user's households it is shared with
-	Cursor     int64    `json:"cursor"`
-	Reset      bool     `json:"reset"` // forget the scope's entities before applying changes
+	Cursor     int64    `json:"cursor"`     // opaque, echoed by the device on its next sync
+	Reset      bool     `json:"reset"`      // forget the scope's entities before applying changes
 }
 
 // Entity is the merged state of a synced entity.
@@ -300,35 +300,74 @@ func (s *Store) pull(ctx context.Context, tx *sql.Tx, userID string, cursors map
 		return err
 	}
 
+	// Most scopes share the same position, so resolve each cursor only once.
+	positions := map[int64]int64{0: 0}
+	handles := map[int64]int64{0: 0}
 	room := pageSize
 	for i := range res.Scopes {
 		sc := &res.Scopes[i]
-		sc.Cursor = cursors[sc.ID]
-		if sc.Cursor <= 0 || sc.Cursor > seq { // new to the device, or the database was restored from a backup
-			sc.Cursor = 0
-			sc.Reset = true
+		cursor := cursors[sc.ID]
+		after, known := positions[cursor]
+		if !known {
+			err := tx.QueryRowContext(ctx, `SELECT seq FROM sync_cursors WHERE cursor = ?`, cursor).Scan(&after)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			positions[cursor] = after
+			if after > 0 {
+				handles[after] = cursor
+			}
 		}
+		// Missing, legacy and expired cursors, and cursors from a discarded
+		// branch of a restored database, all need a new snapshot.
+		sc.Reset = after == 0
 		// One more than fits tells a full page from the end.
 		found, err := collect(ctx, tx, scanEntity, `
 			SELECT id, type, scope_id, seq, fields, stamps FROM entities
 			WHERE scope_id = ? AND seq > ? AND NOT (deleted AND ?)
-			ORDER BY seq LIMIT ?`, sc.ID, sc.Cursor, sc.Reset, room+1)
+			ORDER BY seq LIMIT ?`, sc.ID, after, sc.Reset, room+1)
 		if err != nil {
 			return err
 		}
+		next := seq
 		if len(found) > room {
 			found = found[:room]
 			res.More = true
+			next = after
 			if room > 0 {
-				sc.Cursor = found[room-1].seq
+				next = found[room-1].seq
 			}
-		} else {
-			sc.Cursor = seq
 		}
+		if _, ok := handles[next]; !ok {
+			handle, err := s.cursorFor(ctx, tx, next)
+			if err != nil {
+				return err
+			}
+			handles[next] = handle
+		}
+		sc.Cursor = handles[next]
 		room -= len(found)
 		res.Changes = append(res.Changes, found...)
 	}
 	return nil
+}
+
+// Keep the wire format numeric for existing clients. Bit 52 keeps new
+// cursors away from old sequence numbers, with 52 random bits below it.
+func (s *Store) cursorFor(ctx context.Context, tx *sql.Tx, seq int64) (int64, error) {
+	var cursor int64
+	err := tx.QueryRowContext(ctx, `SELECT cursor FROM sync_cursors WHERE seq = ?`, seq).Scan(&cursor)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return cursor, err
+	}
+	now := s.now()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_cursors WHERE issued_at < ?`, now.Add(-90*24*time.Hour).UnixMilli()); err != nil {
+		return 0, err
+	}
+	err = tx.QueryRowContext(ctx, `
+		INSERT INTO sync_cursors (seq, cursor, issued_at)
+		VALUES (?, (1 << 52) | (random() & ((1 << 52) - 1)), ?) RETURNING cursor`, seq, now.UnixMilli()).Scan(&cursor)
+	return cursor, err
 }
 
 func scanEntity(r *sql.Rows, e *Entity) error {

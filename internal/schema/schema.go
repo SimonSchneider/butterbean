@@ -113,7 +113,8 @@ var Types = []Type{
 		{Name: "item", Kind: Ref},
 		{Name: "source", Kind: Ref}, // the meal it was added for, or the recipe if that wasn't planned
 		{Name: "ingredient", Kind: Ref},
-		{Name: "recipe", Kind: Ref}, // whose ingredient it is, which may be a part of the one that's cooked
+		{Name: "recipe", Kind: Ref},            // whose ingredient it is, which may be a part of the one that's cooked
+		{Name: "name", Kind: String, Max: 200}, // the product as added, before combining with other items
 		{Name: "quantity", Kind: String, Max: 100},
 		{Name: "note", Kind: String},
 	}},

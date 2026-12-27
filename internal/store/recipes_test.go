@@ -1,8 +1,12 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -306,5 +310,63 @@ func TestAgentTokens(t *testing.T) {
 	f.must(f.RemoveAgent(f.Context(), anna.user, agents[0].ID))
 	if valid(third.Access) {
 		t.Fatal("it should be gone")
+	}
+}
+
+func TestIngredientNameAfterRewrite(t *testing.T) {
+	f := newFixture(t)
+	d := f.cook()
+	before := f.recipe(d)
+	_, _, err := f.UpdateRecipe(f.Context(), d.user, RecipeChange{
+		ID: stewID, Version: before.Version, Ingredients: ptr([]LineChange{{ID: onionID, Text: "300 g flour"}, {ID: saltID, Text: "salt"}, {Text: "1 cup flour, sifted"}}),
+	})
+	f.must(err)
+	check := func(want string) {
+		t.Helper()
+		list, err := f.Ingredients(f.Context(), d.user)
+		f.must(err)
+		if len(list.Ingredients) != 2 || !slices.Contains(list.Ingredients, IngredientUse{Name: "flour", Recipes: 1, Category: want}) {
+			t.Fatalf("expected one flour entry with category %q, got %+v", want, list.Ingredients)
+		}
+	}
+	check("")
+	// A choice from an older version may have the quantity in its name.
+	d.push(f.op("tastes", "tastes-001", "tastes-001", `{"name":"Only me"}`),
+		f.op("ingredientCategory", "tastes-001", "choice-001", `{"name":"300 g flour","category":"baking","at":1}`))
+	check("baking")
+	_, err = f.ChooseCategories(f.Context(), d.user, "", []CategoryChoice{{"flour", "other"}})
+	f.must(err)
+	check("other")
+}
+
+func TestIngredientCategoryNames(t *testing.T) {
+	b, err := os.ReadFile("../../testdata/ingredient-names.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases [][2]string
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if got := ingredientName(c[0]); got != c[1] {
+			t.Errorf("%q gave %q, want %q", c[0], got, c[1])
+		}
+	}
+}
+
+func TestIngredientUnitsMatchTheApp(t *testing.T) {
+	src, err := os.ReadFile("../../web/src/recipes/ingredient.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, units, _ := strings.Cut(string(src), "const units: Record<string, string> = {")
+	units, _, _ = strings.Cut(units, "}")
+	var names []string
+	for _, m := range regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(units, -1) {
+		names = append(names, strings.Fields(m[1])...)
+	}
+	if !slices.Equal(names, strings.Fields(ingredientUnits)) {
+		t.Errorf("ingredientUnits should match %q", names)
 	}
 }

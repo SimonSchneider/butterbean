@@ -84,7 +84,16 @@ export function Screen(props: {
 
 function SyncBanner() {
   const { status } = useApp();
-  const waiting = useStore().unsyncedCount;
+  const store = useStore();
+  const waiting = store.unsyncedCount;
+  if (store.saveFailed) {
+    return (
+      <p class="banner" role="alert">
+        <span>Unsaved changes. Keep this tab open until they’re saved.</span>
+        <button type="button" onClick={() => void store.retrySave()}>Retry</button>
+      </p>
+    );
+  }
   if (status === "signedOut") {
     return (
       <p class="banner" role="status">

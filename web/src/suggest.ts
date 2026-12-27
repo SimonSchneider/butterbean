@@ -295,5 +295,14 @@ export const canStartOver = (store: Store, plan: string): boolean => passedOn(st
 export function startOver(store: Store, plan: string): () => void {
   const before = passedOn(store, plan);
   store.batch(() => before.forEach((s) => store.update(s, { passes: 0 })));
-  return () => store.batch(() => before.forEach((s) => store.update(s, { passes: s.passes })));
+  return () =>
+    store.batch(() => {
+      for (const s of before) {
+        const current = store.get("swipe", s.id);
+        // The same person may have answered again on another device.
+        if (current && current.passes === 0 && current.at === s.at && current.yes === s.yes && current.no === s.no) {
+          store.update(current, { passes: s.passes });
+        }
+      }
+    });
 }

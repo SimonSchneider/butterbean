@@ -348,6 +348,53 @@ test("a recipe's ingredients can be taken off again, but not what others need", 
   assert.equal(store.all("itemPart").length + store.all("itemRecipe").length, 0);
 });
 
+test("undoing a recipe removal preserves later quantities and notes", async () => {
+  const { store, list, recipe } = await withRecipes();
+  const pie = recipe("Pie", "1 egg");
+  const item = lists.addItem(store, list, { name: "egg", quantity: "2" }).id;
+  const current = () => store.get("listItem", item)!;
+  pie.shop();
+  assert.equal(current().quantity, "3");
+  const undo = takeOff(store, pie.id);
+  assert.equal(current().quantity, "2");
+  lists.addItem(store, list, { name: "egg", quantity: "4", note: "organic" });
+  assert.equal(current().quantity, "6");
+  undo();
+  assert.deepEqual([current().quantity, current().note], ["7", "organic"]);
+});
+
+test("undo only adds back the quantity actually removed when another recipe still needs some", async () => {
+  const { store, list, recipe } = await withRecipes();
+  const pie = recipe("Pie", "4 eggs");
+  pie.shop();
+  recipe("Pancakes", "3 eggs").shop();
+  const item = lists.items(store, list)[0]!;
+  store.update(item, { quantity: "5" });
+  const undo = takeOff(store, pie.id);
+  assert.equal(store.get("listItem", item.id)!.quantity, "3");
+  lists.addItem(store, list, { name: "eggs", quantity: "1" });
+  undo();
+  assert.equal(store.get("listItem", item.id)!.quantity, "6");
+});
+
+test("shopping recognizes a changed product, quantity or package even when the ingredient id stays", async () => {
+  const { store, list } = await newList();
+  const original = { name: "Tomater", quantity: "1", note: "400 g" };
+  lists.addItem(store, list, original, { source: "meal", ingredient: "line", recipe: undefined });
+  lists.addItem(store, list, { name: "Tomater", quantity: "2" });
+  const [added] = lists.addedFor(store, ["meal"]);
+  assert.equal(added!.part.name, "Tomater");
+  assert.equal(lists.stillWanted(store, added!, { ...original, name: "tomater" }), true);
+  assert.equal(lists.stillWanted(store, added!, { ...original, name: "äpplen" }), false);
+  assert.equal(lists.stillWanted(store, added!, { ...original, quantity: "2" }), false);
+  assert.equal(lists.stillWanted(store, added!, { ...original, note: "500 g" }), false);
+  // A part from an older app still has its original quantity and the item's name.
+  store.update(added!.part, { name: "" });
+  const [legacy] = lists.addedFor(store, ["meal"]);
+  assert.equal(lists.stillWanted(store, legacy!, original), true);
+  assert.equal(lists.stillWanted(store, legacy!, { ...original, name: "äpplen" }), false);
+});
+
 test("the server hears what was added and taken off, not only the new total", async () => {
   const { store, list, recipe } = await withRecipes();
   const [stew, soup] = [recipe("Stew", "500 g potatis"), recipe("Soup", "300 g potatis")];
@@ -397,8 +444,11 @@ test("notes from a recipe go with it", async () => {
   const add = (source: string, note: string) => lists.addItem(store, list, { name: "Tomater", quantity: "1", note }, { source, ingredient: source, recipe: undefined });
   add("a", "400 g");
   add("b", "500 g");
-  takeOff(store, "a");
+  const undo = takeOff(store, "a");
   assert.deepEqual(lists.items(store, list).map((i) => [i.quantity, i.note]), [["1", "500 g"]]);
+  add("c", "750 g");
+  undo();
+  assert.deepEqual(lists.items(store, list).map((i) => [i.quantity, i.note]), [["3", "500 g, 750 g, 400 g"]]);
 });
 
 test("ingredients can be taken off after items were combined, or the recipe moved", async () => {

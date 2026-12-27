@@ -28,7 +28,11 @@ async function start(): Promise<void> {
   render(<App session={session} />, root);
   restoreScroll();
   followUpdates(async () => {
-    await session.store.saved();
+    try {
+      await session.store.saved();
+    } catch {
+      return false;
+    }
     // A message may offer to undo something, and only a tap lets a timer make a sound again.
     return !session.toasting && !timersRun();
   });

@@ -21,10 +21,11 @@ function forms(word: string): { all: Set<string>; definite: boolean } {
 
 const words = (text: string) => fold(text).match(/\p{L}+/gu) ?? [];
 
-/** What an ingredient is, without its kind: "lök" for "gul lök". */
-function noun(name: string): string {
+/** The noun and the words that distinguish it from others, as in "gul lök". */
+function ingredientWords(name: string) {
   const plain = name.replace(/\s(?:till|för|for|to|i|in|med|with|på|av|of|eller|or)\s.*$/iu, "");
-  return stem(words(plain).at(-1) ?? "");
+  const qualifiers = words(plain).map(stem);
+  return { noun: qualifiers.pop() ?? "", qualifiers };
 }
 
 /** Each line with the heading above it. */
@@ -42,21 +43,26 @@ function underHeadings<T extends Text>(lines: T[]): { line: T; heading: string }
  * the headings. An ingredient that no step names isn't in any.
  */
 export function ingredientsOfSteps<T extends Text & { was?: string }>(steps: Text[], ingredients: T[]): T[][] {
-  const left = new Set(underHeadings(ingredients).map((i) => ({ ...i, noun: noun(parseIngredient(i.line.was ?? i.line.text).name) })));
+  const left = new Set(underHeadings(ingredients).map((i) => ({ ...i, ...ingredientWords(parseIngredient(i.line.was ?? i.line.text).name) })));
   const all = [...left].filter((i) => i.noun);
   return underHeadings(steps).map(({ line, heading }) => {
     const found = new Set<T>();
-    for (const word of words(line.text)) {
+    const tokens = words(line.text);
+    for (const [index, word] of tokens.entries()) {
       const { all: said, definite } = forms(word);
       let hits = all.filter((i) => said.has(i.noun));
       if (hits.length === 0) {
         // "Riset" is the jasminris, if there's no other ris.
         hits = all.filter((i) => [...said].some((w) => (w.length > 3 || (definite && w.length === 3)) && (i.noun.endsWith(w) || i.noun.startsWith(w))));
-        if (hits.length > 1) continue;
       }
       // Both the sauce and the mash may have butter.
       const here = hits.filter((i) => i.heading && i.heading === heading);
-      for (const i of here.length > 0 ? here : hits) if (left.delete(i)) found.add(i.line);
+      if (here.length) hits = here;
+      for (let distance = 1; hits.length > 1 && distance <= index; distance++) {
+        const qualifier = stem(tokens[index - distance]!);
+        hits = hits.filter((i) => i.qualifiers.at(-distance) === qualifier);
+      }
+      if (hits.length === 1 && left.delete(hits[0]!)) found.add(hits[0]!.line);
     }
     return ingredients.filter((i) => found.has(i));
   });

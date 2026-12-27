@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { chosenCategory } from "../src/lists.ts";
 import { diffLines, parseIngredientLines, parseStepLines, toText, type LineRow } from "../src/recipes/lines.ts";
 import {
   createRecipe,
@@ -11,6 +12,7 @@ import {
   readRecipe,
   removeRecipe,
   sortRecipes,
+  tagUsage,
   updateRecipe,
   webAddress,
   type RecipeContent,
@@ -251,4 +253,48 @@ test("recipes are sorted, with what's unknown last", async () => {
   assert.deepEqual(sorted("unrated"), ["Bread", "Apple pie", "Curry", "Dal"]);
   assert.deepEqual(sorted("time"), ["Bread", "Curry", "Apple pie", "Dal"]);
   assert.deepEqual(sorted("cooked"), ["Bread", "Dal", "Apple pie", "Curry"]);
+});
+
+test("a literal greater-than sign survives a title-only edit", async () => {
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Dinners" });
+  const text = "1 l milk (>3% fat)";
+  const id = createRecipe(store, book, { fields: { title: "Milk" }, ingredients: [{ text, heading: false }], steps: [], tags: [] });
+  const before = readRecipe(store, id)!;
+  updateRecipe(store, before, { fields: { title: "New title" }, ingredients: parseIngredientLines(toText(before.ingredients)), steps: [], tags: [] });
+  const line = readRecipe(store, id)!.ingredients[0]!;
+  assert.deepEqual([line.text, line.preparation], [text, ""]);
+});
+
+test("a category assigned to the full ingredient line follows it to shopping", async () => {
+  const store = await newStore();
+  const list = store.createRoot("list", { name: "Groceries" });
+  const scope = store.createRoot("tastes", { name: "Only me" });
+  store.create("ingredientCategory", scope, { name: "300 g flour", category: "other", at: 1 });
+  assert.equal(chosenCategory(store, list, "flour"), list + "-c-other");
+  store.create("ingredientCategory", scope, { name: "flour", category: "baking", at: 2 });
+  assert.equal(chosenCategory(store, list, "flour"), list + "-c-baking");
+});
+
+test("literal comparisons and backslashes round-trip separately from preparation", () => {
+  const text = "1 l milk > 3% fat, path C:\\kitchen \\> 1";
+  const line = { text, heading: false, preparation: "in pieces > 2 cm" };
+  assert.deepEqual(parseIngredientLines(toText([line])), [line]);
+  assert.deepEqual(parseIngredientLines("1 l milk (>3% fat)"), lines("1 l milk (>3% fat)"));
+  assert.deepEqual(parseIngredientLines("1 l milk (fat > 3%)"), lines("1 l milk (fat > 3%)"));
+  assert.deepEqual(parseIngredientLines("1 l milk > 3% fat"), lines("1 l milk > 3% fat"));
+  assert.deepEqual(parseIngredientLines("1 l milk > cold", "import"), lines("1 l milk > cold"));
+  assert.deepEqual(toText(lines("Cook > 10 minutes"), "steps"), "Cook > 10 minutes");
+});
+
+test("tag counts and filters combine alternate spellings once per recipe", async () => {
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Dinners" });
+  const a = createRecipe(store, book, { ...stew, tags: ["Quick"] });
+  store.create("recipeTag", book, { recipe: a, name: "quick" });
+  const b = createRecipe(store, book, { ...stew, tags: ["QUICK"] });
+  const { uses, tagsOf } = tagUsage(store, book);
+  assert.deepEqual([...uses.values()], [{ name: "Quick", count: 2 }]);
+  assert.deepEqual([...tagsOf.get(a)!], ["quick"]);
+  assert.ok(tagsOf.get(b)?.has("quick"));
 });

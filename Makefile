@@ -34,7 +34,7 @@ check: node_modules
 
 test: node_modules
 	go test -race ./...
-	GOOS=js GOARCH=wasm go test -exec="env -i PATH=$$PATH $$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./internal/outbound
+	GOOS=js GOARCH=wasm go test -exec="env -i 'PATH=$$PATH' '$$(go env GOROOT)/lib/wasm/go_js_wasm_exec'" ./internal/outbound
 	npm test --silent
 
 # Browser tests against the real binary. The first time, get a browser with

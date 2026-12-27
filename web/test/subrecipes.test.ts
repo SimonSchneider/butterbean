@@ -1,13 +1,16 @@
 import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { addedFor, takeOff } from "../src/lists.ts";
 import { addMeal, mealsToShop } from "../src/plan.ts";
 import { addAtHome, needsByRecipe } from "../src/recipes/home.ts";
 import { parseIngredientLines, parseStepLines } from "../src/recipes/lines.ts";
 import { createRecipe, moveRecipe, readRecipe, removeRecipe } from "../src/recipes/recipes.ts";
+import { addToList } from "../src/recipes/shopping.ts";
 import { ingredientsByUse, linkSubrecipe, subrecipesOf, unusable, wholeRecipe } from "../src/recipes/subrecipes.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
+import { exportFile, importFile, readExport } from "../src/transfer.ts";
 
 let users = 0;
 
@@ -74,6 +77,36 @@ test("links follow both recipes to another book", async () => {
   assert.deepEqual(show(moved), before);
   assert.equal(store.all("subrecipe").length, 1);
 });
+
+for (const mode of ["copy", "move parent", "move part", "move middle"]) {
+  test("shopping still recognizes nested ingredients after " + mode, async () => {
+    const { store, book, write, pie, pastry } = await kitchen();
+    const flour = write("Blend", "100 g flour");
+    linkSubrecipe(store, pie, pastry);
+    linkSubrecipe(store, pastry, flour);
+    linkSubrecipe(store, pie, flour); // the same ingredient on two different paths
+    const list = store.createRoot("list", { name: "Food" });
+    let dish = pie.id;
+    const lines = () => wholeRecipe(store, dish)!.ingredients.filter((i) => !i.heading);
+    const check = () => assert.deepEqual(addedFor(store, [dish]).map(({ part }) => part.ingredient).sort(), lines().map((i) => i.id).sort());
+    addToList(store, list, lines(), 1, dish);
+    check();
+    if (mode === "copy") {
+      const photos = { read: async () => undefined, restore: async () => {} };
+      const file = await readExport((await exportFile(store, photos, [book, list])).file);
+      const ids = await importFile(store, photos, file, [book, list]);
+      dish = ids.get(pie.id)!;
+    } else {
+      const target = store.createRoot("book", { name: "New" });
+      const moved = moveRecipe(store, mode === "move parent" ? pie : mode === "move middle" ? pastry : flour, target);
+      if (mode === "move parent") dish = moved;
+    }
+    check();
+    takeOff(store, addedFor(store, [dish]).map(({ part }) => part));
+    assert.equal(addedFor(store, [dish]).length, 0);
+    if (mode === "copy") assert.equal(addedFor(store, [pie.id]).length, lines().length);
+  });
+}
 
 test("nothing is made with itself", async () => {
   const { store, pastry, pie, write, show } = await kitchen();

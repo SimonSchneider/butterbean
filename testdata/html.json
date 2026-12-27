@@ -1,4 +1,5 @@
 [
+  { "in": "&#128; &#x91; &#148; &#159;", "out": "€ ‘ ” Ÿ" },
   { "in": "Sm&ouml;r &amp; br&ouml;d, 225&deg;", "out": "Smör & bröd, 225°" },
   { "in": "R&amp;ouml;r", "out": "Rör" },
   { "in": "&frac12;&nbsp;dl, 2&ndash;3&thinsp;g cr&egrave;me", "out": "½ dl, 2–3 g crème" },

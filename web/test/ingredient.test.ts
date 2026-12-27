@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { countsServings, lookupName, servingOf, parseIngredient, parseServings, scaleIngredient, splitAmount, toItem } from "../src/recipes/ingredient.ts";
 
@@ -110,4 +111,9 @@ test("splits a line into the amount and the rest", () => {
   assert.deepEqual(splitAmount("1 ½ gul lök, hackad"), { amount: "1 ½", rest: "gul lök, hackad" });
   // Without an amount in front, the line stays whole.
   for (const line of ["salt", "lax 400 g"]) assert.deepEqual(splitAmount(line), { amount: "", rest: line });
+});
+
+test("shopping names agree with the server when an assistant edits a recipe", () => {
+  const cases: [string, string][] = JSON.parse(readFileSync(new URL("../../testdata/ingredient-names.json", import.meta.url), "utf8"));
+  for (const [line, name] of cases) assert.equal(toItem(line, 1).name, name, line);
 });

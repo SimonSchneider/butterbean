@@ -148,7 +148,7 @@ export function parseIngredient(line: string): Ingredient {
   };
 }
 
-/** The ingredients of all recipes, or of those in one book. What an agent wrote is only read here, as the server can't. */
+/** The ingredients of all recipes, or of those in one book. Recover all derived fields for text edited by an agent. */
 export function allIngredients(store: Store, book?: string): Row<"ingredient">[] {
   return store.all("ingredient", book).map((i) => (i.heading || i.name ? i : { ...i, ...parseIngredient(i.text) }));
 }

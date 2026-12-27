@@ -331,3 +331,69 @@ func TestCategoriesAreThoseOfTheApp(t *testing.T) {
 		t.Errorf("got %q, want %q", store.Categories, want)
 	}
 }
+
+func TestAgentOnlyClearsExplicitValues(t *testing.T) {
+	e := newEnv(t)
+	a := e.login("Cook")
+	const book, recipe, ingredient = "book-00001", "dish-00001", "line-00001"
+	line := write("ingredient", book, ingredient, "")
+	line["fields"] = map[string]any{"recipe": recipe, "text": "1 onion", "name": "onion", "preparation": "dice"}
+	dish := write("recipe", book, recipe, "")
+	dish["fields"] = map[string]any{"title": "Test"}
+	for _, r := range a.sync(write("book", book, book, "Kitchen"), dish, line).Results {
+		if r != store.Accepted {
+			t.Fatal(r)
+		}
+	}
+	agent := a.connect()
+	prepare := func(items ...map[string]any) string {
+		return e.use(agent.Access, "set_preparations", map[string]any{"recipe": recipe, "preparations": items}, nil)
+	}
+	choose := func(items ...map[string]any) string {
+		return e.use(agent.Access, "set_ingredient_categories", map[string]any{"choices": items}, nil)
+	}
+	check := func(preparation, category string) {
+		t.Helper()
+		var recipes struct{ Recipes []store.Recipe }
+		if p := e.use(agent.Access, "get_recipes", map[string]any{"ids": []string{recipe}}, &recipes); p != "" {
+			t.Fatal(p)
+		}
+		if got := recipes.Recipes[0].Ingredients[0].Preparation; got != preparation {
+			t.Errorf("preparation became %q, want %q", got, preparation)
+		}
+		var list store.IngredientList
+		if p := e.use(agent.Access, "list_ingredients", nil, &list); p != "" {
+			t.Fatal(p)
+		}
+		if got := list.Ingredients[0].Category; got != category {
+			t.Errorf("category became %q, want %q", got, category)
+		}
+	}
+	if p := choose(map[string]any{"name": "onion", "category": "produce"}); p != "" {
+		t.Fatal(p)
+	}
+	clearPrep := map[string]any{"ingredient": ingredient, "preparation": ""}
+	clearChoice := map[string]any{"name": "onion", "category": ""}
+	for name, problem := range map[string]string{
+		"missing preparation":       prepare(map[string]any{"ingredient": ingredient}),
+		"whitespace preparation":    prepare(map[string]any{"ingredient": ingredient, "preparation": "  "}),
+		"too many categories":       choose(slices.Repeat([]map[string]any{clearChoice}, 201)...),
+		"missing category":          choose(map[string]any{"name": "onion"}),
+		"null preparation in batch": prepare(clearPrep, map[string]any{"ingredient": ingredient, "preparation": nil}),
+		"null category in batch":    choose(clearChoice, map[string]any{"name": "onion", "category": nil}),
+		"no preparations":           prepare(),
+		"no categories":             choose(),
+	} {
+		if problem == "" {
+			t.Errorf("accepted %s", name)
+		}
+	}
+	check("dice", "produce")
+	if p := prepare(clearPrep); p != "" {
+		t.Fatal(p)
+	}
+	if p := choose(clearChoice); p != "" {
+		t.Fatal(p)
+	}
+	check("", "")
+}

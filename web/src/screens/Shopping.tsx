@@ -1,9 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { type Added, addedFor, meaning, takeOff } from "../lists.ts";
+import { type Added, addedFor, meaning, stillWanted, takeOff } from "../lists.ts";
 import { myBranches, offersOn } from "../offers/offers.ts";
 import { stockOf } from "../recipes/home.ts";
-import { scaleIngredient } from "../recipes/ingredient.ts";
+import { scaleIngredient, toItem } from "../recipes/ingredient.ts";
 import { applyRules, type Ruled } from "../recipes/rules.ts";
 import { addToList } from "../recipes/shopping.ts";
 import type { Row, Store } from "../sync/store.ts";
@@ -57,8 +57,17 @@ export function Shopping(props: ShoppingProps) {
   const [chosen, setChosen] = useState(() => localStorage.getItem(LAST_LIST));
   const list = lists.find((l) => l.id === chosen) ?? lists[0];
   const added = new Map<string, Added[]>();
+  const earlier: Added[] = [];
+  const changed = new Set<string>();
+  const current = new Map(dishes.flatMap((d) => d.ingredients.map((i) => [key(d, i), toItem(i.text, d.factor)] as const)));
   for (const a of addedFor(store, dishes.map((d) => d.id))) {
     const k = `${a.part.source} ${a.part.ingredient}`;
+    const now = current.get(k);
+    if (!now || !stillWanted(store, a, now)) {
+      if (a.item.scope === list?.id && !a.item.checked) earlier.push(a);
+      changed.add(k);
+      continue;
+    }
     added.set(k, [...(added.get(k) ?? []), a]);
   }
   /** What of it is on the chosen list, and can be taken off. */
@@ -76,7 +85,7 @@ export function Shopping(props: ShoppingProps) {
   const choiceKey = (k: string) => (isOn(k) ? `${list?.id} ${k}` : k);
   const isTicked = (d: DishToShop, i: Ruled<Row<"ingredient">>) => {
     const k = key(d, i);
-    return choices.get(choiceKey(k)) ?? (isOn(k) || !(added.has(k) || d.shopped || unwanted(i)));
+    return choices.get(choiceKey(k)) ?? (isOn(k) || !(added.has(k) || (d.shopped && !changed.has(k)) || unwanted(i)));
   };
   const toggle = (keys: string[], on: boolean) => setChoices(new Map([...choices, ...keys.map((k) => [choiceKey(k), on] as const)]));
   // What was added stays with its dish, also if it's at home.
@@ -86,15 +95,17 @@ export function Shopping(props: ShoppingProps) {
     dishes.map((d) => ({ ...d, ingredients: d.ingredients.filter((i) => which(d, i)) })).filter((d) => d.ingredients.length > 0);
   const wanted = pick((d, i) => isTicked(d, i) && !isOn(key(d, i)));
   const unneeded = pick((d, i) => !isTicked(d, i) && isOn(key(d, i)));
+  const discarded = earlier.filter(({ part }) => choices.get(part.id) === false);
   const size = (some: typeof wanted) => some.reduce((n, d) => n + d.ingredients.length, 0);
-  const [adding, removing] = [size(wanted), size(unneeded)];
+  const [adding, removing] = [size(wanted), size(unneeded) + discarded.length];
   const save = () => {
     if (!list) return;
     const parts = unneeded.flatMap((d) => d.ingredients.flatMap((i) => onList(key(d, i)).map(({ part }) => part)));
+    parts.push(...discarded.map(({ part }) => part));
     const undo = takeOff(store, parts);
     for (const d of wanted) addToList(store, list.id, d.ingredients, d.factor, d.id);
     const left = new Set(addedFor(store, dishes.map((d) => d.id)).map(({ part }) => part.source));
-    const emptied = new Set(unneeded.map((d) => d.id).filter((id) => !left.has(id)));
+    const emptied = new Set(parts.flatMap(({ source }) => (source && !left.has(source) ? [source] : [])));
     if (wanted.length > 0) props.onShopped?.(new Set(wanted.map((d) => d.id)), true);
     if (emptied.size > 0) props.onShopped?.(emptied, false);
     localStorage.setItem(LAST_LIST, list.id);
@@ -170,6 +181,23 @@ export function Shopping(props: ShoppingProps) {
             </div>
           );
         })}
+        {earlier.length > 0 && (
+          <div class="dish">
+            <h3>Added earlier</h3>
+            <p class="hint">These ingredients changed. Untick earlier amounts to take them off, or keep both.</p>
+            <ul class="items" aria-label="Added earlier">
+              {earlier.map(({ part, item }) => {
+                const title = dishes.find((d) => d.id === part.source)?.title;
+                return (
+                  <Choice key={part.id} checked={choices.get(part.id) ?? true} onChange={(on) => toggle([part.id], on)}>
+                    {[part.quantity, part.name || item.name].filter(Boolean).join(" ")}
+                    {(title || part.note) && <small>{[title, part.note].filter(Boolean).join(" · ")}</small>}
+                  </Choice>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         {stocked.length > 0 && (
           <div class="dish">
             <h3>
