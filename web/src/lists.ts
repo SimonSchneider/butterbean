@@ -2,8 +2,8 @@
 // through here; docs/architecture.md explains the model.
 import { builtIn, guessCategory, type BuiltIn } from "./guess.ts";
 import { nameKey, readName } from "./names.ts";
-import { addQuantities } from "./quantities.ts";
-import { maxLength } from "./schema.gen.ts";
+import { addQuantities, subtractQuantities } from "./quantities.ts";
+import { maxLength, type Types } from "./schema.gen.ts";
 import type { Row, Store } from "./sync/store.ts";
 
 export interface Category {
@@ -393,15 +393,23 @@ export function recipesByItem(store: Store, list: string): Map<string, ForRecipe
 }
 
 const linksOf = (store: Store, item: Row<"listItem">) => store.all("itemRecipe", item.scope).filter((l) => l.item === item.id);
+const partsOf = (store: Store, item: Row<"listItem">) => store.all("itemPart", item.scope).filter((p) => p.item === item.id);
 
 function linkRecipe(store: Store, list: string, item: string, recipe: string, title: string): void {
   const id = itemRecipeId(list, item, recipe);
   if (store.get("itemRecipe", id)?.title !== title) store.put("itemRecipe", id, list, { item, recipe, title });
 }
 
-/** Keeps lists pointing to a recipe that got a new id. */
-export function followRecipeOnLists(store: Store, from: string, to: string): void {
+/** Keeps lists pointing to a recipe that got a new id, as did its ingredients. */
+export function followRecipeOnLists(store: Store, from: string, to: string, ingredients: Map<string, string>): void {
   store.batch(() => {
+    for (const part of store.all("itemPart")) {
+      if ((part.recipe !== from && part.source !== from) || !store.can("editor", part.scope)) continue;
+      store.update(part, {
+        ...(part.source === from && { source: to }),
+        ...(part.recipe === from && { recipe: to, ingredient: ingredients.get(part.ingredient ?? "") ?? part.ingredient }),
+      });
+    }
     for (const link of store.all("itemRecipe")) {
       if (link.recipe !== from || !link.item || !store.can("editor", link.scope)) continue;
       store.remove(link);
@@ -416,24 +424,48 @@ interface NewItem {
   note?: string;
 }
 
+/** What an item is added for. */
+export interface Purpose {
+  /** The meal, or the recipe if that isn't planned. */
+  source: string;
+  ingredient: string;
+  /** The one that the ingredient is in, if this user can see it. */
+  recipe: { id: string; title: string } | undefined;
+}
+
 /**
  * Puts something on a list, possibly for a recipe. If it's there already the
  * quantities are combined, and if it's crossed off it comes back. Its category
- * follows from the name, so there's no need to choose one.
+ * follows from the name, so there's no need to choose one. What was added for
+ * a recipe can be taken off again with takeOff.
  */
-export function addItem(store: Store, list: string, item: NewItem, recipe?: { id: string; title: string }): ReturnType<typeof placeItem> {
-  const placed = placeItem(store, list, item);
-  if (recipe) linkRecipe(store, list, placed.id, recipe.id, recipe.title);
+export function addItem(store: Store, list: string, item: NewItem, purpose?: Purpose): ReturnType<typeof placeItem> {
+  const placed = placeItem(store, list, item, purpose !== undefined);
+  if (purpose) {
+    const { source, ingredient, recipe } = purpose;
+    if (recipe) linkRecipe(store, list, placed.id, recipe.id, recipe.title);
+    const quantity = (item.quantity ?? "").trim().slice(0, maxLength.itemPart.quantity);
+    const note = (item.note ?? "").trim().slice(0, maxLength.itemPart.note);
+    store.create("itemPart", list, { item: placed.id, source, ingredient, recipe: recipe?.id ?? null, ...(quantity && { quantity }), ...(note && { note }) });
+  }
   return placed;
 }
 
-function placeItem(store: Store, list: string, item: NewItem): { id: string; name: string; result: "added" | "combined" | "unchanged" } {
+/** Writes only what's different, and how the quantity came about, so that what others add meanwhile still counts. */
+function setAmount(store: Store, item: Row<"listItem">, fields: Partial<Types["listItem"]>, how: { add?: { quantity: string }; take?: { quantity: string } }): void {
+  const changed = Object.fromEntries(Object.entries(fields).filter(([key, value]) => item[key as keyof Types["listItem"]] !== value));
+  if (Object.keys(changed).length > 0) store.update(item, changed, "quantity" in changed ? how : {});
+}
+
+function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolean): { id: string; name: string; result: "added" | "combined" | "unchanged" } {
   const name = item.name.trim().slice(0, maxLength.listItem.name);
   const quantity = (item.quantity ?? "").trim().slice(0, maxLength.listItem.quantity);
   const note = (item.note ?? "").trim().slice(0, maxLength.listItem.note);
   const all = store.all("listItem", list);
   const open = findSame(store, list, name, all.filter((i) => !i.checked));
   if (open) {
+    // Now that someone wants it anyway, it stays when the recipes don't need it.
+    if (open.forRecipes && !forRecipes) store.update(open, { forRecipes });
     const combined = {
       name: closerName(store, list, open.name, name),
       quantity: addQuantities(open.quantity, quantity),
@@ -446,25 +478,79 @@ function placeItem(store: Store, list: string, item: NewItem): { id: string; nam
       if (category) chooseCategory(store, list, combined.name, category);
       if (at.length > 0) chooseShops(store, list, combined.name, at);
     }
-    const changed = Object.entries(combined).filter(([key, value]) => open[key as keyof typeof combined] !== value);
-    store.update(open, Object.fromEntries(changed), combined.quantity === open.quantity ? {} : { add: { quantity } });
+    setAmount(store, open, combined, { add: { quantity } });
     return { id: open.id, name: combined.name, result: "combined" };
   }
   // Things added in the same millisecond, as from a recipe, keep their order.
   const last = Math.max(0, ...all.map((i) => i.createdAt ?? 0));
   const now = Date.now();
   const createdAt = last >= now && last < now + 1000 ? last + 1 : now;
-  const fields = { name, quantity, note, checked: false, createdAt };
+  const fields = { name, quantity, note, checked: false, createdAt, forRecipes };
   const done = all.find((i) => i.checked && nameKey(meaning(store, i.name, list)) === nameKey(meaning(store, name, list)));
   if (done) {
     store.batch(() => {
       store.update(done, fields);
       // What it was bought for is done.
-      for (const link of linksOf(store, done)) store.remove(link);
+      for (const row of [...linksOf(store, done), ...partsOf(store, done)]) store.remove(row);
     });
     return { id: done.id, name, result: "added" };
   }
-  return { name, id: store.create("listItem", list, { name, createdAt: fields.createdAt, ...(quantity && { quantity }), ...(note && { note }) }), result: "added" };
+  return { name, id: store.create("listItem", list, { name, createdAt: fields.createdAt, ...(quantity && { quantity }), ...(note && { note }), ...(forRecipes && { forRecipes }) }), result: "added" };
+}
+
+/** What of an ingredient is on a list, or was until it was crossed off. */
+export interface Added {
+  part: Row<"itemPart">;
+  item: Row<"listItem">;
+}
+
+/** What was added for a meal or recipe and is still on this user's lists. */
+export function addedFor(store: Store, sources: string[]): Added[] {
+  const wanted = new Set(sources);
+  return store.all("itemPart").flatMap((part) => {
+    const item = part.source && wanted.has(part.source) && part.item ? store.get("listItem", part.item) : undefined;
+    return item ? [{ part, item }] : [];
+  });
+}
+
+/**
+ * Takes off what was added for recipes, and leaves what others need or someone
+ * added by hand. What's crossed off stays, as it's been bought. Returns what
+ * undoes it.
+ */
+export function takeOff(store: Store, parts: Row<"itemPart">[]): () => void {
+  const byItem = new Map<string, Row<"itemPart">[]>();
+  for (const part of parts) if (part.item) byItem.set(part.item, [...(byItem.get(part.item) ?? []), part]);
+  const changed: { item: Row<"listItem">; taken: string }[] = [];
+  const removed: Row<"listItem" | "itemPart" | "itemRecipe">[] = [];
+  store.batch(() => {
+    for (const [id, going] of byItem) {
+      const item = store.get("listItem", id);
+      if (!item || item.checked) continue;
+      const staying = partsOf(store, item).filter((p) => !going.some((g) => g.id === p.id));
+      const needed = staying.reduce((sum, p) => addQuantities(sum, p.quantity), "");
+      const quantity = going.reduce((left, p) => subtractQuantities(left, p.quantity, needed), item.quantity);
+      const sizes = (rows: { note: string }[]) => rows.flatMap((r) => r.note.split(", "));
+      const gone = new Set(sizes(going).filter((s) => !sizes(staying).includes(s)));
+      const note = sizes([item]).filter((s) => !gone.has(s)).join(", ");
+      removed.push(...going, ...linksOf(store, item).filter((l) => going.some((p) => p.recipe === l.recipe) && !staying.some((p) => p.recipe === l.recipe)));
+      if (item.forRecipes && staying.length === 0 && !quantity) removed.push(item);
+      else if (quantity !== item.quantity || note !== item.note) {
+        const taken = going.reduce((sum, p) => addQuantities(sum, p.quantity), "");
+        changed.push({ item, taken });
+        setAmount(store, item, { quantity, note }, { take: { quantity: taken } });
+      }
+    }
+    for (const row of removed) store.remove(row);
+  });
+  return () =>
+    store.batch(() => {
+      for (const { item, taken } of changed) {
+        const now = store.get("listItem", item.id);
+        if (now) setAmount(store, now, { quantity: item.quantity, note: item.note }, { add: { quantity: taken } });
+      }
+      for (const row of removed) store.restore(row);
+    });
 }
 
 /** Combines an item with another one that turns out to be the same. Returns what undoes it. */
@@ -472,16 +558,19 @@ export function combine(store: Store, item: Row<"listItem">): { name: string; un
   const other = !item.checked && findSame(store, item.scope, item.name, items(store, item.scope).filter((i) => !i.checked && i.id !== item.id));
   if (!other) return undefined;
   const links = linksOf(store, item);
+  const parts = partsOf(store, item);
   const before = new Set(linksOf(store, other).map((l) => l.recipe));
   store.batch(() => [item, ...links].forEach((row) => store.remove(row)));
-  const { name } = addItem(store, item.scope, item);
+  const { name } = placeItem(store, item.scope, item, item.forRecipes);
   store.batch(() => {
+    for (const part of parts) store.update(part, { item: other.id });
     for (const { recipe, title } of links) if (recipe) linkRecipe(store, item.scope, other.id, recipe, title);
   });
-  const { quantity, note } = other;
+  const { quantity, note, forRecipes } = other;
   const undo = () =>
     store.batch(() => {
-      store.update(other, { name: other.name, quantity, note });
+      store.update(other, { name: other.name, quantity, note, forRecipes });
+      for (const part of parts) store.update(part, { item: item.id });
       for (const link of linksOf(store, other)) if (!before.has(link.recipe)) store.remove(link);
       for (const row of [item, ...links]) store.restore(row);
     });
@@ -491,7 +580,9 @@ export function combine(store: Store, item: Row<"listItem">): { name: string; un
 /** Takes items off the list, and remembers the ones that were bought. Returns what undoes it. */
 export function removeItems(store: Store, rows: Row<"listItem">[]): () => void {
   const ids = new Set(rows.map((r) => r.id));
-  const links = [...new Set(rows.map((r) => r.scope))].flatMap((list) => store.all("itemRecipe", list)).filter((l) => l.item && ids.has(l.item));
+  const links = [...new Set(rows.map((r) => r.scope))]
+    .flatMap((list) => [...store.all("itemRecipe", list), ...store.all("itemPart", list)])
+    .filter((l) => l.item && ids.has(l.item));
   store.batch(() => {
     for (const item of rows) {
       if (item.checked) store.put("product", productId(item.scope, item.name), item.scope, { name: item.name, boughtAt: Date.now() });
@@ -519,7 +610,7 @@ export function suggestions(store: Store, list: string, text: string, max = 4): 
     .map(([, { name }]) => name);
 }
 
-export { addQuantities };
+export { addQuantities, subtractQuantities };
 
 const units = "x|st|pcs|g|hg|kg|mg|ml|cl|dl|l|msk|tsk|krm|tbsp|tsp|cups?|oz|lbs?|pack|paket|pkt|burk|burkar|can|cans|flaska|flaskor|påse|påsar";
 const leading = new RegExp(`^(\\d+(?:[.,/]\\d+)?)\\s*(?:(${units})\\.?\\s+|\\s)(\\p{L}.*)$`, "iu");

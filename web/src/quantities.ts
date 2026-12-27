@@ -16,16 +16,23 @@ export function addQuantities(a: string, b: string): string {
   return sum.length > maxLength.listItem.quantity ? a : sum;
 }
 
-/** Takes away what has the same unit, down to nothing, and leaves the rest as it is. */
-export function subtractQuantities(from: string, taken: string): string {
+/**
+ * Takes away what has the same unit, down to nothing, but leaves at least
+ * what's needed. That matters if someone lowered the amount by hand. What isn't
+ * there is ignored.
+ */
+export function subtractQuantities(from: string, taken: string, needed = ""): string {
   const parts = split(from);
+  const least = split(needed).map(amount);
   for (const less of split(taken)) {
     const y = amount(less);
     const i = parts.findIndex((p) => (y ? amount(p)?.unit === y.unit : p === less));
     if (i < 0) continue;
-    const left = y ? round(amount(parts[i]!)!.n - y.n) : 0;
-    if (y && left > 0) parts[i] = write(left, y.unit, parts[i]! + less);
-    else parts.splice(i, 1);
+    const now = y ? amount(parts[i]!)!.n : 0;
+    const keep = Math.max(0, ...least.map((l) => (l && l.unit === y?.unit ? l.n : 0)));
+    const left = y ? Math.min(now, Math.max(now - y.n, keep)) : 0;
+    if (round(left) <= 0) parts.splice(i, 1);
+    else if (left !== now) parts[i] = write(left, y!.unit, parts[i]! + less);
   }
   return parts.join(" + ");
 }

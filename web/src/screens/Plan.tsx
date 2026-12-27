@@ -294,11 +294,11 @@ function ShopForWeek({ plan, days, now }: Week & { plan: string }) {
           dishes={toShop.map(({ meal: m, ingredients, factor }) => ({
             id: m.id,
             title: `${titleOf(store, m)}, ${nameDay(m.date)}`,
-            hint: m.shoppedAt ? "On a list already" : undefined,
+            shopped: m.shoppedAt !== null,
             ingredients,
             factor,
           }))}
-          onAdded={(ids) => store.batch(() => toShop.forEach(({ meal: m }) => ids.has(m.id) && store.update(m, { shoppedAt: Date.now() })))}
+          onShopped={(ids, on) => store.batch(() => toShop.forEach(({ meal: m }) => ids.has(m.id) && store.update(m, { shoppedAt: on ? Date.now() : null })))}
           onClose={() => setShopping(false)}
         />
       )}

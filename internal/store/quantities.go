@@ -84,10 +84,11 @@ func subtractQuantities(from, taken string) string {
 			continue
 		}
 		x, _ := readAmount(parts[i])
-		if left := roundQuantity(x.n - y.n); ok && left > 0 {
-			parts[i] = writeAmount(left, y.unit, parts[i]+less)
-		} else {
+		switch left := x.n - y.n; {
+		case !ok || roundQuantity(left) <= 0:
 			parts = slices.Delete(parts, i, i+1)
+		case left != x.n:
+			parts[i] = writeAmount(left, y.unit, parts[i]+less)
 		}
 	}
 	return strings.Join(parts, " + ")

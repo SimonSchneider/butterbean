@@ -256,7 +256,7 @@ async function withRecipes() {
   const book = store.createRoot("book", { name: "Weekdays" });
   const recipe = (title: string, ...texts: string[]) => {
     const id = createRecipe(store, book, { fields: { title }, ingredients: texts.map((text) => ({ text, heading: false })), steps: [], tags: [] });
-    return { id, shop: () => addToList(store, list, store.all("ingredient", book).filter((i) => i.recipe === id), 1) };
+    return { id, shop: () => addToList(store, list, store.all("ingredient", book).filter((i) => i.recipe === id), 1, id) };
   };
   return { store, list, recipe };
 }
@@ -304,4 +304,121 @@ test("combined items are for the recipes of both", async () => {
   assert.deepEqual(purposes(store, list), ["mjölig potatis: Gratin, Mash"]);
   undo();
   assert.deepEqual(purposes(store, list), ["mjölig potatis: Mash", "King Edward: Gratin"]);
+});
+
+test("quantities are taken off again", () => {
+  const cases: [from: string, taken: string, needed: string, left: string][] = [
+    ["800 g", "500 g", "", "300 g"],
+    ["500 g", "500 g", "", ""],
+    ["2 + 500 g", "500 g", "", "2"],
+    ["200 g", "300 g", "", ""],
+    ["1,5 dl", "0,3 dl", "", "1,2 dl"],
+    ["2 påsar", "500 g", "", "2 påsar"],
+    ["a few + 2", "a few", "", "2"],
+    ["", "2", "", ""],
+    // Someone lowered 800 g to 600 g, and another recipe still needs 300 g.
+    ["600 g", "500 g", "300 g", "300 g"],
+    ["200 g", "500 g", "300 g", "200 g"],
+  ];
+  for (const [from, taken, needed, left] of cases) assert.equal(lists.subtractQuantities(from, taken, needed), left, `${from} - ${taken}`);
+});
+
+/** What's on the list, such as "gul lök 2: Soup, Stew". */
+const contents = (store: Store, list: string) => {
+  const recipes = lists.recipesByItem(store, list);
+  return lists.items(store, list).map((i) => `${i.name} ${i.quantity}: ${(recipes.get(i.id) ?? []).map((r) => r.title).join(", ")}`);
+};
+
+const takeOff = (store: Store, ...sources: string[]) => lists.takeOff(store, lists.addedFor(store, sources).map((a) => a.part));
+
+test("a recipe's ingredients can be taken off again, but not what others need", async () => {
+  const { store, list, recipe } = await withRecipes();
+  const [stew, soup] = [recipe("Stew", "500 g potatis", "1 purjolök"), recipe("Soup", "300 g potatis", "2 dl grädde")];
+  stew.shop();
+  soup.shop();
+  const before = contents(store, list);
+  assert.deepEqual(before, ["potatis 800 g: Soup, Stew", "purjolök 1: Stew", "grädde 2 dl: Soup"]);
+  const undo = takeOff(store, stew.id);
+  assert.deepEqual(contents(store, list), ["potatis 300 g: Soup", "grädde 2 dl: Soup"]);
+  assert.equal(lists.addedFor(store, [stew.id]).length, 0);
+  undo();
+  assert.deepEqual(contents(store, list), before);
+  takeOff(store, stew.id, soup.id);
+  assert.deepEqual(contents(store, list), []);
+  assert.equal(store.all("itemPart").length + store.all("itemRecipe").length, 0);
+});
+
+test("the server hears what was added and taken off, not only the new total", async () => {
+  const { store, list, recipe } = await withRecipes();
+  const [stew, soup] = [recipe("Stew", "500 g potatis"), recipe("Soup", "300 g potatis")];
+  stew.shop();
+  const edits = async (f: () => void) => {
+    await store.saved();
+    const sent = store.unsyncedCount;
+    f();
+    await store.saved();
+    return store.pending().slice(sent).flatMap(({ type, was, fields, add, take }) => (type === "listItem" ? [{ was, fields, add, take }] : []));
+  };
+  assert.deepEqual(await edits(soup.shop), [{ was: { quantity: "500 g" }, fields: { quantity: "800 g" }, add: { quantity: "300 g" }, take: undefined }]);
+  let undo = () => {};
+  assert.deepEqual(await edits(() => (undo = takeOff(store, soup.id))), [{ was: { quantity: "800 g" }, fields: { quantity: "500 g" }, add: undefined, take: { quantity: "300 g" } }]);
+  assert.deepEqual(await edits(undo), [{ was: { quantity: "500 g" }, fields: { quantity: "800 g" }, add: { quantity: "300 g" }, take: undefined }]);
+  assert.deepEqual(contents(store, list), ["potatis 800 g: Soup, Stew"]);
+});
+
+test("what someone added or changed by hand stays", async () => {
+  const { store, list, recipe } = await withRecipes();
+  const stew = recipe("Stew", "500 g potatis", "1 purjolök", "2 dl grädde", "1 citron");
+  lists.addItem(store, list, { name: "potatis" }); // before
+  stew.shop();
+  lists.addItem(store, list, { name: "purjolök" }); // and after
+  const [, , cream, lemon] = lists.items(store, list);
+  store.update(cream!, { quantity: "3 dl" });
+  store.update(lemon!, { quantity: "ett nät" });
+  takeOff(store, stew.id);
+  assert.deepEqual(contents(store, list), ["potatis : ", "purjolök : ", "grädde 1 dl: ", "citron ett nät: "]);
+});
+
+test("what's crossed off stays, and starts over when it's needed again", async () => {
+  const { store, list, recipe } = await withRecipes();
+  const [stew, soup] = [recipe("Stew", "1 purjolök"), recipe("Soup", "2 purjolökar")];
+  stew.shop();
+  store.update(lists.items(store, list)[0]!, { checked: true });
+  takeOff(store, stew.id);
+  assert.deepEqual(contents(store, list), ["purjolök 1: Stew"]);
+  soup.shop();
+  assert.equal(lists.addedFor(store, [stew.id]).length, 0);
+  takeOff(store, soup.id);
+  assert.deepEqual(contents(store, list), []);
+});
+
+test("notes from a recipe go with it", async () => {
+  const { store, list } = await newList();
+  const add = (source: string, note: string) => lists.addItem(store, list, { name: "Tomater", quantity: "1", note }, { source, ingredient: source, recipe: undefined });
+  add("a", "400 g");
+  add("b", "500 g");
+  takeOff(store, "a");
+  assert.deepEqual(lists.items(store, list).map((i) => [i.quantity, i.note]), [["1", "500 g"]]);
+});
+
+test("ingredients can be taken off after items were combined, or the recipe moved", async () => {
+  const { store, list, recipe } = await withRecipes();
+  const [mash, gratin] = [recipe("Mash", "1 kg mjölig potatis"), recipe("Gratin", "500 g King Edward")];
+  mash.shop();
+  gratin.shop();
+  lists.chooseSameAs(store, list, "King Edward", "mjölig potatis");
+  const { undo } = lists.combine(store, lists.items(store, list)[1]!)!;
+  undo();
+  takeOff(store, mash.id);
+  assert.deepEqual(contents(store, list), ["King Edward 500 g: Gratin"]);
+  mash.shop();
+  assert.deepEqual(contents(store, list), ["King Edward 500 g + 1 kg: Gratin, Mash"]);
+
+  const moved = moveRecipe(store, store.get("recipe", gratin.id)!, store.createRoot("book", { name: "Party" }));
+  const [part] = lists.addedFor(store, [moved]).map((a) => a.part);
+  assert.equal(store.get("ingredient", part!.ingredient!)?.recipe, moved);
+  takeOff(store, moved);
+  assert.deepEqual(contents(store, list), ["King Edward 1 kg: Mash"]);
+  takeOff(store, mash.id);
+  assert.deepEqual(contents(store, list), []);
 });

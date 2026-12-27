@@ -13,11 +13,20 @@ export interface Types {
     createdAt: number | null;
     quantity: string;
     note: string;
+    forRecipes: boolean;
   };
   itemRecipe: {
     item: string | null;
     recipe: string | null;
     title: string;
+  };
+  itemPart: {
+    item: string | null;
+    source: string | null;
+    ingredient: string | null;
+    recipe: string | null;
+    quantity: string;
+    note: string;
   };
   shop: {
     name: string;
@@ -175,8 +184,9 @@ export type RootTypeName = | "household" | "list" | "book" | "plan" | "tastes";
 export const defaults: { [T in TypeName]: Types[T] } = {
   household: { name: "" },
   list: { name: "" },
-  listItem: { name: "", checked: false, createdAt: null, quantity: "", note: "" },
+  listItem: { name: "", checked: false, createdAt: null, quantity: "", note: "", forRecipes: false },
   itemRecipe: { item: null, recipe: null, title: "" },
+  itemPart: { item: null, source: null, ingredient: null, recipe: null, quantity: "", note: "" },
   shop: { name: "", chain: "", branch: "", position: null },
   category: { name: "", position: null, hidden: false },
   aisle: { shop: null, category: null, position: null },
@@ -209,6 +219,7 @@ export const maxLength = {
   list: { name: 100 },
   listItem: { name: 200, quantity: 100, note: 500 },
   itemRecipe: { title: 200 },
+  itemPart: { quantity: 100, note: 500 },
   shop: { name: 100, chain: 50, branch: 50 },
   category: { name: 100 },
   aisle: { },
