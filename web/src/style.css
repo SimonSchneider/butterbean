@@ -2700,11 +2700,13 @@ main:has(.swipe, .days) {
     font-size: 1.0625rem;
   }
 
-  .recipe-body .danger-zone {
+  .recipe-body .danger-zone,
+  .beside .danger-zone {
     justify-items: start;
   }
 
-  .recipe-body .danger-zone .wide {
+  .recipe-body .danger-zone .wide,
+  .beside .danger-zone .wide {
     width: auto;
   }
 

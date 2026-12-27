@@ -40,7 +40,7 @@ test("changes reach the user's other device right away", async ({ browser }) => 
   await expect(phone.getByRole("checkbox", { name: "Milk" })).toBeChecked({ timeout: 2000 });
   await expect(phone.getByRole("list", { name: "Dairy" })).toContainText("Milk");
   await phone.getByRole("button", { name: "Edit Eggs" }).click();
-  await phone.getByRole("button", { name: "Remove" }).click();
+  await phone.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(laptop.getByText("Eggs")).toBeHidden({ timeout: 2000 });
   await phone.getByRole("button", { name: "Undo" }).click();
   await expect(laptop.getByText("Eggs")).toBeVisible({ timeout: 2000 });
@@ -366,6 +366,42 @@ test("what's crossed off stays in its place, and can be hidden", async ({ browse
   await expect(dairy).toHaveText(["Cheese"]);
 });
 
+test("all items can be removed at once, offline too, and come back with undo", async ({ browser }) => {
+  const user = unique("Anna");
+  const page = await signIn(browser, user);
+  await newList(page, "Groceries");
+  await expect(page.getByRole("button", { name: "Remove all items" })).toBeHidden();
+  await add(page, "Milk", "Cheese", "Bread");
+  await synced(page);
+  const laptop = await signIn(browser, user);
+  await laptop.getByRole("link", { name: /Groceries/ }).click();
+  await expect(laptop.getByRole("checkbox")).toHaveCount(3);
+
+  await page.context().setOffline(true);
+  await page.getByText("Milk", { exact: true }).click();
+  await page.getByRole("button", { name: "Hide what’s crossed off" }).click();
+  await page.getByRole("button", { name: "Remove all items" }).click();
+  const sheet = page.getByRole("dialog", { name: "Remove all 3 items?" });
+  await expect(sheet).toContainText("including 1 item not showing now");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Remove all items" }).click();
+  await sheet.getByRole("button", { name: "Remove all" }).click();
+  await expect(page.getByText("The list is empty")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  await expect(page.getByText("1 crossed off, hidden")).toBeVisible();
+
+  await page.getByRole("button", { name: "Remove all items" }).click();
+  await sheet.getByRole("button", { name: "Remove all" }).click();
+  await page.context().setOffline(false);
+  await expect(laptop.getByText("The list is empty")).toBeVisible();
+  await expect(laptop.getByRole("banner").getByText("Groceries")).toBeVisible();
+});
+
 test("an ingredient that gets another category has it on every list, offline too", async ({ browser }) => {
   const [anna, bert] = [await signIn(browser, unique("Anna")), await signIn(browser, unique("Bert"))];
   await anna.goto("/households");
@@ -460,7 +496,7 @@ test("categories can be renamed, added and removed", async ({ browser }) => {
 
   await page.goBack();
   await page.getByRole("button", { name: "Fridge", exact: true }).click();
-  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByText("Its items are under Other")).toBeVisible();
   await page.getByRole("link", { name: "Back" }).click();
   await expect(page.getByRole("list", { name: "Other" })).toContainText("Milk");
