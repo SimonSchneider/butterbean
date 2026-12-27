@@ -4,7 +4,7 @@ import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
 import { describeNeeds, stockOf, thereNow } from "../recipes/home.ts";
 import { applyRules } from "../recipes/rules.ts";
-import { allTags, formatServings, setTag, tagKey } from "../recipes/recipes.ts";
+import { allTags, formatServings, ratings, setTag, tagKey } from "../recipes/recipes.ts";
 import { wholeRecipe } from "../recipes/subrecipes.ts";
 import { isPantry } from "../recipes/shopping.ts";
 import { answer, isLeftOut, leaveOut, suggest, type Suggestion } from "../suggest.ts";
@@ -51,10 +51,16 @@ export function Swipe() {
 
 /** Whether there's anything to choose from, or to leave out. */
 function hasGroups(store: Store, plan: string): boolean {
-  return store.all("book").length > 1 || allTags(store).size > 0 || store.all("leftOut", plan).length > 0 || thereNow(store).length > 0;
+  return store.all("book").length > 1 || allTags(store).size > 0 || store.all("leftOut", plan).length > 0 || thereNow(store).length > 0 || hasUnrated(store);
 }
 
-/** Chooses a book or a tag, as "book:…" or "tag:…", "home" for what uses things at home, or "" for everything. */
+/** Whether some recipes are rated and others aren't. */
+function hasUnrated(store: Store): boolean {
+  const rated = ratings(store);
+  return rated.size > 0 && store.all("recipe").some((r) => !rated.has(r.id));
+}
+
+/** Chooses a book or a tag, as "book:…" or "tag:…", "home" for what uses things at home, "unrated", or "" for everything. */
 function Source(props: { plan: Row<"plan">; value: string; onChange: (from: string) => void }) {
   const store = useStore();
   const [choosing, setChoosing] = useState(false);
@@ -70,6 +76,7 @@ function Source(props: { plan: Row<"plan">; value: string; onChange: (from: stri
       <select aria-label="Recipes from" value={props.value} onChange={(e) => props.onChange(e.currentTarget.value)}>
         <option value="">{without.length > 0 ? `All except ${without.join(", ")}` : "All recipes"}</option>
         {(thereNow(store).length > 0 || props.value === "home") && <option value="home">Uses what’s at home</option>}
+        {(hasUnrated(store) || props.value === "unrated") && <option value="unrated">Not rated yet</option>}
         {books.length > 1 && (
           <optgroup label="Books">
             {books.map((b) => (
@@ -184,6 +191,7 @@ function Deck(props: { plan: string; from: string }) {
     book: props.from.startsWith("book:") ? props.from.slice(5) : undefined,
     tag: props.from.startsWith("tag:") ? props.from.slice(4) : undefined,
     fromHome: props.from === "home",
+    unrated: props.from === "unrated",
     againSince,
     isOnOffer: shops.length > 0 ? (name) => offersOn(offers, meaning(store, name), shops).length > 0 : undefined,
   });

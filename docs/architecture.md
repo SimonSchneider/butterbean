@@ -168,7 +168,7 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 | --- | --- |
 | Things at home now that it uses | 1.5 for one, 2.25 for two, 3 for more |
 | Ingredients on offer that aren't at home | 0.75 each, for up to three |
-| Average rating | -2 to 2, and 0 without one |
+| Average rating | -2 to 2. Not rated yet is 2, so that new recipes mix with the favorites, or 0 if nothing is rated |
 | Last cooked | -3 for this week, rising to 1 after three months. Never is 0.5 |
 | Kinds of dish the week has already | -0.5 for one of the same kind, -2 for two, -3 for more |
 | Earlier answers about the recipe | -0.5 for each no since the last yes, up to four, or else 0.5 for a yes |

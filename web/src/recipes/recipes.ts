@@ -216,6 +216,7 @@ export const recipeOrders = {
   name: "Name",
   newest: "Newest",
   rating: "Highest rated",
+  unrated: "Not rated yet",
   time: "Quickest",
   cooked: "Not cooked lately",
 };
@@ -227,11 +228,11 @@ export const totalMinutes = (recipe: Row<"recipe">): number => (recipe.prepMinut
 
 /**
  * Sorts recipes, by name where they're equal otherwise. Those without a rating
- * or time come last, and those that were never cooked count as longest ago.
+ * or time come last, unless asked for first, and those that were never cooked count as longest ago.
  */
 export function sortRecipes(store: Store, recipes: Row<"recipe">[], order: RecipeOrder): Row<"recipe">[] {
   const byName = (a: Row<"recipe">, b: Row<"recipe">) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
-  const stars = order === "rating" ? ratings(store) : new Map<string, RatingSummary>();
+  const stars = order === "rating" || order === "unrated" ? ratings(store) : new Map<string, RatingSummary>();
   const cooked = order === "cooked" ? lastCooked(store) : new Map<string, string>();
   const unrated = { average: 0, count: 0 };
   const compare: Record<RecipeOrder, typeof byName> = {
@@ -241,6 +242,7 @@ export function sortRecipes(store: Store, recipes: Row<"recipe">[], order: Recip
       const [x, y] = [stars.get(a.id) ?? unrated, stars.get(b.id) ?? unrated];
       return y.average - x.average || y.count - x.count;
     },
+    unrated: (a, b) => Number(stars.has(a.id)) - Number(stars.has(b.id)),
     time: (a, b) => (totalMinutes(a) || Number.MAX_VALUE) - (totalMinutes(b) || Number.MAX_VALUE),
     cooked: (a, b) => (cooked.get(a.id) ?? "").localeCompare(cooked.get(b.id) ?? ""),
   };
