@@ -39,6 +39,7 @@ import { useWide } from "../ui/wide.ts";
 import { AtHome, FromHome } from "./AtHome.tsx";
 import { sharedWith } from "./Lists.tsx";
 import { NewShared } from "./NewShared.tsx";
+import { OtherVersions } from "./OtherVersions.tsx";
 import { Days } from "./PlanRecipe.tsx";
 import { canShop, Shopping } from "./Shopping.tsx";
 
@@ -172,6 +173,7 @@ export function Plan(props: { view: "calendar" | "queue" }) {
           )}
         </ul>
       )}
+      <OtherVersions scope={plan.id} />
       {(wide || props.view === "calendar") && <Calendar key={plan.id} plan={plan.id} days={days} now={now} onShow={showWeek} dragging={dragging} />}
       {(wide || props.view === "queue") && <Queue key={`queue ${plan.id}`} plan={plan.id} dragging={dragging} />}
       {open === "plans" && (

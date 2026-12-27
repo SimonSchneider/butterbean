@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { parseServings } from "../recipes/ingredient.ts";
 import { parseIngredientLines, parseStepLines, toText } from "../recipes/lines.ts";
-import { createRecipe, moveRecipe, readRecipe, updateRecipe, type FullRecipe, type RecipeContent } from "../recipes/recipes.ts";
+import { cleanTags, createRecipe, moveRecipe, readRecipe, spellTag, updateRecipe, type FullRecipe, type RecipeContent } from "../recipes/recipes.ts";
 import { maxLength } from "../schema.gen.ts";
 import { useApp, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
@@ -10,6 +10,7 @@ import { goBack, navigate } from "../ui/router.tsx";
 import { Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 import { NewShared } from "./NewShared.tsx";
+import { TagField } from "./Tags.tsx";
 
 export function NewRecipe() {
   return <RecipeForm title="New recipe" back="/recipes" book={new URLSearchParams(location.search).get("book") ?? undefined} />;
@@ -38,7 +39,7 @@ function toDraft(content: RecipeContent | undefined) {
     cook: f?.cookMinutes?.toString() ?? "",
     ingredients: toText(content?.ingredients ?? []),
     steps: toText(content?.steps ?? []),
-    tags: (content?.tags ?? []).join(", "),
+    tag: "", // one that is written but not added yet
     notes: f?.notes ?? "",
     sourceUrl: f?.sourceUrl ?? "",
   };
@@ -61,6 +62,7 @@ export function RecipeForm(props: {
   const [draft, setDraft] = useState(() =>
     toDraft(before ? { ...before, fields: before.recipe, tags: before.tags.map((t) => t.name) } : props.start),
   );
+  const [tags, setTags] = useState(() => cleanTags(before ? before.tags.map((t) => t.name) : (props.start?.tags ?? [])));
   const books = store
     .all("book")
     .filter((b) => store.can("editor", b.id))
@@ -117,7 +119,7 @@ export function RecipeForm(props: {
       },
       ingredients: parseIngredientLines(draft.ingredients),
       steps: parseStepLines(draft.steps),
-      tags: draft.tags.split(","),
+      tags: [...tags, spellTag(store, draft.tag.trim())],
     };
     let id: string;
     if (before) {
@@ -214,10 +216,7 @@ export function RecipeForm(props: {
             <input {...field("cook")} type="number" inputMode="numeric" min="0" max="100000" />
           </label>
         </div>
-        <label class="field">
-          <span>Tags, separated by commas</span>
-          <input {...field("tags")} autocapitalize="none" placeholder="weekday, vegetarian" />
-        </label>
+        <TagField tags={tags} text={draft.tag} onTags={setTags} onText={(tag) => setDraft((d) => ({ ...d, tag }))} />
         <label class="field">
           <span>Notes</span>
           <textarea {...field("notes")} rows={3} maxLength={maxLength.recipe.notes} />

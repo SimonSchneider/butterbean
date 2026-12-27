@@ -7,7 +7,6 @@ import { applyRules } from "../recipes/rules.ts";
 import { allTags, formatServings, setTag, tagKey } from "../recipes/recipes.ts";
 import { wholeRecipe } from "../recipes/subrecipes.ts";
 import { isPantry } from "../recipes/shopping.ts";
-import { maxLength } from "../schema.gen.ts";
 import { answer, isLeftOut, leaveOut, suggest, type Suggestion } from "../suggest.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { useOffers, useStore } from "../ui/context.tsx";
@@ -20,6 +19,7 @@ import { needsCredit, useCost } from "./Estimates.tsx";
 import { Facts, takenOff } from "./Facts.tsx";
 import { Missing } from "./Missing.tsx";
 import { RuledIngredient } from "./Rules.tsx";
+import { TagSearch } from "./Tags.tsx";
 
 const PATH = "/plan/swipe";
 
@@ -152,42 +152,12 @@ function Tags(props: { plan: string; recipe: string; onClose: () => void }) {
   const out = [...allTags(store)].filter(([key]) => own.has(key) && isLeftOut(store, props.plan, { tag: key })).map(([, name]) => name);
   return (
     <Sheet title={`Tags for ${recipe.title}`} onClose={props.onClose}>
-      <div class="picker groups">
-        <div class="chips wrap" role="group" aria-label="Tags">
-          {[...allTags(store)].map(([key, name]) => (
-            <button key={key} type="button" class="chip" aria-pressed={own.has(key)} onClick={() => setTag(store, recipe, name, !own.has(key))}>
-              {name}
-            </button>
-          ))}
-        </div>
-      </div>
+      <TagSearch all label="Search or add a tag" text={text} onText={setText} on={own} onSet={(tag, on) => setTag(store, recipe, tag, on)} />
       {out.length > 0 && (
         <p class="hint" role="status">
           {out.join(" and ")} {out.length === 1 ? "is" : "are"} left out of swipe mode, so this recipe won’t be suggested.
         </p>
       )}
-      <form
-        class="new-tag"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setTag(store, recipe, text, true);
-          setText("");
-        }}
-      >
-        <input
-          value={text}
-          maxLength={maxLength.recipeTag.name}
-          placeholder="New tag"
-          aria-label="New tag"
-          autocapitalize="none"
-          autocomplete="off"
-          enterKeyHint="done"
-          onInput={(e) => setText(e.currentTarget.value)}
-        />
-        <button type="submit" disabled={!text.trim()}>
-          Add
-        </button>
-      </form>
       <div class="buttons">
         <button type="button" class="primary" onClick={props.onClose}>
           Done

@@ -82,7 +82,8 @@ func (s *Store) correctRecipeTexts(ctx context.Context, tx *sql.Tx) error {
 			if after == "" && name == "text" {
 				// It was only a space. An import skips those.
 				gone := map[string]json.RawMessage{schema.DeletedField: json.RawMessage("true")}
-				merge(e.Fields, e.Stamps, gone, s.clock.next(s.now()))
+				typ, _ := schema.Lookup(e.Type)
+				merge(typ, &e, Op{Fields: gone, Stamp: s.clock.next(s.now())})
 			}
 		}
 		if !changed {

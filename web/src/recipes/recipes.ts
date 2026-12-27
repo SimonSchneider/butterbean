@@ -35,11 +35,21 @@ export function readRecipe(store: Store, id: string): FullRecipe | undefined {
   };
 }
 
-function ingredientFields(line: Line): Partial<Types["ingredient"]> {
+export function ingredientFields(line: Line): Partial<Types["ingredient"]> {
   const text = line.text.slice(0, maxLength.ingredient.text);
   const parsed = line.heading ? { quantity: null, quantityMax: null, unit: "", name: "", note: "" } : parseIngredient(text);
   const preparation = line.heading ? "" : (line.preparation ?? "").slice(0, maxLength.ingredient.preparation);
   return { text, heading: line.heading, ...parsed, preparation };
+}
+
+/** Only what's different, so that others' edits to the rest survive. */
+function changedIngredient(row: Row<"ingredient">, line: Line): Partial<Types["ingredient"]> {
+  const { text, preparation, ...rest } = ingredientFields(line);
+  return {
+    ...((text !== row.text || line.heading !== row.heading) && rest),
+    ...(text !== row.text && { text }),
+    ...(preparation !== row.preparation && { preparation }),
+  };
 }
 
 function stepFields(line: Line): Partial<Types["step"]> {
@@ -79,6 +89,18 @@ export function allTags(store: Store): Map<string, string> {
   return new Map(sorted.map(([key, { name }]) => [key, name]));
 }
 
+/** The tag as it's spelled on other recipes. */
+export const spellTag = (store: Store, tag: string): string => allTags(store).get(tagKey(tag)) ?? tag;
+
+/** The tags that match what someone is typing, the best match first, or all of them before that. */
+export function suggestTags(store: Store, text: string): string[] {
+  const query = tagKey(cleanTags([text])[0] ?? "");
+  const rank = (key: string) => (key === query ? 0 : key.startsWith(query) ? 1 : key.includes(` ${query}`) ? 2 : 3);
+  // Sorting keeps the most used first among those that match equally well.
+  const found = [...allTags(store)].filter(([key]) => key.includes(query));
+  return (query ? found.sort(([a], [b]) => rank(a) - rank(b)) : found).map(([, name]) => name);
+}
+
 /** Puts one tag on a recipe, spelled as on others, or takes it off. */
 export function setTag(store: Store, recipe: Row<"recipe">, tag: string, on: boolean): void {
   const [name] = cleanTags([tag]);
@@ -86,7 +108,7 @@ export function setTag(store: Store, recipe: Row<"recipe">, tag: string, on: boo
   const own = store.all("recipeTag", recipe.scope).filter((t) => t.recipe === recipe.id && tagKey(t.name) === tagKey(name));
   store.batch(() => {
     if (!on) own.forEach((t) => store.remove(t));
-    else if (own.length === 0) store.create("recipeTag", recipe.scope, { recipe: recipe.id, name: allTags(store).get(tagKey(name)) ?? name });
+    else if (own.length === 0) store.create("recipeTag", recipe.scope, { recipe: recipe.id, name: spellTag(store, name) });
   });
 }
 
@@ -116,7 +138,7 @@ export function updateRecipe(store: Store, before: FullRecipe, content: RecipeCo
     }
     for (const u of ingredients.updated) {
       const row = before.ingredients.find((r) => r.id === u.id)!;
-      store.update(row, { ...(u.position !== undefined && { position: u.position }), ...(u.line && ingredientFields(u.line)) });
+      store.update(row, { ...(u.position !== undefined && { position: u.position }), ...(u.line && changedIngredient(row, u.line)) });
     }
     for (const row of before.ingredients) if (ingredients.removed.includes(row.id)) store.remove(row);
 

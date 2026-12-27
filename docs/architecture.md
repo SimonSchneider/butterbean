@@ -26,7 +26,7 @@ web/src/transfer.ts takes data to another server, in a file
 web/src/screens     one file per screen
 web/src/ui          what screens are built from
 e2e                 browser tests
-testdata            merge cases that the Go and TypeScript code must agree on
+testdata            cases for merging that the Go and TypeScript code must agree on
 ```
 
 ## Entities and scopes
@@ -55,7 +55,17 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 - all scopes the user can see now
 - the entities in those scopes that changed since the cursors
 
-**Merging.** Each edit carries a stamp: time, counter and device id, in a form that sorts as text. The server remembers the stamp of every field and keeps the value with the greatest one. So the order in which edits arrive doesn't matter, and sending one twice is harmless. Devices correct their clocks by the server's time, and the server brings back stamps from more than a minute in the future. Deleting is a write to the field `deleted`.
+**Merging.** Each edit carries a stamp: time, counter and device id, in a form that sorts as text. The server remembers the stamp of every field and, for most fields, keeps the value with the greatest one. So the order in which edits arrive doesn't matter, and sending one twice is harmless. Devices correct their clocks by the server's time, and the server brings back stamps from more than a minute in the future. Deleting is a write to the field `deleted`.
+
+**Combining edits.** For what people write, the last one shouldn't just win. The schema says with `Merge` how two changes to such a field are combined. Their edits also say what the value was before (`was`), so the server can tell what each one changed.
+
+- If nobody else changed the field, the edit simply counts, even if it arrives late.
+- If someone did, text is merged word by word ([words.go](../internal/store/words.go), [words.ts](../web/src/sync/words.ts)): "3 dl grädde" and "2 dl vispgrädde" become "3 dl vispgrädde". Changes to the same words or to neighbours can't be combined, so an amount never gets someone else's unit. In notes, what both add at the end is kept.
+- A quantity on a list also says what was added or taken away (`add` and `take`), and that's applied to whatever the quantity is by then.
+- If they can't be combined, the later one wins, and the server keeps the other as an `overwritten` entity in the same scope. The app shows it for 30 days with the recipe, list or plan, and people can use it instead ([overwritten.ts](../web/src/overwritten.ts)). The same goes for a change to an ingredient or step that someone else deleted, but not for items, as clearing them is how shopping ends.
+- What's worked out from a field (`From`) goes with it, and is cleared if the text is a new one.
+- Adding twice isn't harmless, so the server remembers the stamps of these edits for 90 days, in `merged_edits`.
+- The server decides, in the order in which edits arrive. The device uses the same rules to show its outbox on top of what the server confirmed. An edit without `was`, as from an older version of the app, is merged by its stamp alone.
 
 **Revoking access.** A device deletes everything in scopes that the answer doesn't mention. Getting access (again) starts with an empty cursor, which fetches the whole scope.
 
@@ -95,7 +105,7 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 
 A recipe `book` is a root, so books are shared like lists. In a book's scope are its `recipe`s, and for each of them `ingredient`s, `step`s, `recipeTag`s and at most one `rating` per person. [recipes.ts](../web/src/recipes/recipes.ts) reads and writes them together.
 
-People edit ingredients and steps as text, one per line. Saving compares the text with what the user started from ([lines.ts](../web/src/recipes/lines.ts)) and only writes the lines that changed, so two people can edit a recipe at the same time.
+People edit ingredients and steps as text, one per line. Saving compares the text with what the user started from ([lines.ts](../web/src/recipes/lines.ts)) and only writes the lines that changed, so two people can edit a recipe at the same time. If they change the same line, their changes are combined.
 
 An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](../web/src/recipes/ingredient.ts) works out `quantity`, `unit`, `name` and `note` from it, in Swedish and English, and they are always saved together. Units have one spelling, so "2 msk" and "2 tablespoons" both have the unit `tbsp`. Use these fields for calculations. The server can't read a text, so when an agent changes one, it clears the other fields. Go through `allIngredients`, which reads the text again if they're empty.
 
@@ -216,7 +226,7 @@ Imports, scraping and sharing are ordinary JSON endpoints, called through [api.t
 `/mcp` lets AI agents read and change a user's recipes. [mcp.go](../internal/mcp/mcp.go) has the protocol, in the versions with and without `initialize`, and [recipes.go](../internal/mcp/recipes.go) the tools and what agents should know about recipes.
 
 - **Changes** go through the same checks and merging as a device's, as the user, and wake everyone's devices. A clock may be ahead by a minute, so the server's stamps are made greater than those of what it changes (`clock.see`).
-- **`update_recipe`** takes whole lists of ingredients and steps, where lines keep their ids. As what's left out is deleted, it also takes the `version` that was read, and is refused if anything changed since. Use this for any tool that replaces something.
+- **`update_recipe`** takes whole lists of ingredients and steps, where lines keep their ids. As what's left out is deleted, it also takes the `version` that was read, and is refused if anything changed since. An edit from a device that was offline then is combined with the agent's when it arrives. Use this for any tool that replaces something.
 - **There's no tool that deletes recipes,** and none for anything but recipes and categories.
 - **Reading costs money** on Cloudflare, and agents go through hundreds of recipes. A recipe's parts are found with the index `recipe_parts`.
 

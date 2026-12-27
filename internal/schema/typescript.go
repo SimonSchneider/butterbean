@@ -50,8 +50,39 @@ func TypeScript() string {
 		}
 		b.WriteString(" },\n")
 	}
-	b.WriteString("} as const;\n")
+	b.WriteString("} as const;\n\n/** How two changes to a field are combined. For all others the last one wins. */\n")
+	b.WriteString("export type Merge = \"words\" | \"prose\" | \"amounts\" | \"keep\";\n")
+	writeFields(&b, "merging", "Merge", func(f Field) string { return string(f.Merge) })
+	b.WriteString("\n/** Fields that are worked out from another one, and written together with it. */\n")
+	writeFields(&b, "workedOutFrom", "string", func(f Field) string { return f.From })
+	b.WriteString("\n/** Types that are lines of something, and the field that says of what. */\n")
+	b.WriteString("export const partOf: Partial<Record<string, string>> = {")
+	sep := ""
+	for _, t := range Types {
+		if t.PartOf != "" {
+			fmt.Fprintf(&b, "%s %s: %q", sep, t.Name, t.PartOf)
+			sep = ","
+		}
+	}
+	b.WriteString(" };\n")
 	return b.String()
+}
+
+// writeFields writes a constant with something about the fields that have it.
+func writeFields(b *strings.Builder, name, typ string, of func(Field) string) {
+	fmt.Fprintf(b, "export const %s: Partial<Record<string, Partial<Record<string, %s>>>> = {\n", name, typ)
+	for _, t := range Types {
+		var some []string
+		for _, f := range t.Fields {
+			if v := of(f); v != "" {
+				some = append(some, fmt.Sprintf("%s: %q", f.Name, v))
+			}
+		}
+		if len(some) > 0 {
+			fmt.Fprintf(b, "  %s: { %s },\n", t.Name, strings.Join(some, ", "))
+		}
+	}
+	b.WriteString("};\n")
 }
 
 func tsType(k Kind) string {

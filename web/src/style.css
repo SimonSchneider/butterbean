@@ -214,6 +214,7 @@ textarea {
 }
 
 .field > span,
+.field > label,
 .hint {
   font-size: 0.9375rem;
   color: var(--muted);
@@ -555,6 +556,8 @@ button.row-link {
 }
 
 .chip[aria-pressed="true"],
+.chip[aria-selected="true"],
+.own-tags .chip,
 .chip[aria-current],
 .chip:has(input:checked) {
   border-color: transparent;
@@ -808,6 +811,23 @@ input:focus-visible + .bean {
 
 .completions {
   margin-top: -0.5rem;
+}
+
+.field > .chips {
+  margin-block: 0;
+}
+
+/* What Enter takes. */
+.chip.marked {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* The chosen tags end in a cross. */
+.own-tags .chip .icon {
+  width: 1rem;
+  height: 1rem;
+  margin-right: -0.25rem;
 }
 
 .add .chips {
@@ -2261,8 +2281,7 @@ main:has(.swipe, .days) {
   background: var(--accent);
 }
 
-.source,
-.new-tag {
+.source {
   display: flex;
   gap: 0.5rem;
 }
@@ -2273,10 +2292,6 @@ main:has(.swipe, .days) {
   text-overflow: ellipsis;
 }
 
-.new-tag {
-  margin-top: 0.75rem;
-}
-
 /* Only as high as it needs to be. */
 .picker.groups {
   height: auto;
@@ -2285,8 +2300,8 @@ main:has(.swipe, .days) {
   padding-top: 0.5rem;
 }
 
-.groups + .hint {
-  margin-top: 0.5rem;
+.groups + input {
+  margin-top: 0.75rem;
 }
 
 .groups h3 {
@@ -3419,4 +3434,46 @@ main:has(.swipe, .days) {
   .side .rest {
     gap: 0.125rem;
   }
+}
+
+/* What two people changed in different ways */
+
+.other-versions {
+  margin: 1rem 0;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+.other-versions h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.other-versions li {
+  padding-top: 0.75rem;
+}
+
+.other-versions li + li {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.other-versions p {
+  max-height: 10rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.other-versions li > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.other-versions .icon-button {
+  margin-right: -0.75rem;
 }

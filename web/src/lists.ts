@@ -2,7 +2,8 @@
 // through here; docs/architecture.md explains the model.
 import { builtIn, guessCategory, type BuiltIn } from "./guess.ts";
 import { nameKey, readName } from "./names.ts";
-import { maxLength } from "./schema.gen.ts";
+import { addQuantities, subtractQuantities } from "./quantities.ts";
+import { maxLength, type Types } from "./schema.gen.ts";
 import type { Row, Store } from "./sync/store.ts";
 
 export interface Category {
@@ -450,6 +451,12 @@ export function addItem(store: Store, list: string, item: NewItem, purpose?: Pur
   return placed;
 }
 
+/** Writes only what's different, and how the quantity came about, so that what others add meanwhile still counts. */
+function setAmount(store: Store, item: Row<"listItem">, fields: Partial<Types["listItem"]>, how: { add?: { quantity: string }; take?: { quantity: string } }): void {
+  const changed = Object.fromEntries(Object.entries(fields).filter(([key, value]) => item[key as keyof Types["listItem"]] !== value));
+  if (Object.keys(changed).length > 0) store.update(item, changed, "quantity" in changed ? how : {});
+}
+
 function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolean): { id: string; name: string; result: "added" | "combined" | "unchanged" } {
   const name = item.name.trim().slice(0, maxLength.listItem.name);
   const quantity = (item.quantity ?? "").trim().slice(0, maxLength.listItem.quantity);
@@ -471,7 +478,7 @@ function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolea
       if (category) chooseCategory(store, list, combined.name, category);
       if (at.length > 0) chooseShops(store, list, combined.name, at);
     }
-    store.update(open, combined);
+    setAmount(store, open, combined, { add: { quantity } });
     return { id: open.id, name: combined.name, result: "combined" };
   }
   // Things added in the same millisecond, as from a recipe, keep their order.
@@ -514,7 +521,7 @@ export function addedFor(store: Store, sources: string[]): Added[] {
 export function takeOff(store: Store, parts: Row<"itemPart">[]): () => void {
   const byItem = new Map<string, Row<"itemPart">[]>();
   for (const part of parts) if (part.item) byItem.set(part.item, [...(byItem.get(part.item) ?? []), part]);
-  const changed: Row<"listItem">[] = [];
+  const changed: { item: Row<"listItem">; taken: string }[] = [];
   const removed: Row<"listItem" | "itemPart" | "itemRecipe">[] = [];
   store.batch(() => {
     for (const [id, going] of byItem) {
@@ -529,15 +536,19 @@ export function takeOff(store: Store, parts: Row<"itemPart">[]): () => void {
       removed.push(...going, ...linksOf(store, item).filter((l) => going.some((p) => p.recipe === l.recipe) && !staying.some((p) => p.recipe === l.recipe)));
       if (item.forRecipes && staying.length === 0 && !quantity) removed.push(item);
       else if (quantity !== item.quantity || note !== item.note) {
-        changed.push(item);
-        store.update(item, { quantity, note });
+        const taken = going.reduce((sum, p) => addQuantities(sum, p.quantity), "");
+        changed.push({ item, taken });
+        setAmount(store, item, { quantity, note }, { take: { quantity: taken } });
       }
     }
     for (const row of removed) store.remove(row);
   });
   return () =>
     store.batch(() => {
-      for (const item of changed) store.update(item, { quantity: item.quantity, note: item.note });
+      for (const { item, taken } of changed) {
+        const now = store.get("listItem", item.id);
+        if (now) setAmount(store, now, { quantity: item.quantity, note: item.note }, { add: { quantity: taken } });
+      }
       for (const row of removed) store.restore(row);
     });
 }
@@ -599,7 +610,7 @@ export function suggestions(store: Store, list: string, text: string, max = 4): 
     .map(([, { name }]) => name);
 }
 
-// Quantities
+export { addQuantities, subtractQuantities };
 
 const units = "x|st|pcs|g|hg|kg|mg|ml|cl|dl|l|msk|tsk|krm|tbsp|tsp|cups?|oz|lbs?|pack|paket|pkt|burk|burkar|can|cans|flaska|flaskor|påse|påsar";
 const leading = new RegExp(`^(\\d+(?:[.,/]\\d+)?)\\s*(?:(${units})\\.?\\s+|\\s)(\\p{L}.*)$`, "iu");
@@ -610,51 +621,4 @@ export function parseItem(text: string): { name: string; quantity: string } {
   if (!found) return { name: text.trim(), quantity: "" };
   const unit = found[2]?.toLowerCase() ?? "";
   return { name: found[3]!.trim(), quantity: unit && unit !== "x" ? `${found[1]} ${unit}` : found[1]! };
-}
-
-/** Adds up what has the same unit and lists the rest: "2 + 500 g". */
-export function addQuantities(a: string, b: string): string {
-  const parts = a ? a.split(" + ") : [];
-  for (const added of b ? b.split(" + ") : []) {
-    const y = amount(added);
-    const i = parts.findIndex((p) => y && amount(p)?.unit === y.unit);
-    if (!y || i < 0) {
-      parts.push(added);
-      continue;
-    }
-    parts[i] = formatAmount(amount(parts[i]!)!.n + y.n, y.unit, parts[i]! + added);
-  }
-  const sum = parts.join(" + ");
-  return sum.length > maxLength.listItem.quantity ? a : sum;
-}
-
-/**
- * Takes b off a, unit by unit, but leaves at least what's needed. That matters
- * if someone lowered the amount by hand. What isn't in a is ignored.
- */
-export function subtractQuantities(a: string, b: string, needed = ""): string {
-  const parts = a ? a.split(" + ") : [];
-  const least = needed ? needed.split(" + ") : [];
-  for (const taken of b ? b.split(" + ") : []) {
-    const y = amount(taken);
-    const i = parts.findIndex((p) => (y ? amount(p)?.unit === y.unit : p === taken));
-    if (i < 0) continue;
-    const now = y && amount(parts[i]!)!.n;
-    const keep = y ? Math.max(0, ...least.map(amount).map((l) => (l?.unit === y.unit ? l.n : 0))) : 0;
-    const left = now === undefined ? 0 : Math.min(now, Math.max(now - y!.n, keep));
-    if (left < 0.0005) parts.splice(i, 1);
-    else if (left !== now) parts[i] = formatAmount(left, y!.unit, parts[i]! + taken);
-  }
-  return parts.join(" + ");
-}
-
-/** Writes an amount with a decimal comma if what it was made of had one. */
-function formatAmount(n: number, unit: string, like: string): string {
-  const text = String(Math.round(n * 1000) / 1000);
-  return `${like.includes(",") ? text.replace(".", ",") : text}${unit && ` ${unit}`}`;
-}
-
-function amount(text: string): { n: number; unit: string } | undefined {
-  const found = /^(\d+(?:[.,]\d+)?)\s*([^\d\s/.,-]*)$/.exec(text.trim());
-  return found ? { n: Number(found[1]!.replace(",", ".")), unit: found[2]!.toLowerCase() } : undefined;
 }

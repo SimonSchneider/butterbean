@@ -105,7 +105,15 @@ async function switchUser(): Promise<void> {
 }
 
 async function signOut(session: Session): Promise<void> {
-  await api.logout();
+  // A sync meanwhile may find that the session has ended. They know, and it isn't done yet.
+  const { onStatus } = session;
+  session.onStatus = () => {};
+  try {
+    await api.logout();
+  } catch (err) {
+    session.onStatus = onStatus;
+    throw err;
+  }
   forgetUser();
   session.channel.postMessage("signed out");
   session.storage.close();

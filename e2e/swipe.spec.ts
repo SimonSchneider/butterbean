@@ -160,10 +160,11 @@ test("recipes are tagged while swiping, and tags left out", async ({ browser }) 
   // A new tag changes nothing about what's suggested.
   const first = await topCard(page);
   await page.locator("article:not([inert])").getByRole("button", { name: "Tags" }).click();
-  await page.getByLabel("New tag").fill("Dessert");
+  await page.getByLabel("Search or add a tag").fill("Dessert");
   await page.keyboard.press("Enter");
+  const tag = page.getByRole("dialog").getByRole("option", { name: "Dessert" });
   const dessert = page.getByRole("dialog").getByRole("button", { name: "Dessert" });
-  await expect(dessert).toHaveAttribute("aria-pressed", "true");
+  await expect(tag).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Done" }).click();
   expect(await topCard(page)).toBe(first);
 
@@ -177,13 +178,13 @@ test("recipes are tagged while swiping, and tags left out", async ({ browser }) 
   // From then on, the tag takes a recipe away. Changing one's mind brings it back.
   const second = await topCard(page);
   await page.locator("article:not([inert])").getByRole("button", { name: "Tags" }).click();
-  await dessert.click();
+  await tag.click();
   await expect(page.getByText("this recipe won’t be suggested")).toBeVisible();
-  await dessert.click();
+  await tag.click();
   await page.getByRole("button", { name: "Done" }).click();
   expect(await topCard(page)).toBe(second);
   await page.locator("article:not([inert])").getByRole("button", { name: "Tags" }).click();
-  await dessert.click();
+  await tag.click();
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("article")).toHaveCount(1);
   await page.getByRole("button", { name: "Not now" }).click();

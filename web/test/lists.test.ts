@@ -348,6 +348,24 @@ test("a recipe's ingredients can be taken off again, but not what others need", 
   assert.equal(store.all("itemPart").length + store.all("itemRecipe").length, 0);
 });
 
+test("the server hears what was added and taken off, not only the new total", async () => {
+  const { store, list, recipe } = await withRecipes();
+  const [stew, soup] = [recipe("Stew", "500 g potatis"), recipe("Soup", "300 g potatis")];
+  stew.shop();
+  const edits = async (f: () => void) => {
+    await store.saved();
+    const sent = store.unsyncedCount;
+    f();
+    await store.saved();
+    return store.pending().slice(sent).flatMap(({ type, was, fields, add, take }) => (type === "listItem" ? [{ was, fields, add, take }] : []));
+  };
+  assert.deepEqual(await edits(soup.shop), [{ was: { quantity: "500 g" }, fields: { quantity: "800 g" }, add: { quantity: "300 g" }, take: undefined }]);
+  let undo = () => {};
+  assert.deepEqual(await edits(() => (undo = takeOff(store, soup.id))), [{ was: { quantity: "800 g" }, fields: { quantity: "500 g" }, add: undefined, take: { quantity: "300 g" } }]);
+  assert.deepEqual(await edits(undo), [{ was: { quantity: "500 g" }, fields: { quantity: "800 g" }, add: { quantity: "300 g" }, take: undefined }]);
+  assert.deepEqual(contents(store, list), ["potatis 800 g: Soup, Stew"]);
+});
+
 test("what someone added or changed by hand stays", async () => {
   const { store, list, recipe } = await withRecipes();
   const stew = recipe("Stew", "500 g potatis", "1 purjolök", "2 dl grädde", "1 citron");
