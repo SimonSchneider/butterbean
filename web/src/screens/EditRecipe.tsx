@@ -38,7 +38,7 @@ function toDraft(content: RecipeContent | undefined) {
     prep: f?.prepMinutes?.toString() ?? "",
     cook: f?.cookMinutes?.toString() ?? "",
     ingredients: toText(content?.ingredients ?? []),
-    steps: toText(content?.steps ?? []),
+    steps: toText(content?.steps ?? [], "steps"),
     tag: "", // one that is written but not added yet
     notes: f?.notes ?? "",
     sourceUrl: f?.sourceUrl ?? "",
@@ -117,8 +117,8 @@ export function RecipeForm(props: {
         sourceUrl: draft.sourceUrl.trim(),
         photo,
       },
-      ingredients: parseIngredientLines(draft.ingredients),
-      steps: parseStepLines(draft.steps),
+      ingredients: before && draft.ingredients === toText(before.ingredients) ? before.ingredients : parseIngredientLines(draft.ingredients),
+      steps: before && draft.steps === toText(before.steps, "steps") ? before.steps : parseStepLines(draft.steps),
       tags: [...tags, spellTag(store, draft.tag.trim())],
     };
     let id: string;
@@ -195,7 +195,7 @@ export function RecipeForm(props: {
           </div>
         </div>
         <label class="field">
-          <span>Ingredients, one per line. Start a heading with #, and write how to prepare something after &gt;.</span>
+          <span>Ingredients, one per line. Start a heading with #, and write how to prepare something after a spaced &gt;. Use \&gt; for a literal sign.</span>
           <textarea {...field("ingredients")} rows={8} placeholder={"2 dl red lentils\n1 onion > finely chopped"} />
         </label>
         <label class="field">

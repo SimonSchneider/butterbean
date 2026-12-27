@@ -56,3 +56,11 @@ test("times become timers", () => {
   assert.deepEqual(seconds("Låt stå i kylen 24 timmar."), []);
   assert.deepEqual([5, 462, 3900].map(formatClock), ["0:05", "7:42", "1:05:00"]);
 });
+
+test("the words before a shared noun distinguish the ingredients", () => {
+  const onions = "1 red onion\n2 yellow onions";
+  assert.deepEqual(amounts(onions, "Dice the red onion.", "Sauté the yellow onion."), [["1 red onion"], ["2 yellow onions"]]);
+  assert.deepEqual(amounts(onions, "Dice the onion.", "Sauté the onions."), [[], []]);
+  assert.deepEqual(amounts(onions, "Dice the red onion and yellow onion."), [["1 red onion", "2 yellow onions"]]);
+  assert.deepEqual(amounts("1 röd paprika\n1 gul paprika", "Hacka den gula paprikan.", "Stek den röda paprikan."), [["1 gul paprika"], ["1 röd paprika"]]);
+});

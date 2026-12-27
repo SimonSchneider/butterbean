@@ -82,3 +82,20 @@ func TestOfflineEditMeetsAgents(t *testing.T) {
 		t.Errorf("the offline edit is gone: %v", found)
 	}
 }
+
+func TestEqualAdditionsCountOnceEach(t *testing.T) {
+	f := newFixture(t)
+	d := f.user("cook")
+	const list, item = "list-list-1", "item-item-1"
+	d.push(f.op("list", list, list, `{"name":"Groceries"}`), f.op("listItem", list, item, `{"name":"Potatis","quantity":"500 g"}`))
+	add := func(device string) Op {
+		o := f.from(device, `{"quantity":"500 g"}`, f.op("listItem", list, item, `{"quantity":"800 g"}`))
+		o.Add = encode(map[string]any{"quantity": "300 g"})
+		return o
+	}
+	a, b := add("phoneaaa"), add("phonebbb")
+	d.push(a, b)
+	d.wantField(item, "quantity", `"1100 g"`)
+	d.push(b, a)
+	d.wantField(item, "quantity", `"1100 g"`)
+}

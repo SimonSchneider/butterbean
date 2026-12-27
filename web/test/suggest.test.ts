@@ -16,7 +16,8 @@ const later = (days: number) => toDate(addDays(today, days));
 let users = 0;
 
 async function setUp() {
-  const store = await Store.open(`user-${++users}`, await Storage.open(`suggest-${users}`));
+  const user = `suggest-${++users}`;
+  const store = await Store.open(user, await Storage.open(user));
   const book = store.createRoot("book", { name: "Home" });
   const plan = store.createRoot("plan", { name: "Meals" });
   const recipe = (title: string, more: { tags?: string[]; ingredients?: string; book?: string } = {}) =>
@@ -292,4 +293,25 @@ test("tags are found by any part of them, the best match first", async () => {
   assert.deepEqual(suggestTags(store, " SO"), ["Soup", "Hot soup"]);
   assert.deepEqual(suggestTags(store, "day"), ["Weekday"]);
   assert.deepEqual(suggestTags(store, "fish"), []);
+});
+
+test("undoing Start over preserves a newer answer from another tab", async () => {
+  const { store, recipe, plan, titles } = await setUp();
+  const pie = recipe("Pie");
+  const then = now.getTime();
+  answer(store, plan, pie, false, then);
+  const undo = startOver(store, plan);
+  await store.saved();
+  const other = await Store.open(store.userId, await Storage.open(store.userId));
+  answer(other, plan, pie, true, then + 1);
+  await other.saved();
+  await store.reload();
+  const pick = () => store.all("swipe", plan).find((s) => s.recipe === pie.id)!;
+  assert.equal(pick().yes, 1);
+  assert.equal(pick().passes, 0);
+  undo();
+  assert.equal(pick().yes, 1);
+  dequeue(store, plan, pie.id);
+  assert.equal(pick().passes, 0);
+  assert.deepEqual(titles(), ["Pie"]);
 });

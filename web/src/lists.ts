@@ -3,6 +3,7 @@
 import { builtIn, guessCategory, type BuiltIn } from "./guess.ts";
 import { nameKey, readName } from "./names.ts";
 import { addQuantities, subtractQuantities } from "./quantities.ts";
+import { parseIngredient } from "./recipes/ingredient.ts";
 import { maxLength, type Types } from "./schema.gen.ts";
 import type { Row, Store } from "./sync/store.ts";
 
@@ -268,13 +269,19 @@ function chosenCategories(store: Store, list: string): Map<string, Choice> {
   const chosen = store.all("product").filter((p) => p.category || p.categoryAt).sort(byId);
   for (const p of chosen) if (p.scope === list) add(latest, p.name, p.category ?? undefined, p.categoryAt);
   const households = store.scope(list)?.households ?? [];
+  // Earlier assistants could store the whole line, such as "300 g flour".
   const everywhere = store.all("ingredientCategory").sort(byId);
+  const addChoice = (into: typeof latest, c: Row<"ingredientCategory">) => {
+    addDescribed(into, c.name, c, c.at);
+    const { name } = parseIngredient(c.name);
+    if (name && name !== c.name) addDescribed(into, name, c, c.at);
+  };
   const counts = (scope: string) => households.length === 0 || households.includes(scope);
-  for (const c of everywhere) if (counts(c.scope)) addDescribed(latest, c.name, c, c.at);
+  for (const c of everywhere) if (counts(c.scope)) addChoice(latest, c);
 
   // What's only known from elsewhere is better than a guess.
   const elsewhere: typeof latest = new Map();
-  for (const c of everywhere) if (!counts(c.scope)) addDescribed(elsewhere, c.name, c, c.at);
+  for (const c of everywhere) if (!counts(c.scope)) addChoice(elsewhere, c);
   for (const p of chosen) if (p.scope !== list && p.category) addDescribed(elsewhere, p.name, describeCategory(store, p.scope, p.category), p.categoryAt);
   known.categories = new Map([...elsewhere, ...latest]);
   return known.categories;
@@ -400,14 +407,43 @@ function linkRecipe(store: Store, list: string, item: string, recipe: string, ti
   if (store.get("itemRecipe", id)?.title !== title) store.put("itemRecipe", id, list, { item, recipe, title });
 }
 
+/**
+ * wholeRecipe joins the links on the way to an ingredient and its own id
+ * with hyphens. An id can contain hyphens too. Replace complete known ids,
+ * leaving the rest of the path alone when only one book or recipe moves.
+ */
+export function remapIngredient(path: string, ids: ReadonlyMap<string, string>): string {
+  const direct = ids.get(path);
+  if (direct) return direct;
+  const parts = path.split("-");
+  const mapped: string[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    let id = parts[i]!;
+    let replacement = ids.get(id);
+    // Synced ids have at most 64 characters. Prefer the longest match.
+    for (let end = i + 1; end < parts.length && id.length < 64; end++) {
+      id += "-" + parts[end];
+      if (ids.has(id)) {
+        replacement = ids.get(id);
+        i = end;
+      }
+    }
+    mapped.push(replacement ?? parts[i]!);
+  }
+  return mapped.join("-");
+}
+
 /** Keeps lists pointing to a recipe that got a new id, as did its ingredients. */
 export function followRecipeOnLists(store: Store, from: string, to: string, ingredients: Map<string, string>): void {
   store.batch(() => {
     for (const part of store.all("itemPart")) {
-      if ((part.recipe !== from && part.source !== from) || !store.can("editor", part.scope)) continue;
+      const ingredient = part.ingredient && remapIngredient(part.ingredient, ingredients);
+      if (part.recipe !== from && part.source !== from && ingredient === part.ingredient) continue;
+      if (!store.can("editor", part.scope)) continue;
       store.update(part, {
         ...(part.source === from && { source: to }),
-        ...(part.recipe === from && { recipe: to, ingredient: ingredients.get(part.ingredient ?? "") ?? part.ingredient }),
+        ...(part.recipe === from && { recipe: to }),
+        ...(ingredient !== part.ingredient && { ingredient }),
       });
     }
     for (const link of store.all("itemRecipe")) {
@@ -433,6 +469,14 @@ export interface Purpose {
   recipe: { id: string; title: string } | undefined;
 }
 
+function contribution(item: NewItem) {
+  return {
+    name: item.name.trim().slice(0, maxLength.itemPart.name),
+    quantity: (item.quantity ?? "").trim().slice(0, maxLength.itemPart.quantity),
+    note: (item.note ?? "").trim().slice(0, maxLength.itemPart.note),
+  };
+}
+
 /**
  * Puts something on a list, possibly for a recipe. If it's there already the
  * quantities are combined, and if it's crossed off it comes back. Its category
@@ -444,9 +488,8 @@ export function addItem(store: Store, list: string, item: NewItem, purpose?: Pur
   if (purpose) {
     const { source, ingredient, recipe } = purpose;
     if (recipe) linkRecipe(store, list, placed.id, recipe.id, recipe.title);
-    const quantity = (item.quantity ?? "").trim().slice(0, maxLength.itemPart.quantity);
-    const note = (item.note ?? "").trim().slice(0, maxLength.itemPart.note);
-    store.create("itemPart", list, { item: placed.id, source, ingredient, recipe: recipe?.id ?? null, ...(quantity && { quantity }), ...(note && { note }) });
+    const { name, quantity, note } = contribution(item);
+    store.create("itemPart", list, { item: placed.id, source, ingredient, recipe: recipe?.id ?? null, name, ...(quantity && { quantity }), ...(note && { note }) });
   }
   return placed;
 }
@@ -504,6 +547,16 @@ export interface Added {
   item: Row<"listItem">;
 }
 
+/** An ingredient can keep its id when its text, rule or serving count changes. */
+export function stillWanted(store: Store, { part, item }: Added, wanted: NewItem): boolean {
+  const { name, quantity, note } = contribution(wanted);
+  if (part.quantity !== quantity || part.note !== note) return false;
+  // Older parts have no name of their own. The item may have combined a
+  // generic ingredient with a more specific variety from another recipe.
+  if (!part.name) return !!findSame(store, item.scope, name, [item]);
+  return nameKey(meaning(store, part.name, item.scope)) === nameKey(meaning(store, name, item.scope));
+}
+
 /** What was added for a meal or recipe and is still on this user's lists. */
 export function addedFor(store: Store, sources: string[]): Added[] {
   const wanted = new Set(sources);
@@ -521,7 +574,7 @@ export function addedFor(store: Store, sources: string[]): Added[] {
 export function takeOff(store: Store, parts: Row<"itemPart">[]): () => void {
   const byItem = new Map<string, Row<"itemPart">[]>();
   for (const part of parts) if (part.item) byItem.set(part.item, [...(byItem.get(part.item) ?? []), part]);
-  const changed: { item: Row<"listItem">; taken: string }[] = [];
+  const changed: { item: Row<"listItem">; taken: string; quantity: string; note: string; sizes: string[] }[] = [];
   const removed: Row<"listItem" | "itemPart" | "itemRecipe">[] = [];
   store.batch(() => {
     for (const [id, going] of byItem) {
@@ -536,8 +589,9 @@ export function takeOff(store: Store, parts: Row<"itemPart">[]): () => void {
       removed.push(...going, ...linksOf(store, item).filter((l) => going.some((p) => p.recipe === l.recipe) && !staying.some((p) => p.recipe === l.recipe)));
       if (item.forRecipes && staying.length === 0 && !quantity) removed.push(item);
       else if (quantity !== item.quantity || note !== item.note) {
-        const taken = going.reduce((sum, p) => addQuantities(sum, p.quantity), "");
-        changed.push({ item, taken });
+        // Another recipe may have kept some of what this one contributed.
+        const taken = subtractQuantities(item.quantity, quantity);
+        changed.push({ item, taken, quantity, note, sizes: sizes([item]).filter((s) => gone.has(s)) });
         setAmount(store, item, { quantity, note }, { take: { quantity: taken } });
       }
     }
@@ -545,9 +599,15 @@ export function takeOff(store: Store, parts: Row<"itemPart">[]): () => void {
   });
   return () =>
     store.batch(() => {
-      for (const { item, taken } of changed) {
+      for (const { item, taken, quantity, note, sizes } of changed) {
         const now = store.get("listItem", item.id);
-        if (now) setAmount(store, now, { quantity: item.quantity, note: item.note }, { add: { quantity: taken } });
+        if (!now) continue;
+        const missing = sizes.filter((s) => !now.note.split(", ").includes(s));
+        const restored = {
+          quantity: now.quantity === quantity ? item.quantity : addQuantities(now.quantity, taken),
+          note: now.note === note ? item.note : [now.note, ...missing].filter(Boolean).join(", ").slice(0, maxLength.listItem.note),
+        };
+        setAmount(store, now, restored, { add: { quantity: taken } });
       }
       for (const row of removed) store.restore(row);
     });

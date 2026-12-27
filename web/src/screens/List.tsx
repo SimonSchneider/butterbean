@@ -463,6 +463,8 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
   const categories = lists.categories(store, list);
   const shops = lists.shops(store, list);
   const recipes = lists.recipesByItem(store, list).get(item.id) ?? [];
+  // Live updates replace item while the fields still contain the original draft.
+  const [before] = useState(item);
   const [name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState(item.quantity);
   const [note, setNote] = useState(item.note);
@@ -483,13 +485,14 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
   const save = () => {
     const wanted = { name: name.trim(), quantity: quantity.trim(), note: note.trim() };
     if (!wanted.name) return;
-    const changed = Object.fromEntries(Object.entries(wanted).filter(([key, value]) => value !== item[key as keyof typeof wanted]));
-    if (Object.keys(changed).length > 0) store.update(item, changed);
-    lists.chooseCategory(store, list, wanted.name, shownCategory || undefined);
-    lists.chooseShops(store, list, wanted.name, shownAt);
-    lists.chooseSameAs(store, list, wanted.name, shownSame);
+    const changed = Object.fromEntries(Object.entries(wanted).filter(([key, value]) => value !== before[key as keyof typeof wanted].trim()));
+    if (Object.keys(changed).length > 0) store.update(before, changed);
+    const renamed = "name" in changed;
+    if (renamed || category !== undefined) lists.chooseCategory(store, list, wanted.name, shownCategory || undefined);
+    if (renamed || at !== undefined) lists.chooseShops(store, list, wanted.name, shownAt);
+    if (renamed || same !== undefined) lists.chooseSameAs(store, list, wanted.name, shownSame);
     const now = store.get("listItem", item.id);
-    const combined = shownSame && now && lists.combine(store, now);
+    const combined = (renamed || same !== undefined) && shownSame && now && lists.combine(store, now);
     if (combined) toast({ text: `Combined with ${combined.name}`, action: { label: "Undo", run: combined.undo } });
     onClose();
   };

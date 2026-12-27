@@ -21,7 +21,7 @@ function toContent(r: WebRecipe): RecipeContent {
       sourceUrl: r.sourceUrl,
       photoUrl: r.photoUrl,
     },
-    ingredients: parseIngredientLines(r.ingredients.join("\n")),
+    ingredients: parseIngredientLines(r.ingredients.join("\n"), "import"),
     steps: r.steps,
     tags: r.tags,
   };

@@ -61,21 +61,21 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 
 - If nobody else changed the field, the edit simply counts, even if it arrives late.
 - If someone did, text is merged word by word ([words.go](../internal/store/words.go), [words.ts](../web/src/sync/words.ts)): "3 dl grädde" and "2 dl vispgrädde" become "3 dl vispgrädde". Changes to the same words or to neighbours can't be combined, so an amount never gets someone else's unit. In notes, what both add at the end is kept.
-- A quantity on a list also says what was added or taken away (`add` and `take`), and that's applied to whatever the quantity is by then.
+- Relative changes to list quantities carry `add` or `take`. Two devices independently adding 300 g to 500 g produce 1100 g even though both first show 800 g. Equal absolute edits agree. The editor keeps the opening row and submits only the fields the user changed.
 - If they can't be combined, the later one wins, and the server keeps the other as an `overwritten` entity in the same scope. The app shows it for 30 days with the recipe, list or plan, and people can use it instead ([overwritten.ts](../web/src/overwritten.ts)). The same goes for a change to an ingredient or step that someone else deleted, but not for items, as clearing them is how shopping ends.
 - What's worked out from a field (`From`) goes with it, and is cleared if the text is a new one.
-- Adding twice isn't harmless, so the server remembers the stamps of these edits for 90 days, in `merged_edits`.
+- The server uses the operation stamp to recognize retries. It prunes stamps older than 90 days from `merged_edits` as new mergeable edits arrive.
 - The server decides, in the order in which edits arrive. The device uses the same rules to show its outbox on top of what the server confirmed. An edit without `was`, as from an older version of the app, is merged by its stamp alone.
 
 **Revoking access.** A device deletes everything in scopes that the answer doesn't mention. Getting access (again) starts with an empty cursor, which fetches the whole scope.
 
-**On the device.** [store.ts](../web/src/sync/store.ts) keeps what the server confirmed apart from the outbox of edits it hasn't. Screens see the outbox merged onto the confirmed state. Edits therefore show immediately, and undo themselves if the server rejects them.
+**On the device.** [store.ts](../web/src/sync/store.ts) keeps what the server confirmed apart from the outbox of edits it hasn't. Screens see the outbox merged onto the confirmed state. Edits therefore show immediately, and undo themselves if the server rejects them. A failed IndexedDB write leaves the batch in memory, out of the next sync. `saved()` reports failure until Retry or a subsequent edit persists that batch and any later edits together. The banner stays visible across navigation and automatic reload waits. Manually closing or reloading the tab can still lose those changes.
 
 [storage.ts](../web/src/sync/storage.ts) keeps entities as JSON in bundles, about 16 for each scope, because browsers read thousands of small records slowly. When changing what's on the device, raise its `VERSION` and convert what's there: it may include edits that were never sent.
 
-**Live updates.** `GET /api/events` is a server-sent event stream that only says "sync now". It never carries data, so access is checked in one place. When several tabs are open, one visible tab syncs, and the others follow through the shared database. Without a connection it tries less and less often, up to a minute apart. That starts over when the browser says that it's back, as the first request then may still fail.
+**Live updates.** `GET /api/events` is a server-sent event stream that only says "sync now". It never carries data, so access is checked in one place. When several tabs are open, one visible tab syncs, and the others follow through the shared database. Offline retries back off from a base of two seconds to a minute, with 25% jitter in either direction. At the cap that’s 45–75 seconds. The browser’s online event triggers an immediate attempt and resets the base to two seconds.
 
-**Order of changes.** Every change to an entity takes the next number of one counter. Transactions take SQLite's write lock at the start, so numbers become visible in order and a cursor can't skip any.
+**Order and recovery.** Each changed entity gets a sequence number under SQLite’s write lock. Clients echo an opaque numeric cursor per scope. [sync.go](../internal/store/sync.go) looks it up in `sync_cursors` to find the sequence reached on the last page. Positions shared by several scopes reuse one cursor. A restored database can reuse a sequence number, but a newly issued cursor has a random value. Unknown cursors, including pre-migration sequence numbers, cause a fresh snapshot of that scope. The client clears confirmed rows and keeps its unsent edits. New checkpoints prune entries issued more than 90 days ago. Migration 010 applies on both SQLite and Workers.
 
 ## Shopping lists
 
@@ -83,7 +83,7 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 
 - An **item** (`listItem`) is a line on the list. What's true of every "Oat milk" is kept in a **product** instead, whose id follows from the list and the item's name: the stores that have it, and when it was last bought. So an item needs only a name, and is sorted correctly the next time too. What's chosen for one name goes for all that mean the same.
 - An **`itemRecipe`** says that an item is for a recipe. `addItem` makes one when it's given the recipe, so an item that several recipes need has several. They go when the item is cleared, or comes back after it was crossed off. As not everyone on the list may see the recipe, they keep its title too. Ask `recipesByItem`.
-- An **`itemPart`** says what one ingredient added to an item, and for which meal, or which recipe if it wasn't planned. So `takeOff` can take it off again: it lowers the quantity, but not below what other recipes on the item need. The item goes when nothing is left of it, if `forRecipes` says that nobody added it by hand. What's crossed off stays, as it's been bought. Parts go when the item is cleared, or comes back after it was crossed off. Ask `addedFor` what's still there.
+- An **`itemPart`** records which recipe or meal contributed an ingredient, including its product name, quantity and package note. Older records fall back to the current list item name. Shopping compares the current scaled ingredient with that contribution. If the ingredient changes, the previous contribution appears under “Added earlier” on that list and stays until explicitly unticked. `takeOff` keeps enough for other recipes. Undo adds back only the amount actually removed and preserves newer notes. An empty item disappears if `forRecipes` says nobody added it by hand. Crossed-off items stay. Ask `addedFor` what’s still there.
 - **Categories** come with the app. A list only stores a `category` entity for what was changed about one, or for one that people added. If nobody chose a category for a thing, [guess.ts](../web/src/guess.ts) works it out from the name, in Swedish or English. To teach it something, add a word there and a test. Matching offers and prices uses it too, so run all tests.
 - **A chosen category goes for every list of the household.** It's an `ingredientCategory` in the household's scope, or in the user's own `tastes` for a list that no household uses, so that nobody hears what's on a private list. It's also in the list's `product`, for people from outside the household. The latest choice counts. As lists have categories of their own, it's kept as the key of a built-in one or the name of one that people added. Ask `categoryOf` where something goes. A choice for "potatis" also goes for "fast potatis", unless that has its own.
 - **Tapping.** On a touch screen one tap marks an item, which opens a bar to choose its category, and two cross it off, as single taps happen by accident. The bar waits until a second tap can't come anymore. A mouse click crosses off at once. Rows are dragged to a category after holding them, with [drag.ts](../web/src/ui/drag.ts). What's crossed off stays in its place until someone clears it. Each device remembers whether to hide it. Removing all items takes those for other stores and the hidden ones too, so it asks first and says so.
@@ -107,9 +107,11 @@ A recipe `book` is a root, so books are shared like lists. In a book's scope are
 
 People edit ingredients and steps as text, one per line. Saving compares the text with what the user started from ([lines.ts](../web/src/recipes/lines.ts)) and only writes the lines that changed, so two people can edit a recipe at the same time. If they change the same line, their changes are combined.
 
-An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](../web/src/recipes/ingredient.ts) works out `quantity`, `unit`, `name` and `note` from it, in Swedish and English, and they are always saved together. Units have one spelling, so "2 msk" and "2 tablespoons" both have the unit `tbsp`. Use these fields for calculations. The server can't read a text, so when an agent changes one, it clears the other fields. Go through `allIngredients`, which reads the text again if they're empty.
+An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](../web/src/recipes/ingredient.ts) works out `quantity`, `unit`, `name` and `note` from it, in Swedish and English, and they are always saved together. Units have one spelling, so "2 msk" and "2 tablespoons" both have the unit `tbsp`. Use these fields for calculations. When an agent rewrites a line, the server clears derived fields. `allIngredients` parses the line again on the device. For `list_ingredients` the server extracts just the shopping name with [ingredient.go](../internal/store/ingredient.go). Both parsers run the [same name fixtures](../testdata/ingredient-names.json). Both sides also recognize older category choices saved under the full line, such as `300 g flour`.
 
-An ingredient's `preparation` is what to do with it before cooking, such as "finhackad". It comes after `>` where people edit the recipe, and shows in the list of what to prepare on the screen to cook from. It doesn't go for what a rule uses instead.
+An ingredient’s `preparation` is what to do with it before cooking. Write `1 onion > finely chopped`, with spaces around the separator. Use `\>` for a literal separator. The editor preserves untouched lines, comparisons in parentheses and percentage comparisons. Website imports treat the sign as literal text. A preparation appears on the cooking screen and does not apply to a substitute selected by a rule.
+
+Recipe tags are counted once per recipe by `tagKey`, ignoring case. Counts, filters and tag completion share the same spelling and matching rules.
 
 Websites describe their recipes as schema.org data, most as JSON-LD and some as microdata. [microdata.go](../internal/webimport/microdata.go) turns the second into the form of the first, so [parse.go](../internal/webimport/parse.go) reads both the same way.
 
@@ -135,7 +137,7 @@ Adding ingredients to a shopping list goes through `addItem` of the list model, 
 
 **Subrecipes.** A recipe can use others as its parts, such as the same pastry in every pie. A `subrecipe` in its book's scope only stores the link and how many batches to make. [subrecipes.ts](../web/src/recipes/subrecipes.ts) puts them together each time, so a change to the pastry shows in every pie. The parts come first, each under a heading with its title, and people take out themselves what a part replaces. Whatever shows, counts or buys what a recipe takes reads it with `wholeRecipe`, or with `ingredientsByUse` for all recipes at once. `readRecipe` is only for editing what's the recipe's own. A part may be deleted, or in a book that someone can't see, and then only its heading is left. Recipes can't be made with themselves, but two people can cause that offline, so reading stops there, and after three levels.
 
-Moving a recipe to another book gives it a new id, as entities can't change scope.
+Moving a recipe to another book gives it a new ID. A nested ingredient’s shopping reference contains the link IDs along its path and the ingredient ID. Both moving a recipe and importing a copy remap the known components, so the list can still recognize the contribution.
 
 ## Photos
 
@@ -147,7 +149,7 @@ A recipe's `photo` field holds the id of its photo, and syncs like any field. Th
 
 On the server, photos are in the database, so a backup is one file. Anyone signed in can get a photo by its id, but ids are random and only found in recipes. The server deletes a photo when no recipe has had it for 30 days.
 
-[Cook.tsx](../web/src/screens/Cook.tsx) is the screen to cook from: all steps at once, to tick off in any order. [cook.ts](../web/src/recipes/cook.ts) reads from a step's text which ingredients it needs and which times are worth a timer. An ingredient goes with the first step that mentions it, and what could be one of several isn't guessed. Before the steps come two lists of ingredients, as people first take everything out and then prepare it. The one to prepare only has those with a `preparation`, or with one in the line itself, as in "1 lök, hackad" (`needsWork`). A phone shows one of the three at a time, and a wide screen has the steps next to a list. How far someone got stays on the device for twelve hours. Timers only ring while the screen is open, so it keeps the phone awake. Finishing puts a meal on today's calendar, unless the recipe is planned for today already.
+[Cook.tsx](../web/src/screens/Cook.tsx) is the screen to cook from: all steps at once, to tick off in any order. [cook.ts](../web/src/recipes/cook.ts) reads from a step's text which ingredients it needs and which times are worth a timer. A step gets the first unambiguous mention of each ingredient. When nouns match several ingredients, headings and preceding words such as “red” in “red onion” can narrow the choice. Ambiguous mentions are skipped. Before the steps come two lists of ingredients, as people first take everything out and then prepare it. The one to prepare only has those with a `preparation`, or with one in the line itself, as in "1 lök, hackad" (`needsWork`). A phone shows one of the three at a time, and a wide screen has the steps next to a list. How far someone got stays on the device for twelve hours. Timers only ring while the screen is open, so it keeps the phone awake. Finishing puts a meal on today's calendar, unless the recipe is planned for today already.
 
 ## Meal plans
 
@@ -169,7 +171,7 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 | Things at home now that it uses | 1.5 for one, 2.25 for two, 3 for more |
 | Ingredients on offer that aren't at home | 0.75 each, for up to three |
 | Average rating | -2 to 2. Not rated yet is 2, so that new recipes mix with the favorites, or 0 if nothing is rated |
-| Last cooked | -3 for this week, rising to 1 after three months. Never is 0.5 |
+| Last cooked | -3 for this week, rising to 1 after three months. Never is 0.5 once there is cooking history, otherwise 0 |
 | Kinds of dish the week has already | -0.5 for one of the same kind, -2 for two, -3 for more |
 | Earlier answers about the recipe | -0.5 for each no since the last yes, up to four, or else 0.5 for a yes |
 | Earlier answers about others with its tags | -1 to 1 |
@@ -177,7 +179,7 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 
 - What's in the queue or planned is left out.
 - [kinds.ts](../web/src/recipes/kinds.ts) tells the kind of dish, such as Asian, stew or pasta, from words in the title and tags, and from typical ingredients. Only the kind that's most repeated counts. The week is the last six days, everything planned from today on, and the queue, without breakfasts and snacks. With more than seven dishes, the numbers are scaled down to a week's share.
-- After a no, a recipe stays away for a week, after the second for two, and so on up to eight. "Start over" (`startOver`) sets `passes` back to 0 for everything that the user passed on in the plan, so all of it comes back at once. The queue stays, and so does what the answers say about tags.
+- After a no, a recipe stays away for a week, after the second for two, and so on up to eight. "Start over" (`startOver`) sets `passes` back to 0 for everything that the user passed on in the plan, so all of it comes back at once. The queue and tag history stay. Undo restores the previous pass counts only for answers that still match the reset state. A newer answer received from another tab or device takes precedence.
 - People can leave out tags and whole books, as `leftOut` entities in the plan, so that goes for everyone in it. Choosing such a tag or book to swipe through still shows all of it.
 - Answers are `swipe` entities in the plan, one per person and recipe. They only affect that person's suggestions.
 - What's on offer comes from the `OfferIndex` of each real store that the user's lists refer to. Without any, offers don't count.
@@ -186,10 +188,11 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 
 [transfer.ts](../web/src/transfer.ts) takes scopes to another server in one file. Both ends work on the device: an export is what the device has, and an import is ordinary edits and photos to upload. So the server needs nothing for it, and the size of a request never matters, which it would on Cloudflare.
 
-- **What's imported gets new ids**, so a file can't change anything that exists, and importing it always works. The exception is replacing, below. References follow. Ids that follow from what an entity is about are made again in the same way.
+- **Add a copy** creates new roots except for a household chosen as a destination and existing personal settings. Matching IDs alone never authorize replacement. When reusing a destination, existing rules and staples win and the import adds missing entries. References follow remapped IDs, including nested ingredients.
 - **The exporter's ratings and swipes** become those of whoever imports the file. Others' ratings keep the id of a user who doesn't exist here, and others' swipes aren't exported.
-- **A household** in the file can become one that the user already has. That one's own rules go before the file's.
-- **Replacing** is for a file that was exported from the same household, book, list or plan, which it knows by the id. These keep their ids and who they're shared with, and only what differs from the file is written. Ratings and swipes that are here already stay, unless their recipe goes. What the file has and isn't here any more becomes a copy, as a deleted scope can't come back. Lists, books and plans that aren't in the file are left alone. The app first shows what will be deleted (`previewReplacement`).
+- A household in the file can be mapped to an existing one where the importer has edit access.
+- **Replace it** works only for selected original scopes the importer can edit. A review binds the file, the selected roots and their current rows. The dialog counts all removals, including settings and child records. The client rechecks the affected rows before importing and again if the store changed while saving photos. If they differ, it shows a new review. Other devices’ unsent edits can still arrive later.
+- The replacement writes only differences for live rows and restores all fields including defaults for revived rows. Existing sharing stays. Existing swipes and ratings stay except ratings for removed recipes. Missing roots are copied with new IDs. Unselected scopes are left alone.
 - **The file** is JSON followed by the photos, which are read one at a time. Types and fields that the app doesn't know are left out.
 
 ## Signing in
@@ -208,7 +211,7 @@ Each user has a separate on-device database. The device names its user in every 
 
 ## Online-only features
 
-Imports, scraping and sharing are ordinary JSON endpoints, called through [api.ts](../web/src/api.ts). If the result should be available offline, write it as entities. When the server itself changes entities, it has to go through the store's merging with a stamp from its own clock, and then notify the users concerned, as `Sync` does. `edit` in [recipes.go](../internal/store/recipes.go) does the first for agents.
+Website imports, scraping, sharing and account and assistant management use the server. The web app calls JSON endpoints through [api.ts](../web/src/api.ts). Local file parsing and export run on the device. Replacement requires an up-to-date connection. If the result should be available offline, write it as entities. When the server itself changes entities, it has to go through the store's merging with a stamp from its own clock, and then notify the users concerned, as `Sync` does. `edit` in [recipes.go](../internal/store/recipes.go) does the first for agents.
 
 **Importing from websites.** `POST /api/import` fetches a page and answers with the recipe in it, from the schema.org data that sites publish for search engines. It saves nothing: the app shows the result in its recipe form and saves it like any other. The address comes from a user, and the server is often inside a home network, so [fetch.go](../internal/webimport/fetch.go) only connects to public addresses on ports 80 and 443. [outbound.go](../internal/outbound/outbound.go) checks the address of each connection as it's made, which covers redirects and names that resolve to something private. Keep it that way for anything else that fetches what users ask for.
 
@@ -216,7 +219,7 @@ Imports, scraping and sharing are ordinary JSON endpoints, called through [api.t
 
 - Once a day the server reads the branches that some list's shops refer to, and no others. It stores the result as is in the table `feeds`. A failed attempt leaves the previous offers in place. `Run` does this all the time, and `Step` a small part of it, for hosts that sleep in between.
 - All requests go through [client.go](../internal/offers/client.go). It follows robots.txt, including delays and visiting hours, and backs off for a day when a site refuses. Don't work around bot protection or logins: a chain that needs that isn't supported.
-- So far there's [Coop](../internal/offers/coop.go), with offers per store, and [Lidl](../internal/offers/lidl.go), with the same ones everywhere.
+- [Coop](../internal/offers/coop.go) has offers per store and [Lidl](../internal/offers/lidl.go) has the same ones everywhere. With offers enabled and `BUTTERBEAN_PRIMAT_KEY` set, [Primat](../internal/offers/primat.go) also supplies ICA and Hemköp offers.
 - Chains without a source don't exist for `/api/chains`, and the app then says nothing about offers. A source is added only after it has read the real website.
 - Offers aren't entities, as they would have to be copied into every list each week. [offers.ts](../web/src/offers/offers.ts) keeps the last ones on the device, so they show offline.
 - [match.ts](../web/src/offers/match.ts) finds offers by the name of an ingredient or item, in Swedish. An offer on another variety, such as mjölig potatis for fast, doesn't count, nor does one on something made from it or with its flavour, such as inlagd chili, smaksatt olivolja or yoghurt jordgubb. It knows that shops write "Lök Röd", "Sallad Isberg" and "Gruyére". Add another word for the same product to its `synonyms`, and a dish that is named after an ingredient to `dishes`. Use its `OfferIndex` for anything that needs to know what's on offer, such as ranking recipes.
@@ -227,10 +230,11 @@ Imports, scraping and sharing are ordinary JSON endpoints, called through [api.t
 
 - **Changes** go through the same checks and merging as a device's, as the user, and wake everyone's devices. A clock may be ahead by a minute, so the server's stamps are made greater than those of what it changes (`clock.see`).
 - **`update_recipe`** takes whole lists of ingredients and steps, where lines keep their ids. As what's left out is deleted, it also takes the `version` that was read, and is refused if anything changed since. An edit from a device that was offline then is combined with the agent's when it arrives. Use this for any tool that replaces something.
-- **There's no tool that deletes recipes,** and none for anything but recipes and categories.
+- **`list_ingredients`** includes editable household names and IDs, visible custom category names and category choices. A household choice can affect every list that uses it. No tool reads the items on a shopping list, reads a meal plan or deletes a recipe.
+- **`set_preparations` and `set_ingredient_categories`** validate the batch before applying it. Missing or null values fail the call. Supply an explicit empty string to remove a preparation or reset a category. Each category batch takes 1–200 choices.
 - **Reading costs money** on Cloudflare, and agents go through hundreds of recipes. A recipe's parts are found with the index `recipe_parts`.
 
-Agents sign in with OAuth, in [auth/agents.go](../internal/auth/agents.go). The user allows them on the screen `/connect`. Registering is open to anyone, as clients expect, and keeps nothing: a client's id contains its name and addresses. So the name proves nothing, and the screen also shows where the answer goes. Tokens only work for `/mcp`. The access token is valid for an hour, and the refresh token for 90 days and only once: a second use disconnects the agent.
+Agents sign in with OAuth, in [auth/agents.go](../internal/auth/agents.go). The user allows them on the screen `/connect`. Registering is open to anyone, as clients expect, and keeps nothing: a client's id contains its name and addresses. So the name proves nothing, and the screen also shows where the answer goes. Tokens only work for `/mcp`. The access token lasts one hour. A successful refresh rotates the single-use refresh token with a new 90-day lifetime. Retrying the immediately previous token is refused. Within one minute of rotation the connection stays active to allow for simultaneous requests. After that, reuse of that previous token disconnects the agent.
 
 ## Wide screens
 
@@ -240,7 +244,7 @@ Meals and queued recipes can be dragged with a mouse, but everything that draggi
 
 ## The app shell
 
-[sw.ts](../web/src/sw.ts) caches the app's own files, never data. A new version is fetched in the background. [updates.ts](../web/src/updates.ts) then loads the page again as soon as that disturbs nobody: on a screen where nothing has been done yet, such as right after opening the app or going to another screen, and never while a timer runs or a message shows. So a screen has to keep whatever should survive that in the store, the address or the history.
+[sw.ts](../web/src/sw.ts) caches the app's own files, never data. A new version is fetched in the background. [updates.ts](../web/src/updates.ts) then loads the page again as soon as that disturbs nobody: on a screen where nothing has been done yet, such as right after opening the app or going to another screen, and only after pending edits are saved locally, timers stop and messages close. So a screen has to keep whatever should survive that in the store, the address or the history.
 
 ## On Cloudflare Workers
 

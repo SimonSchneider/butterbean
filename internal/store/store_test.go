@@ -487,3 +487,66 @@ func TestSessions(t *testing.T) {
 	_, _, err = f.Session(f.Context(), token)
 	f.wantErr(err, ErrNotFound)
 }
+
+func TestRestoreWithReusedSequence(t *testing.T) {
+	f := newFixture(t)
+	d := f.user("shopper")
+	const list = "list-list-1"
+	d.push(f.op("list", list, list, `{"name":"Groceries"}`))
+	backup := t.TempDir() + "/snapshot.db"
+	f.must(Backup(f.Context(), f.path, backup))
+	d.push(f.op("listItem", list, "item-coffee", `{"name":"Coffee"}`))
+	other := f.device(d.user)
+	other.sync()
+	f.must(f.Store.Close())
+	restored, err := Open(backup)
+	f.must(err)
+	f.Store = restored
+	// A different device makes the first change after the restore.
+	fresh := f.device(d.user)
+	fresh.push(f.op("listItem", list, "item-butter", `{"name":"Butter"}`))
+	fresh.want(list, "item-butter")
+	d.sync()
+	d.sync()
+	d.want(list, "item-butter")
+	// Also cover a server that has moved past the stale cursor. A device
+	// carrying an unsent local change should keep it while rebuilding its view.
+	fresh.push(f.op("listItem", list, "item-salt", `{"name":"Salt"}`))
+	other.push(f.op("listItem", list, "item-milk", `{"name":"Milk"}`))
+	other.want(list, "item-butter", "item-salt", "item-milk")
+	fresh.sync()
+	fresh.want(list, "item-butter", "item-salt", "item-milk")
+}
+
+func TestSyncCursorsAreOpaqueAndReusable(t *testing.T) {
+	f := newFixture(t)
+	d := f.user("shopper")
+	const list = "list-list-1"
+	d.push(f.op("list", list, list, `{"name":"Groceries"}`))
+	cursor := d.cursors[list]
+	if cursor < 1<<52 || cursor >= 1<<53 {
+		t.Fatalf("cursor %d is outside the safe range", cursor)
+	}
+	again, _, err := f.Sync(f.Context(), d.user, SyncRequest{Cursors: d.cursors})
+	f.must(err)
+	if len(again.Changes) != 0 || again.Scopes[0].Reset || again.Scopes[0].Cursor != cursor {
+		t.Fatalf("an unchanged list sent a new snapshot: %+v", again)
+	}
+	// Before the upgrade this device would have the raw sequence number 1.
+	d.cursors[list] = 1
+	d.entities["item-gone"] = Entity{ID: "item-gone", Scope: list}
+	d.sync()
+	d.want(list)
+	if !d.scopes[list].Reset {
+		t.Error("an unrecognized old cursor needs a full snapshot")
+	}
+	// An old cursor can be discarded safely once new changes arrive.
+	f.now = func() time.Time { return time.Now().Add(91 * 24 * time.Hour) }
+	other := f.device(d.user)
+	other.push(f.op("listItem", list, "item-salt", `{"name":"Salt"}`))
+	d.sync()
+	d.want(list, "item-salt")
+	if !d.scopes[list].Reset {
+		t.Error("an expired cursor needs a full snapshot")
+	}
+}

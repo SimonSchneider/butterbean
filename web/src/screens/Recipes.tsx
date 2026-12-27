@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { ingredientsByUse } from "../recipes/subrecipes.ts";
 import { describeCooked, lastCooked } from "../plan.ts";
-import { formatMinutes, ratings, recipeOrders, sortRecipes, totalMinutes, type RecipeOrder } from "../recipes/recipes.ts";
+import { formatMinutes, ratings, recipeOrders, sortRecipes, tagKey, tagUsage, totalMinutes, type RecipeOrder } from "../recipes/recipes.ts";
 import { savedOrder, saveOrder } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useStore } from "../ui/context.tsx";
@@ -174,17 +174,8 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string } & Filteri
   const { search, tag } = props.filter;
   if (props.recipes.length === 0) return props.book ? <p class="empty">This book is empty.</p> : null;
 
-  const visible = new Set(props.recipes.map((r) => r.id));
-  const tagsOf = new Map<string, string[]>();
-  const uses = new Map<string, number>();
-  for (const t of store.all("recipeTag", props.book)) {
-    // Two devices may have put the same tag on a recipe, which still counts once.
-    if (!t.recipe || !visible.has(t.recipe) || tagsOf.get(t.recipe)?.includes(t.name)) continue;
-    tagsOf.set(t.recipe, [...(tagsOf.get(t.recipe) ?? []), t.name]);
-    uses.set(t.name, (uses.get(t.name) ?? 0) + 1);
-  }
-  const tags = [...uses.keys()].sort((a, b) => uses.get(b)! - uses.get(a)! || a.localeCompare(b));
-  const chosen = tag !== undefined && uses.has(tag) ? tag : undefined;
+  const { tagsOf, uses } = tagUsage(store, props.book);
+  const chosen = tag !== undefined && uses.has(tagKey(tag)) ? tagKey(tag) : undefined;
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   // What each recipe can be found by: its title, tags and ingredients, also those of subrecipes.
@@ -195,7 +186,7 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string } & Filteri
     }
   }
   const matching = props.recipes.filter(
-    (r) => (chosen === undefined || tagsOf.get(r.id)?.includes(chosen)) && words.every((w) => texts.get(r.id)!.includes(w)),
+    (r) => (chosen === undefined || tagsOf.get(r.id)?.has(chosen)) && words.every((w) => texts.get(r.id)!.includes(w)),
   );
   const found = sortRecipes(store, matching, order);
   const cooked = order === "cooked" ? lastCooked(store) : undefined;
@@ -214,18 +205,18 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string } & Filteri
             ))}
           </select>
         </span>
-        {tags.length > 0 && (
+        {uses.size > 0 && (
           <ul aria-label="Tags">
-            {tags.map((t) => (
+            {[...uses].map(([t, { name, count: n }]) => (
               <li key={t}>
                 <button
                   type="button"
                   class="chip"
-                  aria-label={`${t}, ${count(uses.get(t)!, "recipe")}`}
+                  aria-label={`${name}, ${count(n, "recipe")}`}
                   aria-pressed={t === chosen}
                   onClick={() => props.onFilter({ search, tag: t === chosen ? undefined : t })}
                 >
-                  {t} <span class="uses">{uses.get(t)}</span>
+                  {name} <span class="uses">{n}</span>
                 </button>
               </li>
             ))}

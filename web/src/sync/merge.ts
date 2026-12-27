@@ -27,7 +27,8 @@ export function merge(into: Pick<Entity, "type" | "fields" | "stamps">, op: Pick
     const stamp = stamps[name] ?? "";
     const was = op.was?.[name];
     const later = op.stamp > stamp;
-    if (!how || was === undefined || !stamp || same(now, value)) {
+    const delta = how === "amounts" && stamp !== op.stamp && (op.add?.[name] || op.take?.[name]);
+    if (!how || was === undefined || !stamp || (!delta && same(now, value))) {
       if (later) set(name, value, op.stamp);
     } else if (same(now, was)) {
       set(name, value, later ? op.stamp : mergedStamp(stamp));

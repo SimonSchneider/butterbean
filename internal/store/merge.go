@@ -89,8 +89,11 @@ func merge(typ schema.Type, e *Entity, op Op) (changed bool, gone []lost) {
 		now, stamp := e.Fields[name], e.Stamps[name]
 		was, knows := op.Was[name]
 		later := op.Stamp > stamp
+		// Equal totals can be two different purchases. Retries are deduplicated
+		// by stamp before merging, while two absolute edits can still agree.
+		delta := field.Merge == schema.Amounts && stamp != op.Stamp && (plain(op.Add[name]) != nil || plain(op.Take[name]) != nil)
 		switch {
-		case field.Merge == "" || !knows || stamp == "" || same(now, value):
+		case field.Merge == "" || !knows || stamp == "" || !delta && same(now, value):
 			if later {
 				set(name, value, op.Stamp)
 			}

@@ -10,6 +10,15 @@ Butterbean is being built in stages. So far there are shared shopping lists, rec
 - Installable web app that opens and works without a connection
 - Sign-in through your own OpenID Connect provider, such as [PocketID](https://pocket-id.org), with [passkeys](#passkeys), or both
 
+## Shopping and cooking
+
+- When two people add the same amount offline, both additions count. Saving a note on a list item leaves a quantity changed on another device alone.
+- If an ingredient or serving size changes after shopping, check **Added earlier**. Leave the old contribution ticked to keep it, or untick it to remove it while adding the new one. Undoing a removal puts back what came off, keeping later additions.
+- Write a preparation after a spaced `>`, as in `1 onion > finely chopped`. For a literal separator write `\>`. Comparisons such as `milk (>3% fat)` stay in the ingredient. During cooking, a step can distinguish red from yellow onions. An ambiguous reference may be left unassigned.
+- **Start over** in swipe mode brings back recipes you passed on in this plan. Undo leaves any newer answers received from other devices in place.
+
+If Butterbean shows **Unsaved changes**, keep that tab open. Check the free space on the device and press **Retry**. The app holds off automatic updates while a write has failed. Closing or manually reloading the tab can lose edits held only in memory.
+
 ## Run it
 
 You need https for both Butterbean and the login provider, because browsers only allow offline apps on https (or on localhost). To do without a login provider, see [passkeys](#passkeys).
@@ -86,7 +95,9 @@ docker exec butterbean /butterbean backup /data/backup.db  # Docker
 
 Run it daily from cron or your NAS, and have your usual backup tool take the copy to another machine. Don't copy the live `butterbean.db` itself, as the latest changes may be in the files next to it.
 
-To restore, stop Butterbean, delete `butterbean.db-wal` and `butterbean.db-shm`, put the copy in place of `butterbean.db`, and start it again. Devices then send edits they hadn't synced yet, but not what the server had already confirmed after the backup. The same goes for photos.
+To restore, stop Butterbean. Move `butterbean.db` and any `butterbean.db-wal` and `butterbean.db-shm` files together to a safe place. Put the backup in place as `butterbean.db` and start Butterbean again. Keep the old files until you have checked the restore.
+
+Devices send edits still waiting to sync. They rebuild their local copy when the server no longer recognizes their last sync point, even if newer changes have reused the same sequence numbers. A first sync after upgrading to database version 10 can therefore take longer. Edits and photos confirmed only after the backup aren’t recovered by syncing. Check the result on a fresh device and on one used before the restore.
 
 ### Move to another server
 
@@ -97,15 +108,15 @@ To take a household from one Butterbean to another, whichever way each of them r
 3. On the new one, go to the same page and choose the file. If you have a household there already, you can add everything to that one.
 4. Keep Butterbean open until Account says that it's up to date and no photos are waiting.
 
-It makes a copy, so importing a file twice gives you everything twice, and later changes on the old server don't follow. Your own ratings stay yours. Those of others still count, but as someone else's, since accounts don't move: invite people to the new household again. Something that several households use is only shared with one of them afterwards.
+**Add a copy** creates new lists, books and plans. Importing twice can create duplicates. If you reuse a household, its existing rules and staples take priority. Existing personal preferences are also kept. Later changes on the old server don’t follow. Your ratings stay yours. Other people’s ratings still count, but accounts don’t move. Invite people to the new household again. Something that several households use is only shared with one of them afterwards.
 
-You can also import a file where it was exported, to go back to how things were. Choose "Replace it" there, and Butterbean shows what will be deleted before it does anything. Sharing and ratings stay.
+**Replace it** works when you can edit the original on this server. Wait for sync, then review the changes and deletion counts, including categories and settings. If another edit reaches this device before replacement runs, you may need to review again. Changes still offline on other devices can arrive later. Restoring a deleted row also restores its original blank or unchecked fields. Sharing and ratings on recipes that remain are preserved. Export first if you need to undo the replacement.
 
 On Cloudflare's free plan, importing a few hundred recipes takes roughly a third of the database writes allowed in a day, so don't repeat it many times on the same day.
 
 ### Let an assistant tidy up your recipes
 
-Butterbean is an [MCP](https://modelcontextprotocol.io) server, so an AI assistant can work on your recipes: correct and tag them, group ingredients under headings, write down how to prepare each ingredient for when you cook, and choose shopping categories. It can't delete recipes, and gets nothing else of yours, such as lists and meal plans.
+Butterbean is an [MCP](https://modelcontextprotocol.io) server, so an AI assistant can work on your recipes: correct and tag them, group ingredients under headings, write down how to prepare each ingredient for when you cook, and choose shopping categories. There is no tool to delete recipes, read shopping list items or read meal plans. To help with categories, an assistant can see the names and IDs of households you can edit, visible custom category names from your lists and ingredient category choices. Its category choices can affect everyone in a household.
 
 - **In Claude,** add a custom connector with the address `https://food.example.com/mcp`, using your own. Claude on the web and on phones connects from Anthropic's servers, so Butterbean has to be reachable from the internet.
 - **In Claude Code,** run `claude mcp add --transport http butterbean https://food.example.com/mcp`, and then `/mcp` to sign in.
@@ -151,7 +162,7 @@ npx wrangler secret put BUTTERBEAN_SETUP_CODE
 
 ## Work on it
 
-You need Go, Node 22 and make.
+You need the Go version in `go.mod`, a current Node 22 release and make. For the browser tests, run `npm ci` and `npx playwright install chromium` first.
 
 ```sh
 make dev-login   # a login provider that lets you in under any name

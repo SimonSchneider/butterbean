@@ -95,10 +95,23 @@ func ForRecipes(st *store.Store, notify func(users []string)) *Server {
 				InputSchema: schema(`"recipe":`+str+`,"preparations":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["ingredient","preparation"],"properties":{`+
 					`"ingredient":{"type":"string","description":"The ingredient's id"},"preparation":{"type":"string","maxLength":200}}}}`, `"recipe","preparations"`),
 				Call: call(func(ctx context.Context, user string, a struct {
-					Recipe       string              `json:"recipe"`
-					Preparations []store.Preparation `json:"preparations"`
+					Recipe       string `json:"recipe"`
+					Preparations []struct {
+						Ingredient  string  `json:"ingredient"`
+						Preparation *string `json:"preparation"`
+					} `json:"preparations"`
 				}) (any, error) {
-					affected, err := st.SetPreparations(ctx, user, a.Recipe, a.Preparations)
+					if a.Recipe == "" || len(a.Preparations) == 0 {
+						return nil, Problem{"Give a recipe and at least one preparation."}
+					}
+					preparations := make([]store.Preparation, len(a.Preparations))
+					for i, p := range a.Preparations {
+						if p.Ingredient == "" || p.Preparation == nil || (*p.Preparation != "" && strings.TrimSpace(*p.Preparation) == "") {
+							return nil, Problem{"Each preparation needs an ingredient and a preparation. Use an empty string to remove it."}
+						}
+						preparations[i] = store.Preparation{Ingredient: p.Ingredient, Preparation: *p.Preparation}
+					}
+					affected, err := st.SetPreparations(ctx, user, a.Recipe, preparations)
 					if err != nil {
 						return nil, err
 					}
@@ -135,10 +148,23 @@ func ForRecipes(st *store.Store, notify func(users []string)) *Server {
 				InputSchema: schema(`"choices":{"type":"array","minItems":1,"maxItems":200,"items":{"type":"object","additionalProperties":false,"required":["name","category"],"properties":{"name":{"type":"string","maxLength":200,"description":"As in list_ingredients"},"category":`+str+`}}},`+
 					`"household":{"type":"string","description":"The household's id. Only needed if there are several"}`, `"choices"`),
 				Call: call(func(ctx context.Context, user string, a struct {
-					Household string                 `json:"household"`
-					Choices   []store.CategoryChoice `json:"choices"`
+					Household string `json:"household"`
+					Choices   []struct {
+						Name     string  `json:"name"`
+						Category *string `json:"category"`
+					} `json:"choices"`
 				}) (any, error) {
-					affected, err := st.ChooseCategories(ctx, user, a.Household, a.Choices)
+					if len(a.Choices) < 1 || len(a.Choices) > 200 {
+						return nil, Problem{"Give between 1 and 200 category choices."}
+					}
+					choices := make([]store.CategoryChoice, len(a.Choices))
+					for i, c := range a.Choices {
+						if c.Name == "" || c.Category == nil {
+							return nil, Problem{"Each choice needs a name and a category. Use an empty string to go back to guessing."}
+						}
+						choices[i] = store.CategoryChoice{Name: c.Name, Category: *c.Category}
+					}
+					affected, err := st.ChooseCategories(ctx, user, a.Household, choices)
 					if err != nil {
 						return nil, err
 					}

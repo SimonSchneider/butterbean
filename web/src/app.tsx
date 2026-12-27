@@ -82,7 +82,7 @@ export async function openSession(user: User): Promise<Session> {
     channel,
   );
   const session: Session = { user, storage, store, offers, regularPrices, photoStorage, photos, live, channel, onStatus: () => {}, onToast: () => {}, toasting: false };
-  store.onSaveError = () => session.onToast({ text: "This device is out of storage, so your last change won’t be kept." });
+  store.onSaveError = () => session.onToast({ text: "Couldn’t save changes. Check the free space on this device." });
   channel.addEventListener("message", (e) => e.data === "signed out" && location.reload());
   return session;
 }

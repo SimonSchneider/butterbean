@@ -77,6 +77,7 @@ test("an assistant tidies up a recipe, and the cook sees it", async ({ browser }
     tags: ["side dish"],
     ingredients: [{ text: "Mash", heading: true }, { ...potatoes, preparation: "peeled, in large pieces" }, { ...milk, text: "1 dl milk" }, { ...butter, preparation: "diced" }],
   });
+  expect((await use(other, token, "list_ingredients", { search: "milk" })).ingredients).toEqual([{ name: "milk", recipes: 1 }]);
   // Without doing anything on the phone.
   await expect(list).toHaveText([/Mash/, /1 kg potatoes\s*peeled, in large pieces/, /50 g butter\s*diced/]);
   await phone.getByRole("link", { name: "Back" }).click();

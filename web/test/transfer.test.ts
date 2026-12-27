@@ -14,7 +14,7 @@ import { answer, isLeftOut, leaveOut } from "../src/suggest.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
 import { HttpError } from "../src/sync/syncer.ts";
-import { exportFile, importFile, NotAnExport, previewReplacement, readExport, transferable } from "../src/transfer.ts";
+import { exportFile, importFile, NotAnExport, previewReplacement, readExport, ReplacementChanged, transferable } from "../src/transfer.ts";
 
 let users = 0;
 
@@ -187,15 +187,16 @@ test("replacing with an unchanged file changes nothing", async () => {
   const { store, photos } = await household();
   const before = contents(store);
   const file = await readExport((await exportFile(store, photos, everything(store))).file);
-  assert.deepEqual(previewReplacement(store, file, everything(store)), { removed: [], changedRecipes: 0, changedOthers: 0 });
+  const replace = previewReplacement(store, file, everything(store));
+  assert.deepEqual([replace.removed, replace.changedRecipes, replace.changedOthers], [[], 0, 0]);
   const edits = store.unsyncedCount;
-  await importFile(store, photos, file, everything(store), { replace: true });
+  await importFile(store, photos, file, everything(store), { replace });
   assert.equal(store.unsyncedCount, edits);
   assert.deepEqual(contents(store), before);
 });
 
 test("replacing takes back what changed since the export, except ratings and answers", async () => {
-  const { store, photos, user, book, list, plan, home } = await household();
+  const { store, photos, user, book, list, home } = await household();
   const before = contents(store).filter((e) => !["rating", "swipe"].includes((e as unknown as { type: string }).type));
   const file = await readExport((await exportFile(store, photos, everything(store))).file);
   const [stew, soup] = ["Stew", "Soup"].map((t) => store.all("recipe").find((r) => r.title === t)!);
@@ -212,11 +213,13 @@ test("replacing takes back what changed since the export, except ratings and ans
   store.update(store.get("household", home)!, { name: "Castle" });
   const other = store.createRoot("list", { name: "Mine" });
 
-  const { removed, changedRecipes, changedOthers } = previewReplacement(store, file, [home, list, book, plan]);
+  const roots = everything(store).filter((id) => id !== other);
+  const replace = previewReplacement(store, file, roots);
+  const { removed, changedRecipes, changedOthers } = replace;
   assert.deepEqual(removed.map((r) => r.type).sort(), ["ingredient", "listItem", "rating", "recipe", "step"]);
   assert.deepEqual([changedRecipes, changedOthers], [1, 1]);
 
-  await importFile(store, photos, file, everything(store).filter((id) => id !== other), { replace: true });
+  await importFile(store, photos, file, roots, { replace });
   const after = contents(store).filter((e) => e.id !== other && !["rating", "swipe"].includes((e as unknown as { type: string }).type));
   assert.deepEqual(after, before);
   const stars = Object.fromEntries(store.all("rating", book).map((r) => [r.user, r.stars]));
@@ -230,7 +233,7 @@ test("when replacing, what was deleted comes back as a copy that the rest refers
   const roots = everything(store);
   const file = await readExport((await exportFile(store, photos, roots)).file);
   store.remove(store.get("book", book)!);
-  const ids = await importFile(store, photos, file, roots, { replace: true });
+  const ids = await importFile(store, photos, file, roots, { replace: previewReplacement(store, file, roots) });
   const copy = ids.get(book)!;
   assert.notEqual(copy, book);
   assert.deepEqual(store.scope(copy)?.households, [home]);
@@ -246,6 +249,87 @@ test("someone else in the household can replace it, and ratings stay with who ga
   const { store, photos, user, book } = await household();
   const file = await readExport((await exportFile(store, photos, [book])).file);
   const theirs = { ...file, user: "someone-else" };
-  await importFile(store, photos, theirs, [book], { replace: true });
+  await importFile(store, photos, theirs, [book], { replace: previewReplacement(store, theirs, [book]) });
   assert.deepEqual(store.all("rating").map((r) => r.user).sort(), ["someone-else", user].sort());
+});
+
+test("adding a copy into the same household preserves its rules and mine", async () => {
+  const { store, photos, home } = await household();
+  const roots = [home, store.all("tastes")[0]!.id];
+  const file = await readExport((await exportFile(store, photos, roots)).file);
+  saveRule(store, home, { ingredient: "milk", replacement: "" });
+  saveRule(store, home, { ingredient: "cilantro", replacement: "parsley" });
+  saveRule(store, "", { ingredient: "garlic", replacement: "" });
+  addAtHome(store, home, ["eggs"], true);
+  addAtHome(store, "", ["rice"], true);
+  const before = contents(store);
+  const edits = store.unsyncedCount;
+  await importFile(store, photos, file, roots, { into: { [home]: home } });
+  assert.equal(store.unsyncedCount, edits);
+  assert.deepEqual(contents(store), before);
+
+  // The missing rule comes back with the original empty replacement.
+  const changed = rules(store).find((r) => r.ingredient === "cilantro")!;
+  store.remove(changed);
+  await importFile(store, photos, file, roots, { into: { [home]: home } });
+  assert.equal(store.get("ingredientRule", changed.id)?.replacement, "");
+});
+
+test("a replacement preview doesn't authorize removing a later addition", async () => {
+  const { store, photos } = await device();
+  const list = store.createRoot("list", { name: "Food" });
+  const file = await readExport((await exportFile(store, photos, [list])).file);
+  const replace = previewReplacement(store, file, [list]);
+  assert.deepEqual(replace.removed, []);
+  const { id } = addItem(store, list, { name: "Milk" });
+  const edits = store.unsyncedCount;
+  await assert.rejects(importFile(store, photos, file, [list], { replace }), ReplacementChanged);
+  assert.equal(store.get("listItem", id)?.name, "Milk");
+  assert.equal(store.unsyncedCount, edits);
+
+  const updated = previewReplacement(store, file, [list]);
+  assert.deepEqual(updated.removed.map((row) => row.id), [id]);
+  const other = store.createRoot("list", { name: "Elsewhere" });
+  addItem(store, other, { name: "Eggs" });
+  await importFile(store, photos, file, [list], { replace: updated });
+  assert.equal(store.get("listItem", id), undefined);
+  assert.equal(store.all("listItem", other)[0]?.name, "Eggs");
+});
+
+test("a replacement rechecks fields after the photos, even if the counts stay the same", async () => {
+  const { store, photos, list, book } = await household();
+  const file = await readExport((await exportFile(store, photos, [list, book])).file);
+  const { id } = addItem(store, list, { name: "Milk" });
+  store.remove(store.get("book", book)!);
+  const replace = previewReplacement(store, file, [list, book]);
+  const whileRestoring = {
+    restore: async () => store.update(store.get("listItem", id)!, { note: "Organic" }),
+  };
+  await assert.rejects(importFile(store, whileRestoring, file, [list, book], { replace }), ReplacementChanged);
+  assert.equal(store.get("listItem", id)?.note, "Organic");
+  assert.equal(store.all("book").length, 0);
+});
+
+test("a replacement only authorizes the reviewed file and selection", async () => {
+  const { store, photos, book, list } = await household();
+  const file = await readExport((await exportFile(store, photos, [book, list])).file);
+  const replace = previewReplacement(store, file, [book]);
+  await assert.rejects(importFile(store, photos, file, [book, list], { replace }), ReplacementChanged);
+  await assert.rejects(importFile(store, photos, { ...file, entities: [] }, [book], { replace }), ReplacementChanged);
+});
+
+test("reviving a deleted row restores values that were default at export", async () => {
+  const { store, photos } = await device();
+  const list = store.createRoot("list", { name: "Food" });
+  const book = store.createRoot("book", { name: "Dinners" });
+  const id = createRecipe(store, book, { fields: { title: "Pie" }, ingredients: [{ text: "1 egg", heading: false }], steps: [], tags: [] });
+  const item = addItem(store, list, { name: "Milk" }).id;
+  const file = await readExport((await exportFile(store, photos, [book, list])).file);
+  store.update(store.get("recipe", id)!, { notes: "Later", cookMinutes: 90 });
+  store.update(store.get("listItem", item)!, { checked: true });
+  removeRecipe(store, store.get("recipe", id)!);
+  store.remove(store.get("listItem", item)!);
+  await importFile(store, photos, file, [book, list], { replace: previewReplacement(store, file, [book, list]) });
+  const revived = store.get("recipe", id)!;
+  assert.deepEqual([revived.notes, revived.cookMinutes, store.get("listItem", item)!.checked], ["", null, false]);
 });

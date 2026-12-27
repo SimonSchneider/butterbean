@@ -68,3 +68,51 @@ test("a new version shows by itself, but not while someone is busy", async ({ br
     server.close();
   }
 });
+
+test("a failed device write holds a new version until the user can retry", async ({ browser }) => {
+  const { url, server, release } = await releases();
+  try {
+    const page = await signIn(browser, unique("Anna"));
+    await page.goto(url);
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload();
+    await page.getByRole("button", { name: "New list" }).click();
+    await page.getByLabel("Name").fill("Groceries");
+    // Make the first outbox write fail before IndexedDB has persisted it.
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value, key) {
+        if (this.name === "outbox") {
+          IDBObjectStore.prototype.put = put;
+          throw new DOMException("Test quota exceeded", "QuotaExceededError");
+        }
+        return put.call(this, value, key);
+      };
+    });
+    await page.getByRole("button", { name: "Create list" }).click();
+    const warning = page.getByRole("alert").filter({ hasText: "Unsaved changes" });
+    await expect(warning).toBeVisible();
+    release(2);
+    await page.evaluate(async () => {
+      const changed = new Promise((ok) => navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true }));
+      await (await navigator.serviceWorker.ready).update();
+      await changed;
+    });
+    // Navigate again once the transient message has gone. This would usually reload.
+    await expect(page.getByText(/Couldn’t save changes/)).toBeHidden({ timeout: 9000 });
+    await page.getByRole("link", { name: "Back" }).click();
+    await page.getByRole("link", { name: "Account" }).click();
+    await page.waitForTimeout(800);
+    await expect(page.locator("html")).toHaveAttribute("data-version", "1");
+    await expect(warning).toBeVisible();
+    await warning.getByRole("button", { name: "Retry" }).click();
+    await expect(warning).toBeHidden();
+    await expect(page.getByText("Up to date")).toBeVisible();
+    await page.getByRole("link", { name: "Lists", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-version", "2");
+    await expect(page.getByRole("link", { name: /Groceries/ })).toBeVisible();
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

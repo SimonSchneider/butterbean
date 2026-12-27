@@ -26,14 +26,15 @@ func TestPlainText(t *testing.T) {
 func (f *fixture) upgrade() {
 	f.Helper()
 	_, err := f.db.Exec(`
-		DROP INDEX recipes_by_photo; DROP INDEX shops; DROP INDEX recipe_parts; DROP TABLE merged_edits; DROP TABLE agents; DROP TABLE agent_codes;
+		DROP INDEX recipes_by_photo; DROP INDEX shops; DROP INDEX recipe_parts; DROP TABLE sync_cursors; DROP TABLE merged_edits; DROP TABLE agents; DROP TABLE agent_codes;
 		DROP TABLE sessions; DROP TABLE passkeys; DROP TABLE passkey_challenges; DROP TABLE passkey_links;
 		CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL) STRICT;
 		PRAGMA user_version = 3`)
 	f.must(err)
 	f.must(f.Store.Close())
-	f.Store, err = Open(f.path)
+	reopened, err := Open(f.path)
 	f.must(err)
+	f.Store = reopened
 }
 
 func (d *device) wantField(id, name, want string) {
@@ -79,7 +80,16 @@ func TestCorrectsImportedRecipes(t *testing.T) {
 	anna.wantField("step0001", "position", `1`)
 	anna.wantField("step0002", "text", `"Rör försiktigt."`)
 	anna.wantField("step0003", "text", `"Vänta."`)
-	anna.wantField("step0004", "deleted", `true`)
+	// Upgrading from a raw sequence cursor now sends a fresh snapshot,
+	// which excludes tombstones. Check the deletion on both sides.
+	if _, ok := anna.entities["step0004"]; ok {
+		t.Error("the empty step is still on the device")
+	}
+	var deleted bool
+	f.must(f.db.QueryRow(`SELECT deleted FROM entities WHERE id = 'step0004'`).Scan(&deleted))
+	if !deleted {
+		t.Error("the empty step was not marked as deleted")
+	}
 	if got := anna.entities["step0001"].Stamps["text"]; got != stamps {
 		t.Errorf("the stamp became %s, want %s", got, stamps)
 	}

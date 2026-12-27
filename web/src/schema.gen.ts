@@ -25,6 +25,7 @@ export interface Types {
     source: string | null;
     ingredient: string | null;
     recipe: string | null;
+    name: string;
     quantity: string;
     note: string;
   };
@@ -186,7 +187,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   list: { name: "" },
   listItem: { name: "", checked: false, createdAt: null, quantity: "", note: "", forRecipes: false },
   itemRecipe: { item: null, recipe: null, title: "" },
-  itemPart: { item: null, source: null, ingredient: null, recipe: null, quantity: "", note: "" },
+  itemPart: { item: null, source: null, ingredient: null, recipe: null, name: "", quantity: "", note: "" },
   shop: { name: "", chain: "", branch: "", position: null },
   category: { name: "", position: null, hidden: false },
   aisle: { shop: null, category: null, position: null },
@@ -219,7 +220,7 @@ export const maxLength = {
   list: { name: 100 },
   listItem: { name: 200, quantity: 100, note: 500 },
   itemRecipe: { title: 200 },
-  itemPart: { quantity: 100, note: 500 },
+  itemPart: { name: 200, quantity: 100, note: 500 },
   shop: { name: 100, chain: 50, branch: 50 },
   category: { name: 100 },
   aisle: { },

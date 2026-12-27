@@ -24,16 +24,27 @@ export function byPosition(a: LineRow, b: LineRow): number {
   return (a.position ?? 0) - (b.position ?? 0) || (a.id < b.id ? -1 : 1);
 }
 
-/** The text for a set of lines. Headings start with #, and how to prepare an ingredient comes after >. */
-export function toText(lines: Line[]): string {
-  return lines.map((l) => (l.heading ? `# ${l.text}` : l.preparation ? `${l.text} > ${l.preparation}` : l.text)).join("\n");
+/** A spaced > starts a preparation. Escape it in ingredient text, including an already escaped sign. */
+export function toText(lines: Line[], kind: "ingredients" | "steps" = "ingredients"): string {
+  return lines.map((l) => {
+    if (l.heading) return `# ${l.text}`;
+    if (kind === "steps") return l.text;
+    const text = l.text.replace(/(\s)(\\*)>(?=\s|$)/g, "$1$2\\>");
+    return l.preparation ? `${text} > ${l.preparation}` : text;
+  }).join("\n");
 }
 
-export function parseIngredientLines(text: string): Line[] {
+export function parseIngredientLines(text: string, source: "editor" | "import" = "editor"): Line[] {
   // "Sås:" on a line of its own is how most people write a heading.
-  return parseLines(text, /^[-•*·]\s+/, (line) => line.endsWith(":") && !/\d/.test(line)).map((line) => {
-    const [, text, preparation] = (!line.heading && /^(.*?\S)\s*>\s*(.*)$/.exec(line.text)) || [];
-    return text ? { text, heading: false, ...(preparation && { preparation }) } : line;
+  const lines = parseLines(text, /^[-•*·]\s+/, (line) => line.endsWith(":") && !/\d/.test(line));
+  if (source === "import") return lines;
+  return lines.map((line) => {
+    if (line.heading) return line;
+    // Keep comparisons such as "fat > 3%" and "(size > 2 cm)" as part of the ingredient.
+    const separator = /\s+>(?=\s|$)(?!\s*\d+(?:[.,]\d+)?\s*%|[^()]*\))/.exec(line.text);
+    const name = separator ? line.text.slice(0, separator.index) : line.text;
+    const preparation = separator && line.text.slice(separator.index + separator[0].length).trim();
+    return { text: name.replace(/(\s)\\(\\*)>(?=\s|$)/g, "$1$2>"), heading: false, ...(preparation && { preparation }) };
   });
 }
 

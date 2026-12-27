@@ -38,6 +38,7 @@ export class Store {
   private view = new Map<string, Row<TypeName>>();
   /** Edits that are only in memory so far. */
   private unsaved = new Set<string>();
+  private failed: { ops: Op[]; error: unknown } | undefined;
   private listeners = new Set<() => void>();
   /** Edits of the batch that is being made. */
   private batched: Op[] | undefined;
@@ -110,7 +111,7 @@ export class Store {
   /**
    * Creates or changes the entity with an id that follows from what it's
    * about, so that devices which do this at the same time mean the same one.
-   * The id has to start with the scope's, to be unique.
+   * Start with the scope id or a globally unique parent id, as ratings do.
    */
   put<T extends Exclude<TypeName, RootTypeName>>(type: T, id: string, scope: string, fields: Partial<Types[T]>): void {
     this.edit({ type, id, scope, fields: { ...(fields as Fields), deleted: false } });
@@ -178,19 +179,46 @@ export class Store {
       this.unsaved.add(op.stamp);
     }
     this.touched(ops);
-    this.enqueue(() => this.storage.addOps(ops)).then(
-      () => {
-        for (const op of ops) this.unsaved.delete(op.stamp);
-        this.channel?.postMessage("changed");
-        this.onEdit();
-      },
-      (err) => this.onSaveError(err),
-    );
+    void this.save(ops);
   }
 
-  /** Waits until all edits so far are on the device, where they survive loading the page again. */
+  get saveFailed(): boolean {
+    return this.failed !== undefined;
+  }
+
+  retrySave(): Promise<void> {
+    return this.save([]);
+  }
+
+  private save(ops: Op[]): Promise<void> {
+    return this.enqueue(async () => {
+      // A later edit may depend on one that failed, e.g. creating its list.
+      const pending = this.failed ? [...this.failed.ops, ...ops] : ops;
+      if (!pending.length) return;
+      try {
+        await this.storage.addOps(pending);
+      } catch (error) {
+        this.failed = { ops: pending, error };
+        this.notify();
+        this.onSaveError(error);
+        return;
+      }
+      for (const op of pending) this.unsaved.delete(op.stamp);
+      if (this.failed) {
+        this.failed = undefined;
+        this.notify();
+      }
+      this.channel?.postMessage("changed");
+      this.onEdit();
+    });
+  }
+
+  /** A failed write must prevent a reload even after other queued work succeeds. */
   async saved(): Promise<void> {
-    await this.queue;
+    do {
+      await this.queue;
+      if (this.failed) throw this.failed.error;
+    } while (this.unsaved.size > 0);
   }
 
   // Syncing

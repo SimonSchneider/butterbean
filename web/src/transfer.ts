@@ -5,7 +5,7 @@
 // What's imported is a copy with ids of its own, so it can't get mixed up with
 // what's there. Only if the user asks for that does it replace what it was
 // exported from, which then keeps its ids.
-import { aisleId, hashedNames, itemRecipeId, productShopId } from "./lists.ts";
+import { aisleId, hashedNames, itemRecipeId, productShopId, remapIngredient } from "./lists.ts";
 import type { Photos } from "./photos/photos.ts";
 import { queuedId, swipeId } from "./plan.ts";
 import { defaults, type RootTypeName, type TypeName, type Types } from "./schema.gen.ts";
@@ -122,8 +122,8 @@ export const isHere = (store: Store, root: Pick<Saved, "id" | "type">) => store.
 export interface ImportOptions {
   /** Existing households to use instead of the file's, by the latter's id. */
   into?: Record<string, string>;
-  /** Makes what's here already, by id, the same as in the file, instead of adding a copy. */
-  replace?: boolean;
+  /** Only the reviewed roots may be replaced. Without a preview the import is additive. */
+  replace?: Replacement;
 }
 
 /**
@@ -137,23 +137,31 @@ export async function importFile(
   photos: Pick<Photos, "restore">,
   file: ExportFile,
   roots: string[],
-  { into = {}, replace = false }: ImportOptions = {},
+  { into = {}, replace }: ImportOptions = {},
 ): Promise<Map<string, string>> {
   const chosen = new Set(roots);
   const entities = file.entities.filter((e) => chosen.has(e.scope));
+  if (replace && (replace.file !== file || replace.roots.size !== chosen.size || roots.some((id) => !replace.roots.has(id)))) throw new ReplacementChanged();
   const used = new Set(entities.filter((e) => e.type === "recipe").map((e) => e.fields["photo"]));
+  const replacing = replace?.before;
+  if (replacing) checkReplacement(store, entities, replacing);
+  const version = store.version;
   // The photos first: if there's no room for them, nothing else happens either.
   await photos.restore(file.photos.filter((p) => used.has(p.id)));
+  // A live edit may have arrived while saving the photos.
+  if (replacing && version !== store.version) checkReplacement(store, entities, replacing);
   return store.batch(() => {
     const ids = new Map<string, string>();
+    const merging = new Set<string>();
     const found = entities.filter(isRoot);
     // One place for personal rules is enough.
     let tastes = store.all("tastes").sort((a, b) => (a.id < b.id ? -1 : 1))[0]?.id;
     // Households come first, as the others are shared with them.
     for (const root of [...found.filter((r) => r.type === "household"), ...found.filter((r) => r.type !== "household")]) {
       const { id, type, fields } = root;
-      const here = replace && isHere(store, root) ? id : undefined;
+      const here = replacing?.has(id) ? id : undefined;
       const known = here ?? (type === "household" ? into[id] : type === "tastes" ? tastes : undefined);
+      if (!here && known) merging.add(id);
       const household = ids.get(file.households[id] ?? "");
       const made = known || store.createRoot(type as RootTypeName, fields as Partial<Types["list"]>, household);
       ids.set(id, made);
@@ -162,13 +170,16 @@ export async function importFile(
     const rename = renamer(entities, ids, file.user, store.userId);
     for (const e of entities) {
       const scope = ids.get(e.scope);
-      if (isRoot(e) || !scope || scope === e.scope) continue;
+      if (isRoot(e) || !scope || replacing?.has(e.scope)) continue;
       const id = rename.id(e);
       // In a household that was there already, its own rules and staples stay.
       if (!id || store.get(e.type, id)) continue;
-      store.put(e.type as "step", id, scope, rename.fields(e) as Partial<Types["step"]>);
+      // A missing rule in an existing household may be a deleted row.
+      const fields = { ...(merging.has(e.scope) && defaults[e.type]), ...rename.fields(e) };
+      store.put(e.type as "step", id, scope, fields as Partial<Types["step"]>);
     }
-    const { added, changed, removed } = differences(store, entities, ids, rename);
+    if (!replacing) return ids;
+    const { added, changed, removed } = differences(entities, replacing, rename);
     for (const { type, id, scope, fields } of added) store.put(type as "step", id, scope, fields as Partial<Types["step"]>);
     for (const { row, fields } of changed) store.update(row, fields as Partial<Types[TypeName]>);
     for (const row of removed) store.remove(row);
@@ -182,15 +193,31 @@ interface Differences {
   removed: Row<TypeName>[];
 }
 
-/** What it takes to make the scopes that keep their id the same as in the file. */
-function differences(store: Store, entities: Saved[], ids: Map<string, string>, rename: ReturnType<typeof renamer>): Differences {
-  const out: Differences = { added: [], changed: [], removed: [] };
-  const inPlace = entities.filter((e) => ids.get(e.scope) === e.scope);
-  const scopes = new Set(inPlace.map((e) => e.scope));
+/** Every reviewed scope includes its root row, keyed by the scope id. */
+function replacementRows(store: Store, entities: Saved[]) {
+  const scopes = new Set(entities.filter((e) => isRoot(e) && isHere(store, e)).map((e) => e.id));
   const current = new Map<string, Row<TypeName>>();
   for (const type of Object.keys(defaults) as TypeName[]) for (const row of store.all(type)) if (scopes.has(row.scope) && type !== "overwritten") current.set(row.id, row);
+  return current;
+}
+
+export class ReplacementChanged extends Error {}
+
+function checkReplacement(store: Store, entities: Saved[], before: ReadonlyMap<string, Row<TypeName>>) {
+  const current = replacementRows(store, entities);
+  if (current.size !== before.size) throw new ReplacementChanged();
+  for (const [id, row] of current) {
+    const old = before.get(id);
+    // Reloading after another tab saved something also recreates unchanged rows.
+    if (row !== old && JSON.stringify(row) !== JSON.stringify(old)) throw new ReplacementChanged();
+  }
+}
+
+function differences(entities: Saved[], current: ReadonlyMap<string, Row<TypeName>>, rename: ReturnType<typeof renamer>): Differences {
+  const out: Differences = { added: [], changed: [], removed: [] };
   const kept = new Set<string>();
-  for (const e of inPlace) {
+  for (const e of entities) {
+    if (!current.has(e.scope)) continue;
     const id = isRoot(e) ? e.id : (rename.id(e) ?? e.id);
     if (kept.has(id)) continue;
     kept.add(id);
@@ -198,7 +225,7 @@ function differences(store: Store, entities: Saved[], ids: Map<string, string>, 
     // What people thought of a recipe since the export still goes.
     if (row && isOpinion(row)) continue;
     const fields: Fields = { ...(defaults[e.type] as unknown as Fields), ...rename.fields(e) };
-    if (!row) out.added.push({ id, type: e.type, scope: e.scope, fields: rename.fields(e) });
+    if (!row) out.added.push({ id, type: e.type, scope: e.scope, fields });
     else if (row.type === e.type) {
       const now = row as unknown as Fields;
       const other = Object.entries(fields).filter(([name, value]) => now[name] !== value);
@@ -216,6 +243,9 @@ const isOpinion = ({ type }: Row<TypeName>) => type === "rating" || type === "sw
 
 /** What replacing does, for people to check beforehand. */
 export interface Replacement {
+  readonly file: ExportFile;
+  readonly roots: ReadonlySet<string>;
+  readonly before: ReadonlyMap<string, Row<TypeName>>;
   /** Rows that aren't in the file. */
   removed: Row<TypeName>[];
   /** How many recipes differ in any way. */
@@ -225,9 +255,11 @@ export interface Replacement {
 }
 
 export function previewReplacement(store: Store, file: ExportFile, roots: string[]): Replacement {
-  const entities = file.entities.filter((e) => roots.includes(e.scope));
-  const ids = new Map(entities.filter(isRoot).map((r) => [r.id, isHere(store, r) ? r.id : crypto.randomUUID()] as const));
-  const { added, changed, removed } = differences(store, entities, ids, renamer(entities, ids, file.user, store.userId));
+  const chosen = new Set(roots);
+  const entities = file.entities.filter((e) => chosen.has(e.scope));
+  const before = replacementRows(store, entities);
+  const ids = new Map(entities.filter(isRoot).map((r) => [r.id, before.has(r.id) ? r.id : crypto.randomUUID()] as const));
+  const { added, changed, removed } = differences(entities, before, renamer(entities, ids, file.user, store.userId));
   const gone = new Set(removed.map((r) => r.id));
   // A recipe also differs if only its ingredients do.
   const recipes = new Set<unknown>(changed.flatMap(({ row }) => (row.type === "recipe" ? [row.id] : [])));
@@ -235,6 +267,9 @@ export function previewReplacement(store: Store, file: ExportFile, roots: string
   for (const { type, fields } of added) if (isPart(type)) recipes.add(fields["recipe"]);
   for (const row of [...changed.map((c) => c.row), ...removed]) if (isPart(row.type)) recipes.add((row as Row<"step">).recipe);
   return {
+    file,
+    roots: chosen,
+    before,
     removed,
     changedRecipes: [...recipes].filter((id) => store.get("recipe", String(id)) && !gone.has(String(id))).length,
     changedOthers: changed.filter(({ row }) => row.type !== "recipe" && !isPart(row.type)).length,
@@ -272,6 +307,7 @@ function renamer(all: Saved[], ids: Map<string, string>, exporter: string, impor
       Object.entries(fields).map(([name, value]) => {
         // Within one scope, users are who they were, whoever does the import.
         if (name === "user") return [name, value === exporter && ids.get(scope) !== scope ? importer : value];
+        if (type === "itemPart" && name === "ingredient" && typeof value === "string") return [name, remapIngredient(value, ids)];
         // Only references are text without being "" by default. One to a
         // built-in category is to an entity that needn't exist.
         const isReference = typeof value === "string" && (defaults[type] as unknown as Fields)[name] === null;

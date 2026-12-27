@@ -81,7 +81,8 @@ export function Connect() {
           <p>
             <strong>{asked.name}</strong> wants to use Butterbean as {asked.user}.
           </p>
-          <p>It can read and change every recipe that you can, and choose categories for ingredients. That includes books you share with others.</p>
+          <p>It can read your recipes and change any you can edit, including recipes in shared books.</p>
+          <p>It can see the names and IDs of households you can edit, custom category names from your lists and ingredient category choices. It can change those choices for the whole household.</p>
           <p class="hint">
             {asked.local ? "It’s a program on this computer. " : `Your answer goes to ${asked.host}. `}
             Only allow it if you just asked for this yourself. You can remove it under Account.

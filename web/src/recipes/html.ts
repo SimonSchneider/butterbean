@@ -29,12 +29,15 @@ export function plainText(text: string): string {
   return decode(decode(text)).replace(lineBreak, "\n").replace(tag, "").replace(/[\u00a0\u2002\u2003\u2009]/g, " ").replace(/\u00ad/g, "");
 }
 
+// HTML numeric references 128–159 use this Windows-1252 replacement table.
+// Some Node runtimes decode those bytes as Latin-1 even with the Windows label.
+const windows1252 = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ";
+
 function decode(text: string): string {
   return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z][a-z\d]*));/gi, (code, decimal?: string, hex?: string, name?: string) => {
     if (name) return named.get(name) ?? code;
     const n = decimal ? Number(decimal) : parseInt(hex!, 16);
-    // Browsers read these as Windows' characters, and so do the sites that write them.
-    if (n >= 128 && n < 160) return new TextDecoder("windows-1252").decode(new Uint8Array([n]));
+    if (n >= 128 && n < 160) return windows1252[n - 128]!;
     return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : code;
   });
 }
