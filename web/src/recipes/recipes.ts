@@ -3,7 +3,7 @@ import { followRecipeOnLists } from "../lists.ts";
 import { followRecipe, queuedAs } from "../plan.ts";
 import { maxLength, type TypeName, type Types } from "../schema.gen.ts";
 import type { Row, Store } from "../sync/store.ts";
-import { parseIngredient } from "./ingredient.ts";
+import { allIngredients, parseIngredient } from "./ingredient.ts";
 import { byPosition, diffLines, type Line } from "./lines.ts";
 
 /** A whole recipe, before it's saved. */
@@ -25,10 +25,10 @@ export interface FullRecipe {
 export function readRecipe(store: Store, id: string): FullRecipe | undefined {
   const recipe = store.get("recipe", id);
   if (!recipe) return undefined;
-  const of = <T extends "ingredient" | "step" | "recipeTag">(type: T) => store.all(type, recipe.scope).filter((e) => e.recipe === id);
+  const of = <T extends "step" | "recipeTag">(type: T) => store.all(type, recipe.scope).filter((e) => e.recipe === id);
   return {
     recipe,
-    ingredients: of("ingredient").sort(byPosition),
+    ingredients: allIngredients(store, recipe.scope).filter((i) => i.recipe === id).sort(byPosition),
     steps: of("step").sort(byPosition),
     tags: of("recipeTag").sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)),
   };
@@ -37,7 +37,8 @@ export function readRecipe(store: Store, id: string): FullRecipe | undefined {
 function ingredientFields(line: Line): Partial<Types["ingredient"]> {
   const text = line.text.slice(0, maxLength.ingredient.text);
   const parsed = line.heading ? { quantity: null, quantityMax: null, unit: "", name: "", note: "" } : parseIngredient(text);
-  return { text, heading: line.heading, ...parsed };
+  const preparation = line.heading ? "" : (line.preparation ?? "").slice(0, maxLength.ingredient.preparation);
+  return { text, heading: line.heading, ...parsed, preparation };
 }
 
 function stepFields(line: Line): Partial<Types["step"]> {

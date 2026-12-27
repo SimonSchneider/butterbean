@@ -5,6 +5,7 @@ import { guessCategory } from "../guess.ts";
 import { hash, meaning, ownPlace, sameName } from "../lists.ts";
 import { covers, nameKey } from "../names.ts";
 import type { Row, Store } from "../sync/store.ts";
+import { allIngredients } from "./ingredient.ts";
 import { applyRules } from "./rules.ts";
 import { isPantry } from "./shopping.ts";
 
@@ -60,7 +61,7 @@ export function needsByRecipe(store: Store): Map<string, Needs> {
   const out = new Map<string, Needs>();
   const bought = new Set<string>();
   const has = stockOf(store);
-  for (const { recipe, name, heading, skip } of applyRules(store, store.all("ingredient"))) {
+  for (const { recipe, name, heading, skip } of applyRules(store, allIngredients(store))) {
     if (!recipe || heading || skip || !name) continue;
     let needs = out.get(recipe);
     if (!needs) out.set(recipe, (needs = { uses: [], toBuy: 0 }));
@@ -134,7 +135,7 @@ export function suggestAtHome(store: Store, always: boolean, text = "", now = Da
     if (always || ((at ?? 0) > now - RECENT && (bought.get(key) ?? 0) <= (at ?? 0))) skipped.add(key);
   }
   const found = new Map<string, { name: string; recipes: Set<string>; at: number }>();
-  for (const { recipe, name, heading, skip } of applyRules(store, store.all("ingredient"))) {
+  for (const { recipe, name, heading, skip } of applyRules(store, allIngredients(store))) {
     if (!recipe || heading || skip || !name || has(name)) continue;
     const meant = meaning(store, name);
     if (query ? !sameName(name).includes(query) : isBasic(meant) !== always) continue;

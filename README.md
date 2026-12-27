@@ -6,6 +6,7 @@ Butterbean is being built in stages. So far there are shared shopping lists, rec
 
 - One binary with everything inside, and one SQLite file for the data
 - Recipes [imported from websites](docs/architecture.md#online-only-features) and [from AnyList](docs/anylist.md)
+- [AI assistants](#let-an-assistant-tidy-up-your-recipes) such as Claude can tidy up your recipes, if you let them
 - Installable web app that opens and works without a connection
 - Sign-in through your own OpenID Connect provider, such as [PocketID](https://pocket-id.org), with [passkeys](#passkeys), or both
 
@@ -101,6 +102,15 @@ It makes a copy, so importing a file twice gives you everything twice, and later
 You can also import a file where it was exported, to go back to how things were. Choose "Replace it" there, and Butterbean shows what will be deleted before it does anything. Sharing and ratings stay.
 
 On Cloudflare's free plan, importing a few hundred recipes takes roughly a third of the database writes allowed in a day, so don't repeat it many times on the same day.
+
+### Let an assistant tidy up your recipes
+
+Butterbean is an [MCP](https://modelcontextprotocol.io) server, so an AI assistant can work on your recipes: correct and tag them, group ingredients under headings, write down how to prepare each ingredient for when you cook, and choose shopping categories. It can't delete recipes, and gets nothing else of yours, such as lists and meal plans.
+
+- **In Claude,** add a custom connector with the address `https://food.example.com/mcp`, using your own. Claude on the web and on phones connects from Anthropic's servers, so Butterbean has to be reachable from the internet.
+- **In Claude Code,** run `claude mcp add --transport http butterbean https://food.example.com/mcp`, and then `/mcp` to sign in.
+
+Butterbean then asks you to allow it. What the assistant reads goes to whoever runs it. It can change every recipe that you can, and there's no undo, so [export](#move-to-another-server) your recipes before you have it go through all of them. Under Account, then AI assistants, you see what's connected and can remove it.
 
 ## Run it on Cloudflare instead
 

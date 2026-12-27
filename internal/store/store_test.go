@@ -25,7 +25,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{T: t, Store: s, path: path, clock: time.Now().UnixMilli()}
+	f := &fixture{T: t, Store: s, path: path, clock: time.Now().Add(-time.Second).UnixMilli()} // or edits would come after what the server does next
 	t.Cleanup(func() { f.Store.Close() })
 	return f
 }

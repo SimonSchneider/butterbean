@@ -193,8 +193,8 @@ export function RecipeForm(props: {
           </div>
         </div>
         <label class="field">
-          <span>Ingredients, one per line. Start a heading with #.</span>
-          <textarea {...field("ingredients")} rows={8} placeholder={"2 dl red lentils\n1 onion, chopped"} />
+          <span>Ingredients, one per line. Start a heading with #, and write how to prepare something after &gt;.</span>
+          <textarea {...field("ingredients")} rows={8} placeholder={"2 dl red lentils\n1 onion > finely chopped"} />
         </label>
         <label class="field">
           <span>Steps, one per line</span>

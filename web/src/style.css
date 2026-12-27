@@ -1433,6 +1433,16 @@ input:not(:checked) ~ .wanted {
   overflow-wrap: anywhere;
 }
 
+.cook label:has(.text small) {
+  padding-block: 0.5rem;
+}
+
+.cook .text small {
+  display: block;
+  font-size: 1rem;
+  color: var(--muted);
+}
+
 .cook input:checked ~ .text {
   text-decoration: line-through;
   color: var(--muted);

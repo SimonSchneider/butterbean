@@ -1,6 +1,7 @@
 // Reads ingredient lines, in Swedish and English.
 import { isPreparation } from "../names.ts";
 import { maxLength, type Types } from "../schema.gen.ts";
+import type { Row, Store } from "../sync/store.ts";
 
 /** What a line of ingredients says. Units have one spelling, whatever the language. */
 export type Ingredient = Pick<Types["ingredient"], "quantity" | "quantityMax" | "unit" | "name" | "note">;
@@ -145,6 +146,11 @@ export function parseIngredient(line: string): Ingredient {
     name: name.slice(0, maxLength.ingredient.name),
     note: notes.filter((n) => n).join(", ").slice(0, maxLength.ingredient.note),
   };
+}
+
+/** The ingredients of all recipes, or of those in one book. What an agent wrote is only read here, as the server can't. */
+export function allIngredients(store: Store, book?: string): Row<"ingredient">[] {
+  return store.all("ingredient", book).map((i) => (i.heading || i.name ? i : { ...i, ...parseIngredient(i.text) }));
 }
 
 // Written after a comma, these say what to buy and not what to do with it.

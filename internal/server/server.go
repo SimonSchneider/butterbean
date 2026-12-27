@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/simonschneider/butterbean/internal/auth"
+	"github.com/simonschneider/butterbean/internal/mcp"
 	"github.com/simonschneider/butterbean/internal/offers"
 	"github.com/simonschneider/butterbean/internal/store"
 	"github.com/simonschneider/butterbean/internal/webimport"
@@ -64,6 +65,17 @@ func New(done context.Context, st *store.Store, a *auth.Auth, of *offers.Service
 	mux.HandleFunc("GET /api/chains/{chain}/branches/{branch}/offers", s.signedIn(s.branchOffers))
 	mux.HandleFunc("GET /api/prices", s.signedIn(s.prices))
 	mux.HandleFunc("POST /api/import/photo", s.signedIn(s.importPhoto))
+	mux.HandleFunc("GET /api/agents", s.signedIn(s.listAgents))
+	mux.HandleFunc("DELETE /api/agents/{id}", s.signedIn(s.removeAgent))
+	mux.HandleFunc("GET /api/agents/request", s.signedIn(s.agentRequest))
+	mux.HandleFunc("POST /api/agents/request", s.signedIn(s.allowAgent))
+	recipes := mcp.ForRecipes(st, func(users []string) { s.hub.notify(users, "") })
+	mux.HandleFunc(auth.AgentPath, func(w http.ResponseWriter, r *http.Request) {
+		if user, ok := a.AgentUser(w, r); ok {
+			w.Header().Set("Cache-Control", "no-store")
+			recipes.Serve(w, r, user)
+		}
+	})
 	for _, unknown := range []string{"/api/", "/auth/"} {
 		mux.HandleFunc(unknown, func(w http.ResponseWriter, r *http.Request) { writeError(w, store.ErrNotFound) })
 	}
@@ -372,6 +384,50 @@ func (s *Server) prices(w http.ResponseWriter, r *http.Request, _ auth.Session) 
 		return err
 	}
 	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+func (s *Server) listAgents(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	out, err := s.store.Agents(r.Context(), session.User.ID)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+func (s *Server) removeAgent(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	if err := s.store.RemoveAgent(r.Context(), session.User.ID, r.PathValue("id")); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// agentRequest tells the user who wants to get into their recipes. The query is
+// that of the address where the agent sent them.
+func (s *Server) agentRequest(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	req, err := s.auth.ReadAgentRequest(r.URL.Query())
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, struct {
+		auth.AgentRequest
+		User string `json:"user"`
+	}{req, session.User.Name})
+	return nil
+}
+
+func (s *Server) allowAgent(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	req, err := s.auth.ReadAgentRequest(r.URL.Query())
+	if err != nil {
+		return err
+	}
+	to, err := s.auth.AllowAgent(r, req, session.User.ID)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"redirect": to})
 	return nil
 }
 

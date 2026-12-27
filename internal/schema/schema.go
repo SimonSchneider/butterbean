@@ -139,7 +139,8 @@ var Types = []Type{
 	}},
 	// One line of a recipe's ingredients. The text is what people write and
 	// see. The rest is worked out from it by web/src/recipes/ingredient.ts and
-	// always written together with it.
+	// always written together with it. The server can't do that, so when it
+	// changes the text it clears them, and the app reads the text instead.
 	{Name: "ingredient", Fields: []Field{
 		{Name: "recipe", Kind: Ref},
 		{Name: "position", Kind: Number},
@@ -150,6 +151,7 @@ var Types = []Type{
 		{Name: "unit", Kind: String, Max: 20},
 		{Name: "name", Kind: String, Max: 200},
 		{Name: "note", Kind: String, Max: 500},
+		{Name: "preparation", Kind: String, Max: 200}, // what to do with it before cooking, "finely chopped", if the text doesn't say
 	}},
 	{Name: "step", Fields: []Field{
 		{Name: "recipe", Kind: Ref},

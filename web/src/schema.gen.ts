@@ -74,6 +74,7 @@ export interface Types {
     unit: string;
     name: string;
     note: string;
+    preparation: string;
   };
   step: {
     recipe: string | null;
@@ -168,7 +169,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
   productShop: { product: null, shop: null },
   book: { name: "" },
   recipe: { title: "", servings: null, servingsUnit: "", prepMinutes: null, cookMinutes: null, notes: "", nutrition: "", sourceName: "", sourceUrl: "", photoUrl: "", photo: "", importId: "", createdAt: null },
-  ingredient: { recipe: null, position: null, text: "", heading: false, quantity: null, quantityMax: null, unit: "", name: "", note: "" },
+  ingredient: { recipe: null, position: null, text: "", heading: false, quantity: null, quantityMax: null, unit: "", name: "", note: "", preparation: "" },
   step: { recipe: null, position: null, text: "", heading: false },
   recipeTag: { recipe: null, name: "" },
   rating: { recipe: null, user: "", stars: null },
@@ -198,7 +199,7 @@ export const maxLength = {
   productShop: { },
   book: { name: 100 },
   recipe: { title: 200, servingsUnit: 100, notes: 10000, nutrition: 2000, sourceName: 200, sourceUrl: 2000, photoUrl: 2000, photo: 64, importId: 100 },
-  ingredient: { text: 500, unit: 20, name: 200, note: 500 },
+  ingredient: { text: 500, unit: 20, name: 200, note: 500, preparation: 200 },
   step: { text: 5000 },
   recipeTag: { name: 50 },
   rating: { user: 64 },

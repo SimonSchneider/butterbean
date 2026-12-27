@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { allIngredients } from "../recipes/ingredient.ts";
 import { formatMinutes, ratings } from "../recipes/recipes.ts";
 import type { Row } from "../sync/store.ts";
 import { useStore } from "../ui/context.tsx";
@@ -170,7 +171,7 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string } & Filteri
   // What each recipe can be found by: its title, tags and ingredients.
   const texts = new Map(props.recipes.map((r) => [r.id, [r.title, ...(tagsOf.get(r.id) ?? [])].join("\n").toLowerCase()]));
   if (words.length > 0) {
-    for (const i of store.all("ingredient", props.book)) {
+    for (const i of allIngredients(store, props.book)) {
       if (i.recipe && texts.has(i.recipe)) texts.set(i.recipe, `${texts.get(i.recipe)}\n${i.name.toLowerCase()}`);
     }
   }

@@ -6,13 +6,14 @@ import (
 )
 
 // Where reading rows costs money, these would read the whole database many
-// times a day.
+// times a day, or for every recipe that an agent goes through.
 func TestQueriesAboutEverybodyUseAnIndex(t *testing.T) {
 	f := newFixture(t)
 	for query, index := range map[string]string{
-		usersWithPhoto:   "recipes_by_photo",
-		noteUnusedPhotos: "recipes_by_photo",
-		chosenBranches:   "shops",
+		usersWithPhoto:     "recipes_by_photo",
+		noteUnusedPhotos:   "recipes_by_photo",
+		chosenBranches:     "shops",
+		recipeParts + "?)": "recipe_parts",
 	} {
 		rows, err := f.db.Query("EXPLAIN QUERY PLAN "+query, "x")
 		f.must(err)

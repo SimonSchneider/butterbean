@@ -59,6 +59,15 @@ export function Account() {
             <Icon name="next" />
           </Link>
         </li>
+        <li>
+          <Link href="/account/assistants" class="row-link">
+            <span>
+              AI assistants
+              <small>Let one tidy up your recipes</small>
+            </span>
+            <Icon name="next" />
+          </Link>
+        </li>
         {passkeys && (
           <li>
             <Link href="/account/passkeys" class="row-link">

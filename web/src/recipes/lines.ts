@@ -4,6 +4,8 @@
 export interface Line {
   text: string;
   heading: boolean;
+  /** What to do with an ingredient before cooking. */
+  preparation?: string;
 }
 
 export interface LineRow extends Line {
@@ -22,14 +24,17 @@ export function byPosition(a: LineRow, b: LineRow): number {
   return (a.position ?? 0) - (b.position ?? 0) || (a.id < b.id ? -1 : 1);
 }
 
-/** The text for a set of lines. Headings start with #. */
+/** The text for a set of lines. Headings start with #, and how to prepare an ingredient comes after >. */
 export function toText(lines: Line[]): string {
-  return lines.map((l) => (l.heading ? `# ${l.text}` : l.text)).join("\n");
+  return lines.map((l) => (l.heading ? `# ${l.text}` : l.preparation ? `${l.text} > ${l.preparation}` : l.text)).join("\n");
 }
 
 export function parseIngredientLines(text: string): Line[] {
   // "Sås:" on a line of its own is how most people write a heading.
-  return parseLines(text, /^[-•*·]\s+/, (line) => line.endsWith(":") && !/\d/.test(line));
+  return parseLines(text, /^[-•*·]\s+/, (line) => line.endsWith(":") && !/\d/.test(line)).map((line) => {
+    const [, text, preparation] = (!line.heading && /^(.*?\S)\s*>\s*(.*)$/.exec(line.text)) || [];
+    return text ? { text, heading: false, ...(preparation && { preparation }) } : line;
+  });
 }
 
 export function parseStepLines(text: string): Line[] {
@@ -53,7 +58,8 @@ function parseLines(text: string, bullet: RegExp, isHeading: (line: string) => b
  */
 export function diffLines(before: LineRow[], after: Line[]): LineChanges {
   const rows = [...before].sort(byPosition);
-  const same = (i: number, j: number) => rows[i]!.text === after[j]!.text && rows[i]!.heading === after[j]!.heading;
+  const equal = (a: Line, b: Line) => a.text === b.text && a.heading === b.heading && (a.preparation ?? "") === (b.preparation ?? "");
+  const same = (i: number, j: number) => equal(rows[i]!, after[j]!);
 
   // Length of the longest common subsequence from i and j onwards.
   const common = Array.from({ length: rows.length + 1 }, () => new Array<number>(after.length + 1).fill(0));
@@ -90,7 +96,7 @@ export function diffLines(before: LineRow[], after: Line[]): LineChanges {
       changes.created.push({ ...line, position });
       return;
     }
-    const changed = row.text !== line.text || row.heading !== line.heading;
+    const changed = !equal(row, line);
     const moved = row.position !== position;
     if (changed || moved) changes.updated.push({ id: row.id, ...(changed && { line }), ...(moved && { position }) });
   });
