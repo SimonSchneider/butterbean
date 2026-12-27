@@ -84,7 +84,7 @@ test("recipes are swiped into the queue offline", async ({ browser }) => {
   await drag(page, -200);
   await expect(queue).toHaveText("Queue · 2");
   await expect(page.getByText("That’s all for now")).toBeVisible();
-  const startOver = page.locator(".answers").getByRole("button", { name: "Start over" });
+  const startOver = page.getByRole("banner").getByRole("button", { name: "Start over" });
   await page.locator(".deck").getByRole("button", { name: "Start over" }).click();
   expect(await topCard(page)).toBe(second);
   await expect(queue).toHaveText("Queue · 2");
