@@ -177,7 +177,7 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 
 - What's in the queue or planned is left out.
 - [kinds.ts](../web/src/recipes/kinds.ts) tells the kind of dish, such as Asian, stew or pasta, from words in the title and tags, and from typical ingredients. Only the kind that's most repeated counts. The week is the last six days, everything planned from today on, and the queue, without breakfasts and snacks. With more than seven dishes, the numbers are scaled down to a week's share.
-- After a no, a recipe stays away for a week, after the second for two, and so on up to eight.
+- After a no, a recipe stays away for a week, after the second for two, and so on up to eight. "Start over" (`startOver`) sets `passes` back to 0 for everything that the user passed on in the plan, so all of it comes back at once. The queue stays, and so does what the answers say about tags.
 - People can leave out tags and whole books, as `leftOut` entities in the plan, so that goes for everyone in it. Choosing such a tag or book to swipe through still shows all of it.
 - Answers are `swipe` entities in the plan, one per person and recipe. They only affect that person's suggestions.
 - What's on offer comes from the `OfferIndex` of each real store that the user's lists refer to. Without any, offers don't count.

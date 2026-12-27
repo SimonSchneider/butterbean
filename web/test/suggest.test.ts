@@ -6,7 +6,7 @@ import { addAtHome } from "../src/recipes/home.ts";
 import { parseIngredientLines } from "../src/recipes/lines.ts";
 import { createRecipe, moveRecipe, rate, readRecipe, setTag, suggestTags } from "../src/recipes/recipes.ts";
 import { saveRule } from "../src/recipes/rules.ts";
-import { answer, leaveOut, suggest, type Options } from "../src/suggest.ts";
+import { answer, canStartOver, leaveOut, startOver, suggest, type Options } from "../src/suggest.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
 
@@ -99,14 +99,30 @@ test("after a no, a recipe rests longer each time", async () => {
   assert.deepEqual(titles({ now: later(8) }), ["Soup"]);
 });
 
-test("passed recipes can be seen again, once", async () => {
+test("starting over brings back what the user passed on, and can be taken back", async () => {
   const { store, plan, recipe, titles } = await setUp();
-  const soup = recipe("Soup");
+  const [soup, stew, tacos] = [recipe("Soup"), recipe("Stew"), recipe("Tacos")];
   const start = now.getTime();
   answer(store, plan, soup, false, start);
-  assert.deepEqual(titles({ againSince: start + 1 }), ["Soup"]);
-  answer(store, plan, soup, false, start + 2);
-  assert.deepEqual(titles({ againSince: start + 1 }), []);
+  answer(store, plan, stew, false, start);
+  answer(store, plan, stew, false, start);
+  answer(store, plan, tacos, true, start);
+  const others = store.create("swipe", plan, { recipe: soup.id, user: "someone else", no: 1, passes: 1, at: start });
+  assert.ok(canStartOver(store, plan));
+
+  const undo = startOver(store, plan);
+  assert.deepEqual(titles().sort(), ["Soup", "Stew"]);
+  assert.ok(isQueued(store, plan, tacos.id));
+  assert.equal(store.get("swipe", others)!.passes, 1);
+  assert.ok(!canStartOver(store, plan));
+  undo();
+  assert.deepEqual(titles(), []);
+  assert.deepEqual(titles({ now: later(7) }), ["Soup"]);
+
+  // The next no counts as the first.
+  startOver(store, plan);
+  answer(store, plan, stew, false, start);
+  assert.deepEqual(titles({ now: later(7) }).sort(), ["Soup", "Stew"]);
 });
 
 test("one person's no doesn't hide a recipe from others", async () => {

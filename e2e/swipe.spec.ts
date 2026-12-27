@@ -84,7 +84,16 @@ test("recipes are swiped into the queue offline", async ({ browser }) => {
   await drag(page, -200);
   await expect(queue).toHaveText("Queue · 2");
   await expect(page.getByText("That’s all for now")).toBeVisible();
-  await page.getByRole("button", { name: "See the 1 recipe you passed on" }).click();
+  const startOver = page.locator(".answers").getByRole("button", { name: "Start over" });
+  await page.locator(".deck").getByRole("button", { name: "Start over" }).click();
+  expect(await topCard(page)).toBe(second);
+  await expect(queue).toHaveText("Queue · 2");
+  await expect(startOver).toBeDisabled();
+
+  // Starting over can be taken back, and is possible at any time.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("That’s all for now")).toBeVisible();
+  await startOver.click();
   expect(await topCard(page)).toBe(second);
 
   await page.context().setOffline(false);

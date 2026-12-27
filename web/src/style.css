@@ -2242,7 +2242,7 @@ main:has(.swipe, .days) {
 .answers {
   display: flex;
   justify-content: center;
-  gap: 1.75rem;
+  gap: clamp(0.25rem, 4vw, 1.75rem);
 }
 
 .answers button {
@@ -2269,7 +2269,11 @@ main:has(.swipe, .days) {
   background: var(--card);
 }
 
-.answers .undo span {
+.answers .small {
+  width: 4rem;
+}
+
+.answers .small span {
   width: 3rem;
   height: 3rem;
   margin: 0.5rem 0;

@@ -40,8 +40,6 @@ export interface Options {
   fromHome?: boolean | undefined;
   /** Only recipes that nobody has rated. */
   unrated?: boolean | undefined;
-  /** Brings back what the user passed on before this time. */
-  againSince?: number | undefined;
   /** Whether an ingredient of this name is on offer somewhere the user shops. */
   isOnOffer?: ((ingredient: string) => boolean) | undefined;
 }
@@ -84,7 +82,7 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
       continue;
     }
     const answer = answers.get(id);
-    if (answer && isResting(answer, now.getTime(), options.againSince)) {
+    if (answer && isResting(answer, now.getTime())) {
       resting++;
       continue;
     }
@@ -256,8 +254,8 @@ function offersByRecipe(store: Store, isOnOffer: (name: string) => boolean): Map
 }
 
 /** A recipe comes back a week after a no, after two weeks the second time, and so on up to eight. */
-function isResting({ passes, at }: Row<"swipe">, now: number, againSince = -Infinity): boolean {
-  return !!passes && at !== null && at >= againSince && now < at + 7 * DAY * Math.min(passes, 8);
+function isResting({ passes, at }: Row<"swipe">, now: number): boolean {
+  return !!passes && at !== null && now < at + 7 * DAY * Math.min(passes, 8);
 }
 
 /** Saves the user's answer. A yes puts the recipe in the queue. Returns a function that takes it back. */
@@ -283,4 +281,19 @@ export function answer(store: Store, plan: string, recipe: Row<"recipe">, yes: b
       else if (saved) store.remove(saved);
       if (yes && !wasQueued) dequeue(store, plan, recipe.id);
     });
+}
+
+const passedOn = (store: Store, plan: string) => store.all("swipe", plan).filter((s) => s.user === store.userId && s.passes);
+
+/** Whether there's anything that starting over would change. */
+export const canStartOver = (store: Store, plan: string): boolean => passedOn(store, plan).length > 0;
+
+/**
+ * Forgets what the user passed on, so that all of it is suggested again. What
+ * their answers say about tags stays. Returns a function that takes it back.
+ */
+export function startOver(store: Store, plan: string): () => void {
+  const before = passedOn(store, plan);
+  store.batch(() => before.forEach((s) => store.update(s, { passes: 0 })));
+  return () => store.batch(() => before.forEach((s) => store.update(s, { passes: s.passes })));
 }
