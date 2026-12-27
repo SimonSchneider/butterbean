@@ -1724,16 +1724,35 @@ input:not(:checked) ~ .wanted {
 .week {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin: 0 -0.75rem;
+  justify-content: center;
+  gap: 0.375rem;
+  margin: 0 -0.75rem 0.375rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
 }
 
-.week button:not(.icon-button) {
-  flex-direction: row-reverse;
-  gap: 0.5rem;
-  padding: 0;
-  border: 0;
+.week .icon-button:first-child {
+  margin-inline-end: auto;
+}
+
+.week .icon-button:last-child {
+  margin-inline-start: auto;
+}
+
+.this-week {
+  flex: none;
+  padding: 0 0.75rem;
+  font-size: inherit;
+  color: var(--accent);
+}
+
+/* Then it only says which week it is. */
+.this-week:disabled {
+  border-color: transparent;
   opacity: 1;
+  color: var(--muted);
   background: none;
 }
 
@@ -2873,9 +2892,8 @@ main:has(.swipe, .days) {
     margin: 0;
   }
 
-  .top.full .week button:not(.icon-button) {
-    flex-direction: column;
-    gap: 0;
+  /* As wide as any week, so that the buttons stay where they are. */
+  .top.full .week [role="status"] {
     width: 11rem;
   }
 

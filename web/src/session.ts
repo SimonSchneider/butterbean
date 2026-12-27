@@ -1,4 +1,5 @@
 import type { User } from "./api.ts";
+import { addDays, isDay, today, weekOf } from "./plan.ts";
 
 // Who last signed in on this device. It says which on-device database to open,
 // so the app can start without asking the server.
@@ -18,7 +19,7 @@ export function saveUser(user: User): void {
 }
 
 export function forgetUser(): void {
-  for (const key of Object.keys(localStorage)) if (key === KEY || key === HIDE || key === ORDER || key.startsWith(SHOP) || key.startsWith(COOKING)) localStorage.removeItem(key);
+  for (const key of Object.keys(localStorage)) if (key === KEY || key === HIDE || key === ORDER || key === WEEK || key.startsWith(SHOP) || key.startsWith(COOKING)) localStorage.removeItem(key);
 }
 
 // Which shop a list was last filtered by. That depends on where this device
@@ -50,6 +51,25 @@ const ORDER = "butterbean.recipe-order";
 export const savedOrder = (): string | null => localStorage.getItem(ORDER);
 
 export const saveOrder = (order: string): void => localStorage.setItem(ORDER, order);
+
+// The week the meal plan showed last on this device, by its Monday, and the day
+// it was opened.
+const WEEK = "butterbean.plan-week";
+
+/** The Monday of the week to return to, unless that's this week. A week that has gone by since isn't one. */
+export function savedWeek(now = today()): string | undefined {
+  const [monday = "", opened = ""] = (localStorage.getItem(WEEK) ?? "").split(" ");
+  if (!isDay(monday) || !isDay(opened)) return undefined;
+  const sunday = addDays(monday, 6);
+  return sunday < now && sunday >= opened ? undefined : monday;
+}
+
+/** Remembers the week a day is in. This week is what shows anyway, also when it's another one. */
+export function saveWeek(day: string, now = today()): void {
+  const days = weekOf(day);
+  if (days.includes(now)) localStorage.removeItem(WEEK);
+  else localStorage.setItem(WEEK, `${days[0]} ${now}`);
+}
 
 // How far someone got with cooking a recipe. It's on this device only, so that
 // it's still there after a look at something else.

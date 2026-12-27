@@ -104,7 +104,7 @@ test("meals are dragged between the queue and the days", async ({ browser }) => 
   await next.click();
   await expect(shop).toBeHidden();
   expect(await next.boundingBox()).toEqual(place);
-  await page.getByRole("button", { name: "Back to this week" }).click();
+  await page.getByRole("button", { name: "This week", exact: true }).click();
   await expect(thursday).toBeVisible();
   expect(await next.boundingBox()).toEqual(place);
 });
