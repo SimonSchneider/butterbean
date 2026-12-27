@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { meaning } from "../lists.ts";
 import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
@@ -228,7 +228,8 @@ function Deck(props: { plan: string; from: string }) {
     last.undo();
   };
 
-  useEffect(() => {
+  // Before the card shows, so that no key press comes too early.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]") || e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "ArrowLeft") top.current?.leave(false);
@@ -345,7 +346,6 @@ function Card(props: {
     const done = () => props.onAnswer(yes);
     card.current!.animate(out, { duration: calm ? 0 : 200, easing: "ease-in", fill: "forwards" }).finished.then(done, done);
   };
-  // Before the card shows, or an answer right then goes to the previous one and is lost.
   useLayoutEffect(() => {
     if (props.handle) props.handle.current = { leave };
   });

@@ -124,6 +124,34 @@ test("going back from a recipe returns to where it was opened", async ({ browser
   await expect(fresh).toHaveURL(/\/books\//);
 });
 
+test("recipes are sorted the way someone chose last", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newBook(page, "Weekdays");
+  await synced(page);
+  for (const [name, minutes] of [["Apple pie", "50"], ["Bread", ""], ["Curry", "20"]] as const) {
+    await page.goto("/recipes/new");
+    await page.getByLabel("Name").fill(name);
+    await page.getByLabel("Cooking, min").fill(minutes);
+    await page.getByRole("button", { name: "Save recipe" }).click();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await synced(page);
+  }
+  await page.goto("/recipes");
+  const titles = page.getByRole("list", { name: "Recipes", exact: true }).locator("strong");
+  await expect(titles).toHaveText(["Apple pie", "Bread", "Curry"]);
+  await page.context().setOffline(true);
+  await page.getByLabel("Sort by").selectOption("Quickest");
+  await expect(titles).toHaveText(["Curry", "Apple pie", "Bread"]);
+  await page.reload();
+  await expect(titles).toHaveText(["Curry", "Apple pie", "Bread"]);
+
+  // It goes for a single book too.
+  await page.getByRole("list", { name: "Recipe books" }).getByRole("link", { name: "Weekdays" }).click();
+  await expect(page.getByLabel("Sort by")).toHaveValue("time");
+  await page.getByLabel("Sort by").selectOption("Newest");
+  await expect(titles).toHaveText(["Curry", "Bread", "Apple pie"]);
+});
+
 test("ingredients go on a shopping list", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await page.getByRole("button", { name: "New list" }).click();

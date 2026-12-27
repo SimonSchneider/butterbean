@@ -18,7 +18,7 @@ export function saveUser(user: User): void {
 }
 
 export function forgetUser(): void {
-  for (const key of Object.keys(localStorage)) if (key === KEY || key === HIDE || key.startsWith(SHOP) || key.startsWith(COOKING)) localStorage.removeItem(key);
+  for (const key of Object.keys(localStorage)) if (key === KEY || key === HIDE || key === ORDER || key.startsWith(SHOP) || key.startsWith(COOKING)) localStorage.removeItem(key);
 }
 
 // Which shop a list was last filtered by. That depends on where this device
@@ -43,6 +43,13 @@ export function saveHidesCrossedOff(hide: boolean): void {
   if (hide) localStorage.setItem(HIDE, "1");
   else localStorage.removeItem(HIDE);
 }
+
+// How the recipes are sorted on this device.
+const ORDER = "butterbean.recipe-order";
+
+export const savedOrder = (): string | null => localStorage.getItem(ORDER);
+
+export const saveOrder = (order: string): void => localStorage.setItem(ORDER, order);
 
 // How far someone got with cooking a recipe. It's on this device only, so that
 // it's still there after a look at something else.

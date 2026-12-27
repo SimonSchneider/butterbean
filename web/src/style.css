@@ -562,6 +562,40 @@ button.row-link {
   background: var(--butter);
 }
 
+/* The tags, in one row with how to sort. */
+.chips > ul {
+  display: contents;
+}
+
+/* The select fills the chip, so that all of it can be tapped. */
+.chip.sort {
+  position: relative;
+  padding: 0;
+}
+
+.chip.sort .icon {
+  position: absolute;
+  left: 0.875rem;
+  pointer-events: none;
+}
+
+.chip.sort select {
+  min-height: calc(2.75rem - 2px); /* without the border of the chip */
+  width: auto;
+  padding: 0 1rem 0 2.25rem;
+  border: 0;
+  border-radius: inherit;
+  font-size: 1rem; /* iOS zooms in on anything smaller */
+  background: none;
+  appearance: none;
+  field-sizing: content;
+  cursor: pointer;
+}
+
+.chip.sort option {
+  background: var(--card);
+}
+
 .chip input {
   position: absolute;
   opacity: 0;
