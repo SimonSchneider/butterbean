@@ -7,7 +7,7 @@ import { applyRules } from "../recipes/rules.ts";
 import { allTags, formatServings, ratings, setTag, tagKey } from "../recipes/recipes.ts";
 import { wholeRecipe } from "../recipes/subrecipes.ts";
 import { isPantry } from "../recipes/shopping.ts";
-import { answer, isLeftOut, leaveOut, suggest, type Suggestion } from "../suggest.ts";
+import { answer, canStartOver, isLeftOut, leaveOut, startOver, suggest, type Suggestion } from "../suggest.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { useOffers, useStore } from "../ui/context.tsx";
 import { Photo } from "../ui/photo.tsx";
@@ -179,8 +179,7 @@ function Deck(props: { plan: string; from: string }) {
   const offers = useOffers();
   const wide = useWide();
   const shops = myBranches(store);
-  const [againSince, setAgainSince] = useState<number>();
-  const [undos, setUndos] = useState<{ recipe: string; undo: () => void }[]>([]);
+  const [undos, setUndos] = useState<{ cards: (string | null)[]; undo: () => void }[]>([]);
   const [looking, setLooking] = useState<string>();
   const [tagging, setTagging] = useState<string>();
   // The cards on screen stay there, whatever happens to the points of others.
@@ -192,7 +191,6 @@ function Deck(props: { plan: string; from: string }) {
     tag: props.from.startsWith("tag:") ? props.from.slice(4) : undefined,
     fromHome: props.from === "home",
     unrated: props.from === "unrated",
-    againSince,
     isOnOffer: shops.length > 0 ? (name) => offersOn(offers, meaning(store, name), shops).length > 0 : undefined,
   });
   const kept = onScreen.current.flatMap((id) => recipes.find((s) => s.recipe.id === id) ?? []);
@@ -202,9 +200,16 @@ function Deck(props: { plan: string; from: string }) {
   const undo = () => {
     const last = undos.at(-1);
     if (!last) return;
-    onScreen.current = [last.recipe, ...onScreen.current];
+    onScreen.current = [...new Set([...last.cards, ...onScreen.current])];
     setUndos(undos.slice(0, -1));
     last.undo();
+  };
+
+  const again = () => {
+    const cards = onScreen.current;
+    onScreen.current = []; // the best come first again
+    const takeBack = startOver(store, props.plan);
+    setUndos((u) => [...u, { cards, undo: takeBack }]);
   };
 
   // Before the card shows, so that no key press comes too early.
@@ -229,15 +234,15 @@ function Deck(props: { plan: string; from: string }) {
       <div class="deck">
         {cards.length === 0 && (
           <div class="empty">
-            <p>{resting > 0 || undos.length > 0 ? "That’s all for now. What you pass on comes back after a week or more." : "There’s nothing to suggest here. Recipes that are planned or in the queue are left out."}</p>
+            <p>{resting > 0 || undos.length > 0 ? "That’s all for now. What you pass on comes back after a week or more, or when you start over." : "There’s nothing to suggest here. Recipes that are planned or in the queue are left out."}</p>
             {leftOut > 0 && <p>{count(leftOut, "recipe")} left out because of a tag or book.</p>}
             <div class="choices">
               <Link href="/plan/queue" class="button primary">
                 Go to the queue
               </Link>
               {resting > 0 && (
-                <button type="button" onClick={() => setAgainSince(Date.now())}>
-                  See the {count(resting, "recipe")} you passed on
+                <button type="button" onClick={again}>
+                  Start over
                 </button>
               )}
             </div>
@@ -253,19 +258,25 @@ function Deck(props: { plan: string; from: string }) {
             onTag={() => setTagging(s.recipe.id)}
             onAnswer={(yes) => {
               const takeBack = answer(store, props.plan, s.recipe, yes);
-              setUndos((u) => [...u, { recipe: s.recipe.id, undo: takeBack }]);
+              setUndos((u) => [...u, { cards: [s.recipe.id], undo: takeBack }]);
             }}
           />
         ))}
       </div>
       <div class="answers">
+        <button type="button" class="small" disabled={!canStartOver(store, props.plan)} onClick={again}>
+          <span>
+            <Icon name="restart" />
+          </span>
+          Start over
+        </button>
         <button type="button" disabled={cards.length === 0} onClick={() => top.current?.leave(false)}>
           <span>
             <Icon name="close" />
           </span>
           <div>Not now {wide && <kbd aria-hidden="true">←</kbd>}</div>
         </button>
-        <button type="button" class="undo" disabled={undos.length === 0} onClick={undo}>
+        <button type="button" class="small" disabled={undos.length === 0} onClick={undo}>
           <span>
             <Icon name="undo" />
           </span>
