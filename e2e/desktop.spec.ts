@@ -15,7 +15,7 @@ async function newBook(page: Page, name: string): Promise<void> {
 async function newRecipe(page: Page, title: string): Promise<void> {
   await page.goto("/recipes/new");
   await page.getByLabel("Name").fill(title);
-  await page.getByLabel(/^Ingredients/).fill("2 dl beans\n1 onion");
+  await page.getByLabel(/^Ingredients/).fill("2 dl beans\n1 onion > chopped");
   await page.getByLabel(/^Steps/).fill("Chop the onion.\nBoil the beans for 10 minutes.");
   await page.getByRole("button", { name: "Save recipe" }).click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
@@ -43,6 +43,8 @@ test("the sidebar leads to every book and list", async ({ browser }) => {
   await page.getByRole("link", { name: "Cook" }).click();
   await expect(side).toBeHidden();
   await expect(page.getByRole("list", { name: "Ingredients" }).getByRole("checkbox")).toHaveCount(2);
+  await page.getByRole("button", { name: "Prep" }).click();
+  await expect(page.getByRole("list", { name: "To prepare" }).getByRole("listitem")).toHaveText([/onion\s*chopped/]);
   await page.getByRole("button", { name: /^Start a timer/ }).click();
   await expect(page.getByRole("list", { name: "Timers" })).toBeInViewport();
   await page.getByRole("link", { name: "Back" }).click();

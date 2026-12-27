@@ -68,8 +68,9 @@ test("an assistant tidies up a recipe, and the cook sees it", async ({ browser }
   const [potatoes, milk, butter] = recipes[0].ingredients;
   expect(potatoes).toMatchObject({ text: "1 kg potatoes", preparation: "peeled" });
   await phone.getByRole("link", { name: "Cook" }).click();
-  const list = phone.getByRole("list", { name: "Ingredients" }).getByRole("listitem");
-  await expect(list).toHaveText([/1 kg potatoes\s*peeled/, /milk/, /butter/]);
+  await phone.getByRole("button", { name: "Prep", exact: true }).click();
+  const list = phone.getByRole("list", { name: "To prepare" }).getByRole("listitem");
+  await expect(list).toHaveText([/1 kg potatoes\s*peeled/]);
   await use(other, token, "update_recipe", {
     id: recipes[0].id,
     version: recipes[0].version,
@@ -77,7 +78,7 @@ test("an assistant tidies up a recipe, and the cook sees it", async ({ browser }
     ingredients: [{ text: "Mash", heading: true }, { ...potatoes, preparation: "peeled, in large pieces" }, { ...milk, text: "1 dl milk" }, { ...butter, preparation: "diced" }],
   });
   // Without doing anything on the phone.
-  await expect(list).toHaveText([/Mash/, /1 kg potatoes\s*peeled, in large pieces/, /^\s*1 dl milk\s*$/, /50 g butter\s*diced/]);
+  await expect(list).toHaveText([/Mash/, /1 kg potatoes\s*peeled, in large pieces/, /50 g butter\s*diced/]);
   await phone.getByRole("link", { name: "Back" }).click();
   await expect(phone.getByText("side dish")).toBeVisible();
   // The app read the amount of the new line, which cost and shopping need.

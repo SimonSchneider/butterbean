@@ -1,6 +1,6 @@
-// What a step needs while cooking: its ingredients with their amounts, and
-// timers for the times it mentions. Both are read from the text, so that any
-// recipe works without preparation.
+// What cooking needs to know about a recipe, read from its text so that any
+// recipe works without preparation: which ingredients need work beforehand,
+// which of them a step uses, and which times are worth a timer.
 import { fold, stem } from "../names.ts";
 import { parseIngredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
@@ -60,6 +60,17 @@ export function ingredientsOfSteps<T extends Text & { was?: string }>(steps: Tex
     }
     return ingredients.filter((i) => found.has(i));
   });
+}
+
+// What people do to an ingredient themselves, in any form of the words. Not
+// "kokta" or "torkade", which are mostly bought that way.
+const work =
+  /(?<!\p{L})(?:(?:fin|grov)?(?:hack|riv)(?:ad|at|ade|en|et|na)|(?:tunt?|fin|grov|färsk)?(?:skiva|tärna|strimla|skala|pressa|klyfta|krossa|mosa|dela|halvera|ansa|tina|smula|plocka|rosta|rensa|mortla)(?:d|t|de)|skölj(?:d|t|da)|avrunn(?:en|et|a)|urkärna(?:d|t|de)|(?:grov|fin)?skur(?:en|et|na)|klipp(?:t|ta)|separera(?:d|t|de)|smäl(?:t|ta)|rumsvarm(?:t|a)?|saften|skalet|zesten|kuber|tärningar|bitar|klyftor|strimlor|stavar|slantar|chopped|grated|sliced|diced|minced|peeled|crushed|melted|softened|rinsed|drained|shredded|cubed|halved|quartered|thawed|trimmed|mashed|torn|cut|zest|juice)(?!\p{L})/iu;
+const alternative = /^(?:eller|or|t\.?\s?ex|ex\.|e\.g|à|ca)(?!\p{L})/iu;
+
+/** Whether there's something to do to an ingredient before cooking: its preparation says so, or the line itself, as in "1 lök, hackad". */
+export function needsWork(line: Pick<Line, "text" | "preparation">): boolean {
+  return Boolean(line.preparation) || parseIngredient(line.text).note.split(", ").some((part) => work.test(part) && !alternative.test(part));
 }
 
 export interface StepTime {

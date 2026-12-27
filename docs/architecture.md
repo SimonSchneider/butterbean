@@ -98,7 +98,7 @@ People edit ingredients and steps as text, one per line. Saving compares the tex
 
 An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](../web/src/recipes/ingredient.ts) works out `quantity`, `unit`, `name` and `note` from it, in Swedish and English, and they are always saved together. Units have one spelling, so "2 msk" and "2 tablespoons" both have the unit `tbsp`. Use these fields for calculations. The server can't read a text, so when an agent changes one, it clears the other fields. Go through `allIngredients`, which reads the text again if they're empty.
 
-An ingredient's `preparation` is what to do with it before cooking, such as "finhackad". It comes after `>` where people edit the recipe, and shows under the ingredient on the screen to cook from. It doesn't go for what a rule uses instead.
+An ingredient's `preparation` is what to do with it before cooking, such as "finhackad". It comes after `>` where people edit the recipe, and shows in the list of what to prepare on the screen to cook from. It doesn't go for what a rule uses instead.
 
 Websites describe their recipes as schema.org data, most as JSON-LD and some as microdata. [microdata.go](../internal/webimport/microdata.go) turns the second into the form of the first, so [parse.go](../internal/webimport/parse.go) reads both the same way.
 
@@ -136,7 +136,7 @@ A recipe's `photo` field holds the id of its photo, and syncs like any field. Th
 
 On the server, photos are in the database, so a backup is one file. Anyone signed in can get a photo by its id, but ids are random and only found in recipes. The server deletes a photo when no recipe has had it for 30 days.
 
-[Cook.tsx](../web/src/screens/Cook.tsx) is the screen to cook from: all steps at once, to tick off in any order. [cook.ts](../web/src/recipes/cook.ts) reads from a step's text which ingredients it needs and which times are worth a timer. An ingredient goes with the first step that mentions it, and what could be one of several isn't guessed. Ingredients are ticked twice, as people first take everything out and then prepare it: half a bean is on the counter, and a full one is prepared. How far someone got stays on the device for twelve hours. Timers only ring while the screen is open, so it keeps the phone awake. Finishing puts a meal on today's calendar, unless the recipe is planned for today already.
+[Cook.tsx](../web/src/screens/Cook.tsx) is the screen to cook from: all steps at once, to tick off in any order. [cook.ts](../web/src/recipes/cook.ts) reads from a step's text which ingredients it needs and which times are worth a timer. An ingredient goes with the first step that mentions it, and what could be one of several isn't guessed. Before the steps come two lists of ingredients, as people first take everything out and then prepare it. The one to prepare only has those with a `preparation`, or with one in the line itself, as in "1 lök, hackad" (`needsWork`). A phone shows one of the three at a time, and a wide screen has the steps next to a list. How far someone got stays on the device for twelve hours. Timers only ring while the screen is open, so it keeps the phone awake. Finishing puts a meal on today's calendar, unless the recipe is planned for today already.
 
 ## Meal plans
 
