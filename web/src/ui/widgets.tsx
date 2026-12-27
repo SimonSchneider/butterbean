@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { loginUrl } from "../api.ts";
 import { useApp, useStore, type Toast } from "./context.tsx";
+import { useDragToClose } from "./dismiss.ts";
 import { goBack, Link, navigate } from "./router.tsx";
 import { useWide } from "./wide.ts";
 
@@ -105,7 +106,14 @@ function SyncBanner() {
 /** A dialog that slides up from the bottom. Render it only while open. */
 export function Sheet(props: { title: string; onClose: () => void; children: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => ref.current!.showModal(), []);
+  const head = useRef<HTMLDivElement>(null);
+  useDragToClose(ref, props.onClose);
+  useEffect(() => {
+    // Opening focuses the first control, which should be one of the contents rather than the close button.
+    head.current!.inert = true;
+    ref.current!.showModal();
+    head.current!.inert = false;
+  }, []);
   return (
     <dialog
       ref={ref}
@@ -115,7 +123,12 @@ export function Sheet(props: { title: string; onClose: () => void; children: Com
       onClick={(e) => e.target === ref.current && props.onClose()}
     >
       <div class="sheet-body">
-        <h2>{props.title}</h2>
+        <div ref={head} class="sheet-head">
+          <h2>{props.title}</h2>
+          <button type="button" class="icon-button quiet" aria-label="Close" onClick={props.onClose}>
+            <Icon name="close" />
+          </button>
+        </div>
         {props.children}
       </div>
     </dialog>

@@ -575,3 +575,44 @@ test("nothing is logged as an error in normal use", async ({ browser }) => {
   await synced(page);
   expect(problems).toEqual([]);
 });
+
+test("a popup closes with its button or by dragging it down, and the page behind stays", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newList(page, "Groceries");
+  await add(page, ...Array.from({ length: 16 }, (_, i) => `Thing ${i + 1}`));
+  await page.evaluate(() => scrollTo(0, 200));
+  const scrolled = await page.evaluate(() => scrollY);
+  expect(scrolled).toBeGreaterThan(0);
+  const sheet = page.getByRole("dialog");
+  const open = () => page.getByRole("button", { name: "Edit Thing 9" }).click();
+  const touch = await page.context().newCDPSession(page);
+  const drag = async (from: { x: number; y: number }, by: number) => {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    for (let i = 1; i <= 10; i++) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x, y: from.y + (by * i) / 10 }] });
+      await page.waitForTimeout(20);
+    }
+    await page.waitForTimeout(150); // so that it's no flick
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const title = async () => {
+    const box = (await sheet.getByRole("heading").first().boundingBox())!;
+    return { x: box.x + 20, y: box.y + box.height / 2 };
+  };
+
+  await open();
+  await expect(sheet.getByRole("button", { name: "Close" })).not.toBeFocused();
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeHidden();
+
+  await open();
+  const before = await title();
+  await drag(before, 50);
+  await expect.poll(title).toEqual(before);
+  await drag({ x: 100, y: 60 }, 200); // beside it
+  await drag(before, -150);
+  await expect(sheet).toBeVisible();
+  await drag(await title(), 200);
+  await expect(sheet).toBeHidden();
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+});

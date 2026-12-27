@@ -2290,6 +2290,8 @@ main:has(.swipe, .days) {
   border-radius: 1.25rem 1.25rem 0 0;
   color: inherit;
   background: var(--bg);
+  scroll-padding-top: 4rem;
+  overscroll-behavior: contain;
 }
 
 .sheet::backdrop {
@@ -2300,10 +2302,26 @@ main:has(.swipe, .days) {
   padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
 }
 
+/* Stays in view when the contents scroll. */
+.sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: -1.25rem -1rem 0;
+  padding: 0.625rem 0.375rem 0.25rem 1rem;
+  background: var(--bg);
+}
+
 .sheet h2 {
-  margin: 0 0 0.5rem;
+  min-width: 0;
+  margin: 0;
   font-size: 1.25rem;
   color: inherit;
+  overflow-wrap: anywhere;
 }
 
 .toast {
