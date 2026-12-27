@@ -93,6 +93,7 @@ func (a *Auth) Register(mux *http.ServeMux) {
 	if a.cfg.Passkeys != nil {
 		a.registerPasskeys(mux)
 	}
+	a.registerAgents(mux)
 	mux.HandleFunc("GET /auth/options", a.options)
 	mux.HandleFunc("POST /auth/logout", a.logout)
 }

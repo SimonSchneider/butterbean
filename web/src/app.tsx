@@ -3,6 +3,7 @@ import { api, type User } from "./api.ts";
 import { Photos } from "./photos/photos.ts";
 import { PhotoStorage } from "./photos/storage.ts";
 import { Account } from "./screens/Account.tsx";
+import { Agents, Connect } from "./screens/Agents.tsx";
 import { Categories } from "./screens/Categories.tsx";
 import { Households } from "./screens/Households.tsx";
 import { ImportAnyList } from "./screens/ImportAnyList.tsx";
@@ -171,6 +172,8 @@ function CurrentScreen(props: { path: string; tabs: boolean; onJoined: () => voi
   if (path === "/plan/swipe") return <Swipe />;
   if (path === "/account/ingredients") return <Rules />;
   if (path === "/account/passkeys") return <Passkeys />;
+  if (path === "/account/assistants") return <Agents />;
+  if (path === "/connect") return <Connect />;
   if (path === "/account/move") return <Move />;
   if ((params = match("/sharing/:id", path))) return <Sharing key={path} id={params["id"]!} />;
   if ((params = match("/invite/:token", path))) return <Invite token={params["token"]!} onAccepted={props.onJoined} />;

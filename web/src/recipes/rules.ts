@@ -8,7 +8,7 @@ import { maxLength } from "../schema.gen.ts";
 import type { Row, Store } from "../sync/store.ts";
 import { times } from "./cost.ts";
 import { containers, decilitres, findFood, foodNames, grams } from "./energy.ts";
-import { parseIngredient, renameIngredient, scaleIngredient } from "./ingredient.ts";
+import { allIngredients, parseIngredient, renameIngredient, scaleIngredient } from "./ingredient.ts";
 import type { Line } from "./lines.ts";
 
 export type Rule = Row<"ingredientRule">;
@@ -58,7 +58,7 @@ export function applyRules<T extends Pick<Line, "text" | "heading">>(store: Stor
     if (!rule) return i;
     if (!rule.replacement) return { ...i, rule, skip: true };
     const text = replace(i.text, rule, meant).slice(0, maxLength.ingredient.text);
-    return { ...i, ...parseIngredient(text), text, rule, was: i.text };
+    return { ...i, ...parseIngredient(text), text, rule, was: i.text, preparation: "" }; // which was for the other thing
   });
 }
 
@@ -103,7 +103,7 @@ export function suggestIngredients(store: Store, text: string, except = "", max 
       same.uses += uses;
     }
   };
-  for (const { name, heading } of store.all("ingredient")) if (!heading) add(name, 1);
+  for (const { name, heading } of allIngredients(store)) if (!heading) add(name, 1);
   for (const r of store.all("ingredientRule")) add(parseIngredient(r.replacement).name, 1);
   for (const { name } of [...store.all("product"), ...store.all("listItem")]) if (!inedible.has(guessCategory(name))) add(name, 1);
   for (const name of foodNames()) add(name, 0);

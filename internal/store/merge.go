@@ -37,6 +37,18 @@ func (c *clock) next(now time.Time) string {
 	return fmt.Sprintf("%016x-server00", c.last)
 }
 
+// see makes the next stamps greater than those of an entity. A device's clock
+// may be ahead of the server's, and its edits shouldn't win over later ones.
+func (c *clock) see(e Entity) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, stamp := range e.Stamps {
+		if at, err := strconv.ParseInt(stamp[:16], 16, 64); err == nil {
+			c.last = max(c.last, at)
+		}
+	}
+}
+
 // merge applies written fields to an entity's fields and stamps, keeping
 // whichever value is newer, field by field. It reports whether anything
 // changed. testdata/merge.json holds cases shared with the web app.

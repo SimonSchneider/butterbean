@@ -25,6 +25,27 @@ export interface Passkey {
   usedAt: number;
 }
 
+/** A program that may read and change the user's recipes. */
+export interface Agent {
+  id: string;
+  name: string;
+  createdAt: number;
+  usedAt: number;
+}
+
+/** A program that asks for that. */
+export interface AgentRequest {
+  name: string;
+  /** Where the answer goes. */
+  host: string;
+  /** It runs on this computer. */
+  local: boolean;
+  /** Where to go to say no. */
+  deny: string;
+  /** The name of who would allow it. */
+  user: string;
+}
+
 /** Something for a passkey to sign. */
 export interface Challenge {
   challenge: string;
@@ -108,6 +129,12 @@ export const api = {
   previewPasskeyLink: (token: string) => call<{ name: string }>("GET", `/auth/links/${id(token)}`),
   /** Like previewInvite, for someone who isn't signed in. Only on servers with passkeys. */
   previewInviteToNewcomer: (token: string) => call<InvitePreview>("GET", `/auth/invites/${id(token)}`),
+
+  agents: () => call<Agent[]>("GET", "/api/agents"),
+  removeAgent: (agent: string) => call<void>("DELETE", `/api/agents/${id(agent)}`),
+  /** The query is that of the address where the agent sent the user. */
+  agentRequest: (query: string) => call<AgentRequest>("GET", `/api/agents/request${query}`),
+  allowAgent: (query: string) => call<{ redirect: string }>("POST", `/api/agents/request${query}`),
 
   sharing: (scope: string) => call<Sharing>("GET", `/api/scopes/${id(scope)}/sharing`),
   createInvite: (scope: string, role: Role) => call<{ token: string }>("POST", `/api/scopes/${id(scope)}/invites`, { role }),

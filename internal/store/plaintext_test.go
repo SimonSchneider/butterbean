@@ -26,7 +26,7 @@ func TestPlainText(t *testing.T) {
 func (f *fixture) upgrade() {
 	f.Helper()
 	_, err := f.db.Exec(`
-		DROP INDEX recipes_by_photo; DROP INDEX shops;
+		DROP INDEX recipes_by_photo; DROP INDEX shops; DROP INDEX recipe_parts; DROP TABLE agents; DROP TABLE agent_codes;
 		DROP TABLE sessions; DROP TABLE passkeys; DROP TABLE passkey_challenges; DROP TABLE passkey_links;
 		CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL) STRICT;
 		PRAGMA user_version = 3`)

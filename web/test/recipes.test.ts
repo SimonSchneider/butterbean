@@ -15,6 +15,7 @@ import {
   webAddress,
   type RecipeContent,
 } from "../src/recipes/recipes.ts";
+import { allIngredients } from "../src/recipes/ingredient.ts";
 import { addToList, isPantry } from "../src/recipes/shopping.ts";
 import { Storage } from "../src/sync/storage.ts";
 import { Store } from "../src/sync/store.ts";
@@ -196,6 +197,31 @@ test("only web addresses become links", () => {
 
 test("formats times", () => {
   assert.deepEqual([45, 60, 95].map(formatMinutes), ["45 min", "1 h", "1 h 35 min"]);
+});
+
+test("how to prepare an ingredient is edited with its line", async () => {
+  const text = "# Sauce\n1 onion > finely chopped\n2 dl cream";
+  assert.equal(toText(parseIngredientLines(text)), text);
+  assert.deepEqual(parseIngredientLines("1 onion >\n> 60 g"), lines("1 onion", "> 60 g"));
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Home" });
+  const id = createRecipe(store, book, { ...stew, ingredients: parseIngredientLines(text) });
+  const edit = (to: string) => {
+    const before = readRecipe(store, id)!;
+    updateRecipe(store, before, { fields: {}, ingredients: parseIngredientLines(to), steps: before.steps, tags: [] });
+    return readRecipe(store, id)!.ingredients.map((i) => [i.text, i.name, i.preparation]);
+  };
+  const [, onion] = readRecipe(store, id)!.ingredients;
+  assert.deepEqual(edit("# Sauce\n1 onion > grated\n2 dl cream"), [["Sauce", "", ""], ["1 onion", "onion", "grated"], ["2 dl cream", "cream", ""]]);
+  assert.equal(readRecipe(store, id)!.ingredients[1]!.id, onion!.id);
+  assert.deepEqual(edit("1 onion\n2 dl cream"), [["1 onion", "onion", ""], ["2 dl cream", "cream", ""]]);
+});
+
+test("what the server couldn't read of an ingredient is read here", async () => {
+  const store = await newStore();
+  const book = store.createRoot("book", { name: "Home" });
+  store.create("ingredient", book, { recipe: "some-recipe", text: "2 dl vispgrädde, kall" });
+  assert.deepEqual(allIngredients(store).map((i) => [i.quantity, i.unit, i.name, i.note]), [[2, "dl", "vispgrädde", "kall"]]);
 });
 
 test("recipes are sorted, with what's unknown last", async () => {

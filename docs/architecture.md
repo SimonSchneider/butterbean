@@ -10,6 +10,7 @@ internal/app        settings, and how the parts fit together
 internal/store      SQLite: users, sessions, sharing, sync
 internal/auth       sign-in by OIDC or passkey, and session cookies
 internal/passkey    checks what browsers answer about passkeys
+internal/mcp        tools for AI agents, and the protocol they speak
 internal/offers     store chains' discounts, one source per chain
 internal/webimport  reads recipes from websites
 internal/outbound   how the server connects to other websites
@@ -95,7 +96,9 @@ A recipe `book` is a root, so books are shared like lists. In a book's scope are
 
 People edit ingredients and steps as text, one per line. Saving compares the text with what the user started from ([lines.ts](../web/src/recipes/lines.ts)) and only writes the lines that changed, so two people can edit a recipe at the same time.
 
-An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](../web/src/recipes/ingredient.ts) works out `quantity`, `unit`, `name` and `note` from it, in Swedish and English, and they are always saved together. Units have one spelling, so "2 msk" and "2 tablespoons" both have the unit `tbsp`. Use these fields for calculations.
+An ingredient's `text` is what counts: it's shown as written. [ingredient.ts](../web/src/recipes/ingredient.ts) works out `quantity`, `unit`, `name` and `note` from it, in Swedish and English, and they are always saved together. Units have one spelling, so "2 msk" and "2 tablespoons" both have the unit `tbsp`. Use these fields for calculations. The server can't read a text, so when an agent changes one, it clears the other fields. Go through `allIngredients`, which reads the text again if they're empty.
+
+An ingredient's `preparation` is what to do with it before cooking, such as "finhackad". It comes after `>` where people edit the recipe, and shows under the ingredient on the screen to cook from. It doesn't go for what a rule uses instead.
 
 Websites describe their recipes as schema.org data, most as JSON-LD and some as microdata. [microdata.go](../internal/webimport/microdata.go) turns the second into the form of the first, so [parse.go](../internal/webimport/parse.go) reads both the same way.
 
@@ -191,7 +194,7 @@ Each user has a separate on-device database. The device names its user in every 
 
 ## Online-only features
 
-Imports, scraping and sharing are ordinary JSON endpoints, called through [api.ts](../web/src/api.ts). If the result should be available offline, write it as entities. When the server itself changes entities, it has to go through the store's merging with a stamp from its own clock, and then notify the users concerned, as `Sync` does. Nothing needs this yet.
+Imports, scraping and sharing are ordinary JSON endpoints, called through [api.ts](../web/src/api.ts). If the result should be available offline, write it as entities. When the server itself changes entities, it has to go through the store's merging with a stamp from its own clock, and then notify the users concerned, as `Sync` does. `edit` in [recipes.go](../internal/store/recipes.go) does the first for agents.
 
 **Importing from websites.** `POST /api/import` fetches a page and answers with the recipe in it, from the schema.org data that sites publish for search engines. It saves nothing: the app shows the result in its recipe form and saves it like any other. The address comes from a user, and the server is often inside a home network, so [fetch.go](../internal/webimport/fetch.go) only connects to public addresses on ports 80 and 443. [outbound.go](../internal/outbound/outbound.go) checks the address of each connection as it's made, which covers redirects and names that resolve to something private. Keep it that way for anything else that fetches what users ask for.
 
@@ -203,6 +206,17 @@ Imports, scraping and sharing are ordinary JSON endpoints, called through [api.t
 - Chains without a source don't exist for `/api/chains`, and the app then says nothing about offers. A source is added only after it has read the real website.
 - Offers aren't entities, as they would have to be copied into every list each week. [offers.ts](../web/src/offers/offers.ts) keeps the last ones on the device, so they show offline.
 - [match.ts](../web/src/offers/match.ts) finds offers by the name of an ingredient or item, in Swedish. An offer on another variety, such as mjölig potatis for fast, doesn't count, nor does one on something made from it or with its flavour, such as inlagd chili, smaksatt olivolja or yoghurt jordgubb. It knows that shops write "Lök Röd", "Sallad Isberg" and "Gruyére". Add another word for the same product to its `synonyms`, and a dish that is named after an ingredient to `dishes`. Use its `OfferIndex` for anything that needs to know what's on offer, such as ranking recipes.
+
+## Agents
+
+`/mcp` lets AI agents read and change a user's recipes. [mcp.go](../internal/mcp/mcp.go) has the protocol, in the versions with and without `initialize`, and [recipes.go](../internal/mcp/recipes.go) the tools and what agents should know about recipes.
+
+- **Changes** go through the same checks and merging as a device's, as the user, and wake everyone's devices. A clock may be ahead by a minute, so the server's stamps are made greater than those of what it changes (`clock.see`).
+- **`update_recipe`** takes whole lists of ingredients and steps, where lines keep their ids. As what's left out is deleted, it also takes the `version` that was read, and is refused if anything changed since. Use this for any tool that replaces something.
+- **There's no tool that deletes recipes,** and none for anything but recipes and categories.
+- **Reading costs money** on Cloudflare, and agents go through hundreds of recipes. A recipe's parts are found with the index `recipe_parts`.
+
+Agents sign in with OAuth, in [auth/agents.go](../internal/auth/agents.go). The user allows them on the screen `/connect`. Registering is open to anyone, as clients expect, and keeps nothing: a client's id contains its name and addresses. So the name proves nothing, and the screen also shows where the answer goes. Tokens only work for `/mcp`. The access token is valid for an hour, and the refresh token for 90 days and only once: a second use disconnects the agent.
 
 ## Wide screens
 

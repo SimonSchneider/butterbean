@@ -93,6 +93,7 @@ export function Cook(props: { id: string }) {
                 <Bean />
                 <span class="text">
                   {amount && <strong>{amount}</strong>} {rest}
+                  {i.preparation && <small>{i.preparation}</small>}
                 </span>
               </label>
             </li>

@@ -57,6 +57,14 @@ test("a rule about one kind goes before one about any kind", async () => {
   assert.deepEqual(used(store, "chili", "röd chili", "grön chili"), ["-", "paprika", "-"]);
 });
 
+test("how to prepare something doesn't go for its replacement", async () => {
+  const store = await newStore();
+  saveRule(store, "", { ingredient: "chili", replacement: "sambal oelek" });
+  const [chili, onion] = applyRules(store, [{ text: "1 chili", heading: false, preparation: "sliced" }, { text: "1 onion", heading: false, preparation: "chopped" }]);
+  assert.equal(chili!.preparation, "");
+  assert.equal(onion!.preparation, "chopped");
+});
+
 test("a replacement isn't replaced again", async () => {
   const store = await newStore();
   saveRule(store, "", { ingredient: "smör", replacement: "margarin" });
