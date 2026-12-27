@@ -73,7 +73,7 @@ There is one endpoint, `POST /api/sync`. The device sends its edits and a cursor
 
 [storage.ts](../web/src/sync/storage.ts) keeps entities as JSON in bundles, about 16 for each scope, because browsers read thousands of small records slowly. When changing what's on the device, raise its `VERSION` and convert what's there: it may include edits that were never sent.
 
-**Live updates.** `GET /api/events` is a server-sent event stream that only says "sync now". It never carries data, so access is checked in one place. When several tabs are open, one visible tab syncs, and the others follow through the shared database.
+**Live updates.** `GET /api/events` is a server-sent event stream that only says "sync now". It never carries data, so access is checked in one place. When several tabs are open, one visible tab syncs, and the others follow through the shared database. Without a connection it tries less and less often, up to a minute apart. That starts over when the browser says that it's back, as the first request then may still fail.
 
 **Order of changes.** Every change to an entity takes the next number of one counter. Transactions take SQLite's write lock at the start, so numbers become visible in order and a cursor can't skip any.
 

@@ -47,7 +47,7 @@ export class LiveSync {
         this.channel.postMessage({ status: this.active.syncer.status });
       }
     });
-    addEventListener("online", () => void this.active?.syncer.request());
+    addEventListener("online", () => void this.active?.syncer.reconnected());
     document.addEventListener("visibilitychange", () => this.visibilityChanged());
     this.visibilityChanged();
   }
