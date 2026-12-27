@@ -44,6 +44,7 @@ test("a pie uses the pastry from another recipe", async ({ browser }) => {
   await expect(lines.nth(1)).toHaveText("4 ½ dl vetemjöl");
 
   await page.getByRole("link", { name: "Cook" }).click();
+  await page.getByRole("button", { name: "Start cooking" }).click();
   await expect(page.getByRole("region", { name: "Pajdeg" })).toContainText("4 ½ dl vetemjöl");
   await page.getByRole("link", { name: "Back" }).click();
 

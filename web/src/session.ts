@@ -55,13 +55,18 @@ export const saveOrder = (order: string): void => localStorage.setItem(ORDER, or
 // it's still there after a look at something else.
 const COOKING = "butterbean.cooking.";
 
+/** Getting everything out, preparing it, and then the steps. */
+export type Stage = "gather" | "prep" | "cook";
+
 export interface Cooking {
   /** When it was last changed. */
   at: number;
   servings?: number | undefined;
   /** The ids of steps. */
   done: string[];
-  /** The ids of ingredients that are on the counter, and of those that are also washed, chopped or whatever they need. */
+  /** Which part people are at. Without it, they've just begun. */
+  stage?: Stage | undefined;
+  /** The ids of ingredients that are on the counter, and of those that are washed, chopped or whatever they need. */
   gathered: string[];
   prepared?: string[] | undefined;
   timers: CookTimer[];
