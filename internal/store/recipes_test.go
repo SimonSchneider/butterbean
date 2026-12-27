@@ -97,6 +97,71 @@ func TestUpdateRecipe(t *testing.T) {
 	f.wantErr(err, ErrNotFound)
 }
 
+func TestSubrecipes(t *testing.T) {
+	f := newFixture(t)
+	anna, eve := f.cook(), f.user("eve")
+	const pastry, butter, secret = "pastry-past-1", "butter-butt-1", "secret-secr-1"
+	anna.push(f.op("recipe", bookID, pastry, `{"title":"Pastry"}`), f.op("recipe", bookID, butter, `{"title":"Butter"}`))
+	eve.push(f.op("book", "eves-book-1", "eves-book-1", `{"name":"E"}`), f.op("recipe", "eves-book-1", secret, `{"title":"Secret"}`),
+		// Anyone can write this, but it isn't part of Anna's recipe.
+		f.op("subrecipe", "eves-book-1", "eves-link-1", `{"recipe":"`+stewID+`","uses":"`+secret+`"}`))
+	link := func(recipe string, all ...SubrecipeChange) (Recipe, error) {
+		f.Helper()
+		found, err := f.Recipes(f.Context(), anna.user, []string{recipe})
+		f.must(err)
+		after, _, err := f.UpdateRecipe(f.Context(), anna.user, RecipeChange{ID: recipe, Version: found[0].Version, Subrecipes: &all})
+		return after, err
+	}
+	want := func(r Recipe, titles ...string) {
+		f.Helper()
+		var got []string
+		for _, s := range r.Subrecipes {
+			got = append(got, s.Title)
+		}
+		if !slices.Equal(got, titles) {
+			f.Errorf("subrecipes are %q, want %q", got, titles)
+		}
+	}
+	after, err := link(stewID, SubrecipeChange{pastry, ptr(1.5)}, SubrecipeChange{butter, nil})
+	f.must(err)
+	want(after, "Pastry", "Butter")
+	if len(after.Ingredients) != 2 || after.Subrecipes[0].Batches != 1.5 || after.Subrecipes[1].Batches != 1 {
+		t.Errorf("got %+v", after)
+	}
+	// What isn't said stays, and so does everything if nothing is.
+	after, err = link(stewID, SubrecipeChange{butter, nil}, SubrecipeChange{pastry, nil})
+	f.must(err)
+	want(after, "Butter", "Pastry")
+	if after.Subrecipes[1].Batches != 1.5 {
+		t.Errorf("got %+v", after.Subrecipes)
+	}
+	after, _, err = f.UpdateRecipe(f.Context(), anna.user, RecipeChange{ID: stewID, Version: after.Version, Title: ptr("Pie")})
+	f.must(err)
+	want(after, "Butter", "Pastry")
+
+	for name, all := range map[string][]SubrecipeChange{
+		"itself":     {{stewID, nil}},
+		"twice":      {{pastry, nil}, {pastry, nil}},
+		"none of it": {{pastry, ptr(0.0)}},
+		"Eve's":      {{secret, nil}},
+		"no recipe":  {{onionID, nil}},
+	} {
+		if _, err := link(stewID, all...); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+	_, err = link(pastry, SubrecipeChange{butter, nil})
+	f.must(err)
+	_, err = link(butter, SubrecipeChange{stewID, nil}) // which is made with pastry, and that with butter
+	f.wantErr(err, ErrInvalid)
+
+	after, err = link(stewID)
+	f.must(err)
+	want(after)
+	_, err = link(butter, SubrecipeChange{stewID, nil})
+	f.must(err)
+}
+
 func TestUpdateRecipeIsAllOrNothing(t *testing.T) {
 	f := newFixture(t)
 	anna := f.cook()

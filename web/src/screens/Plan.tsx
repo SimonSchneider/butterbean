@@ -660,7 +660,7 @@ function AddMeal(props: { plan: string; day: string; onClose: () => void }) {
 
 const MOST = 50;
 
-function RecipeChoices(props: { query: string; except: Set<string | null>; onChoose: (recipe: Row<"recipe">) => void }) {
+export function RecipeChoices(props: { query: string; except: Set<string | null>; onChoose: (recipe: Row<"recipe">) => void }) {
   const store = useStore();
   const found = store
     .all("recipe")

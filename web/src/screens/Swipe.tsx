@@ -4,7 +4,8 @@ import { myBranches, offersOn } from "../offers/offers.ts";
 import { currentPlan, queue } from "../plan.ts";
 import { describeNeeds, stockOf, thereNow } from "../recipes/home.ts";
 import { applyRules } from "../recipes/rules.ts";
-import { allTags, formatServings, readRecipe, setTag, tagKey } from "../recipes/recipes.ts";
+import { allTags, formatServings, setTag, tagKey } from "../recipes/recipes.ts";
+import { wholeRecipe } from "../recipes/subrecipes.ts";
 import { isPantry } from "../recipes/shopping.ts";
 import { maxLength } from "../schema.gen.ts";
 import { answer, isLeftOut, leaveOut, suggest, type Suggestion } from "../suggest.ts";
@@ -144,7 +145,7 @@ function LeaveOut(props: { plan: Row<"plan">; onClose: () => void }) {
 function Tags(props: { plan: string; recipe: string; onClose: () => void }) {
   const store = useStore();
   const [text, setText] = useState("");
-  const full = readRecipe(store, props.recipe);
+  const full = wholeRecipe(store, props.recipe);
   if (!full) return null;
   const { recipe } = full;
   const own = new Set(full.tags.map((t) => tagKey(t.name)));
@@ -363,7 +364,7 @@ function Card(props: {
     else setBy(0);
   };
 
-  const hasIngredients = (readRecipe(store, recipe.id)?.ingredients.length ?? 0) > 0;
+  const hasIngredients = (wholeRecipe(store, recipe.id)?.ingredients.length ?? 0) > 0;
   const canTag = store.can("editor", recipe.scope);
   return (
     <article
@@ -423,7 +424,7 @@ function Summary(props: { recipe: Row<"recipe">; home: string | undefined; reaso
   const store = useStore();
   const offers = useOffers();
   const { recipe, reasons, stars } = props;
-  const used = applyRules(store, readRecipe(store, recipe.id)?.ingredients ?? []).filter((i) => !i.skip);
+  const used = applyRules(store, wholeRecipe(store, recipe.id)?.ingredients ?? []).filter((i) => !i.skip);
   const cost = useCost(used, recipe.scope);
   const off = takenOff(cost);
   return (
@@ -447,7 +448,7 @@ function Contents(props: { recipe: string; onOpen: (recipe: string) => void }) {
   const store = useStore();
   const offers = useOffers();
   const shops = myBranches(store);
-  const full = readRecipe(store, props.recipe);
+  const full = wholeRecipe(store, props.recipe);
   if (!full) return null;
   const has = stockOf(store);
   const status = (name: string) => {
@@ -487,7 +488,7 @@ function Look(props: { recipe: string; onOpen: (recipe: string) => void; onClose
   const store = useStore();
   const offers = useOffers();
   const shops = myBranches(store);
-  const full = readRecipe(store, props.recipe);
+  const full = wholeRecipe(store, props.recipe);
   if (!full) return null;
   const { recipe, ingredients } = full;
   const books = store.all("book");

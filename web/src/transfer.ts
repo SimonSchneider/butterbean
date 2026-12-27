@@ -230,7 +230,7 @@ export function previewReplacement(store: Store, file: ExportFile, roots: string
   const gone = new Set(removed.map((r) => r.id));
   // A recipe also differs if only its ingredients do.
   const recipes = new Set<unknown>(changed.flatMap(({ row }) => (row.type === "recipe" ? [row.id] : [])));
-  const isPart = (type: string) => type === "ingredient" || type === "step" || type === "recipeTag";
+  const isPart = (type: string) => type === "ingredient" || type === "step" || type === "subrecipe" || type === "recipeTag";
   for (const { type, fields } of added) if (isPart(type)) recipes.add(fields["recipe"]);
   for (const row of [...changed.map((c) => c.row), ...removed]) if (isPart(row.type)) recipes.add((row as Row<"step">).recipe);
   return {

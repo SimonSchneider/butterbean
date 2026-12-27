@@ -1,7 +1,7 @@
 // Everything the app does with meal plans, on top of the store.
 import { hash } from "./lists.ts";
 import { maxLength } from "./schema.gen.ts";
-import { readRecipe } from "./recipes/recipes.ts";
+import { wholeRecipe } from "./recipes/subrecipes.ts";
 import type { Row, Store } from "./sync/store.ts";
 
 /** The meals of a day, in order. "" is for whatever has no fixed time. */
@@ -142,7 +142,7 @@ export function mealsToShop(store: Store, plan: string, days: string[], now = to
     .filter((day) => day >= now)
     .flatMap((day) => meals.get(day) ?? [])
     .flatMap((meal) => {
-      const full = meal.recipe ? readRecipe(store, meal.recipe) : undefined;
+      const full = meal.recipe ? wholeRecipe(store, meal.recipe) : undefined;
       const ingredients = full?.ingredients.filter((i) => !i.heading) ?? [];
       // Without a known number of servings, a recipe counts as one.
       const usual = full?.recipe.servings || 1;

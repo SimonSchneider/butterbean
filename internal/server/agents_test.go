@@ -185,7 +185,7 @@ func TestAgentOnlyGetsAnAnswerWhereItRegistered(t *testing.T) {
 func TestAgentChangesRecipes(t *testing.T) {
 	e := newEnv(t)
 	anna := e.login("Anna")
-	const book, recipe, onion = "book-book-1", "stew-stew-1", "onion-onion"
+	const book, recipe, stock, onion = "book-book-1", "stew-stew-1", "stock-stock", "onion-onion"
 	add := func(typ, id string, fields map[string]any) map[string]any {
 		op := write(typ, book, id, "")
 		op["fields"] = fields
@@ -193,6 +193,7 @@ func TestAgentChangesRecipes(t *testing.T) {
 	}
 	res := anna.sync(write("book", book, book, "Weekdays"),
 		add("recipe", recipe, map[string]any{"title": "Stew & more"}),
+		add("recipe", stock, map[string]any{"title": "Stock"}),
 		add("ingredient", onion, map[string]any{"recipe": recipe, "position": 0, "text": "1 gul lök", "name": "gul lök"}))
 	if slices.ContainsFunc(res.Results, func(r store.Rejection) bool { return r != store.Accepted }) {
 		t.Fatal(res.Results)
@@ -212,9 +213,13 @@ func TestAgentChangesRecipes(t *testing.T) {
 	if read.Recipes[0].Ingredients[0].Preparation != "finhackad" {
 		t.Fatalf("got %+v", read)
 	}
-	change := map[string]any{"id": recipe, "version": read.Recipes[0].Version, "tags": []string{"vardag"}}
-	if p := e.use(agent.Access, "update_recipe", change, nil); p != "" {
+	change := map[string]any{"id": recipe, "version": read.Recipes[0].Version, "tags": []string{"vardag"}, "subrecipes": []any{map[string]any{"recipe": stock, "batches": 0.5}}}
+	var changed store.Recipe
+	if p := e.use(agent.Access, "update_recipe", change, &changed); p != "" {
 		t.Fatal(p)
+	}
+	if len(changed.Subrecipes) != 1 || changed.Subrecipes[0].Title != "Stock" || changed.Subrecipes[0].Batches != 0.5 {
+		t.Fatalf("got %+v", changed)
 	}
 	if p := e.use(agent.Access, "update_recipe", change, nil); !strings.Contains(p, "Read it again") {
 		t.Fatalf("got %q", p)
