@@ -1,5 +1,7 @@
 import { useState } from "preact/hooks";
-import { formatMinutes, ratings } from "../recipes/recipes.ts";
+import { describeCooked, lastCooked } from "../plan.ts";
+import { formatMinutes, ratings, recipeOrders, sortRecipes, totalMinutes, type RecipeOrder } from "../recipes/recipes.ts";
+import { savedOrder, saveOrder } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useStore } from "../ui/context.tsx";
 import { BeanTile, Photo } from "../ui/photo.tsx";
@@ -149,9 +151,25 @@ function Search({ filter, onFilter }: Filtering) {
   );
 }
 
+/** How to sort recipes, which this device remembers for all books. */
+function useOrder(): [RecipeOrder, (to: RecipeOrder) => void] {
+  const [order, setOrder] = useState<RecipeOrder>(() => {
+    const saved = savedOrder();
+    return saved && Object.hasOwn(recipeOrders, saved) ? (saved as RecipeOrder) : "name";
+  });
+  return [
+    order,
+    (to) => {
+      saveOrder(to);
+      setOrder(to);
+    },
+  ];
+}
+
 function RecipeList(props: { recipes: Row<"recipe">[]; book?: string } & Filtering) {
   const store = useStore();
   const wide = useWide();
+  const [order, setOrder] = useOrder();
   const { search, tag } = props.filter;
   if (props.recipes.length === 0) return props.book ? <p class="empty">This book is empty.</p> : null;
 
@@ -174,32 +192,48 @@ function RecipeList(props: { recipes: Row<"recipe">[]; book?: string } & Filteri
       if (i.recipe && texts.has(i.recipe)) texts.set(i.recipe, `${texts.get(i.recipe)}\n${i.name.toLowerCase()}`);
     }
   }
-  const found = props.recipes
-    .filter((r) => (chosen === undefined || tagsOf.get(r.id)?.includes(chosen)) && words.every((w) => texts.get(r.id)!.includes(w)))
-    .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+  const matching = props.recipes.filter(
+    (r) => (chosen === undefined || tagsOf.get(r.id)?.includes(chosen)) && words.every((w) => texts.get(r.id)!.includes(w)),
+  );
+  const found = sortRecipes(store, matching, order);
+  const cooked = order === "cooked" ? lastCooked(store) : undefined;
   const stars = ratings(store, props.book);
   return (
     <>
       {!wide && <Search filter={props.filter} onFilter={props.onFilter} />}
-      {tags.length > 0 && (
-        <ul class="chips" aria-label="Tags">
-          {tags.map((t) => (
-            <li key={t}>
-              <button type="button" class="chip" aria-pressed={t === chosen} onClick={() => props.onFilter({ search, tag: t === chosen ? undefined : t })}>
-                {t}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div class="chips">
+        <span class="chip sort">
+          <Icon name="sort" />
+          <select aria-label="Sort by" value={order} onChange={(e) => setOrder(e.currentTarget.value as RecipeOrder)}>
+            {Object.entries(recipeOrders).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </span>
+        {tags.length > 0 && (
+          <ul aria-label="Tags">
+            {tags.map((t) => (
+              <li key={t}>
+                <button type="button" class="chip" aria-pressed={t === chosen} onClick={() => props.onFilter({ search, tag: t === chosen ? undefined : t })}>
+                  {t}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {found.length === 0 && <p class="empty">Nothing matches.</p>}
       <ul class={wide ? "gallery" : "cards"} aria-label="Recipes">
         {found.map((r) => {
           const rating = stars.get(r.id);
-          const minutes = (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0);
+          const minutes = totalMinutes(r);
+          const last = cooked?.get(r.id);
           const details = [
             minutes > 0 && formatMinutes(minutes),
             !props.book && store.get("book", r.scope)?.name,
+            last && describeCooked(last),
           ];
           return (
             <li key={r.id}>

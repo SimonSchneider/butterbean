@@ -195,6 +195,9 @@ export function lastCooked(store: Store, now = today()): Map<string, string> {
   return out;
 }
 
+/** When a recipe was last cooked, given its day from lastCooked. */
+export const describeCooked = (day: string): string => (day === today() ? "On the menu today" : `Last cooked ${formatDay(day, "short")}`);
+
 /** The places of a recipe in queues that this user can change. */
 export function queuedAs(store: Store, recipe: string): Row<"queued">[] {
   return store.all("queued").filter((q) => q.recipe === recipe && store.can("editor", q.scope));
