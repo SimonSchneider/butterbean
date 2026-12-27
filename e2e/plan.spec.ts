@@ -68,7 +68,7 @@ test("meals are planned offline, from recipes and the queue", async ({ browser }
   await expect(friday.getByRole("listitem")).toHaveCount(0);
   await page.getByRole("button", { name: "Next week" }).click();
   await expect(page.getByRole("region", { name: "Monday 28 December" }).getByRole("listitem")).toHaveText(["Leftoverseat up"]);
-  await page.getByRole("button", { name: "Back to this week" }).click();
+  await page.getByRole("button", { name: "This week", exact: true }).click();
 
   await thursday.getByRole("button", { name: "Stew" }).click();
   await page.getByRole("button", { name: "To the queue" }).click();
@@ -177,7 +177,41 @@ test("swiping sideways turns to another week", async ({ browser }) => {
   await expect(meal).toBeVisible();
   await swipe(150);
   await expect(page.getByRole("region", { name: "Monday 14 December" })).toBeVisible();
-  await page.getByRole("button", { name: "Back to this week" }).click();
+  await page.getByRole("button", { name: "This week", exact: true }).click();
   await meal.click();
   await expect(page.getByRole("heading", { name: "Stew" })).toBeVisible();
+});
+
+test("the plan opens at the last opened week", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.clock.setFixedTime(new Date(2026, 11, 23, 12));
+  await page.goto("/plan");
+  await page.getByRole("button", { name: "Start a meal plan" }).click();
+  await page.getByRole("button", { name: "Create plan" }).click();
+  const thisWeek = page.getByRole("button", { name: "This week", exact: true });
+  const monday = (date: string) => page.getByRole("region", { name: `Monday ${date}` });
+  const reopen = async () => {
+    await page.getByRole("link", { name: "Recipes" }).click();
+    await page.getByRole("link", { name: "Plan", exact: true }).click();
+  };
+  await expect(thisWeek).toBeDisabled();
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(monday("28 December")).toBeVisible();
+  await reopen();
+  await expect(monday("28 December")).toBeVisible();
+  await page.goto("/plan");
+  await expect(monday("28 December")).toBeVisible();
+
+  // The address has no week in it now, and the button still works.
+  await thisWeek.click();
+  await expect(monday("21 December")).toBeVisible();
+  await reopen();
+  await expect(monday("21 December")).toBeVisible();
+
+  // A week ahead isn't returned to once it's over.
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(monday("28 December")).toBeVisible();
+  await page.clock.setFixedTime(new Date(2027, 0, 5, 12));
+  await page.goto("/plan");
+  await expect(monday("4 January")).toBeVisible();
 });

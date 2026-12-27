@@ -143,6 +143,7 @@ On the server, photos are in the database, so a backup is one file. Anyone signe
 A `plan` is a root, so it's shared like a list. In its scope are `meal`s, each on a day, and the queue: `queued` recipes that someone wants to cook some time. [plan.ts](../web/src/plan.ts) reads and writes both.
 
 - **Days** are text such as "2026-12-24", never times. Weeks start on Monday.
+- **The week on screen** is the one in the address, or else the last one opened on this device, from [session.ts](../web/src/session.ts). This week isn't remembered, and neither is a week that has gone by since, so the plan moves on by itself.
 - **The queue** has a recipe once, as the id of a `queued` follows from the plan and the recipe. Use `enqueue` to put a recipe there. Planning a recipe takes it out.
 - **The past is the record of what was cooked.** A meal counts as cooked once its day has come, so nobody has to tick anything. People remove or move what they didn't cook. `lastCooked` answers when each recipe was last cooked, over all plans the user sees.
 - **Shopping** for a week adds the ingredients of its remaining meals with the same step as a single recipe, scaled to the planned servings. A meal's `shoppedAt` says that this was done, so its ingredients start unticked the next time.
