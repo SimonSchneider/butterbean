@@ -8,7 +8,7 @@ import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
 import { useDrag } from "../ui/drag.ts";
 import { Link } from "../ui/router.tsx";
-import { AddBar, count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
+import { AddBar, Confirm, count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
 import { useWide } from "../ui/wide.ts";
 import { sharedWith } from "./Lists.tsx";
 import { Missing } from "./Missing.tsx";
@@ -29,6 +29,7 @@ export function List(props: { id: string }) {
   const [editing, setEditing] = useState<string>();
   const [marked, setMarked] = useState<string>();
   const [barOpen, setBarOpen] = useState(false);
+  const [emptying, setEmptying] = useState(false);
   const lastTap = useRef({ id: "", at: 0 });
   const sectionsRef = useRef<HTMLDivElement>(null);
   const setCategory = (id: string, category: string) => {
@@ -125,6 +126,15 @@ export function List(props: { id: string }) {
     const undo = lists.removeItems(store, rows);
     toast({ text: `Cleared ${count(rows.length, "item")}`, action: { label: "Undo", run: undo } });
   };
+  const removeAll = () => {
+    setEmptying(false);
+    const undo = lists.removeItems(
+      store,
+      items.map((i) => i.item),
+    );
+    toast({ text: `Removed ${count(items.length, "item")}`, action: { label: "Undo", run: undo } });
+  };
+  const unseen = items.length - filled.reduce((n, s) => n + s.items.length, 0);
   const edited = editing && store.get("listItem", editing);
 
   const addBar = (
@@ -283,10 +293,26 @@ export function List(props: { id: string }) {
               )}
             </div>
           )}
+          {canEdit && items.length > 0 && (
+            <div class="danger-zone">
+              <button type="button" class="danger wide" onClick={() => setEmptying(true)}>
+                Remove all items
+              </button>
+            </div>
+          )}
           {shops.some((s) => offers.status(s)?.credit) && <Credit />}
         </div>
         {edited && <EditItem key={edited.id} item={edited} onClose={() => setEditing(undefined)} />}
       </div>
+      {emptying && items.length > 0 && (
+        <Confirm
+          title={`Remove ${items.length === 1 ? "the only item" : `all ${items.length} items`}?`}
+          text={`This empties ${list.name} for everyone who uses it${unseen > 0 ? `, including ${count(unseen, "item")} not showing now` : ""}. The list itself stays.`}
+          action="Remove all"
+          onClose={() => setEmptying(false)}
+          onConfirm={removeAll}
+        />
+      )}
     </Screen>
   );
 }
