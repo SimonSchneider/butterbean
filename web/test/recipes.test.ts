@@ -182,7 +182,7 @@ test("ingredients go on a list, combined with what's there", async () => {
   store.create("listItem", list, { name: "Onion", quantity: "1" });
   const id = createRecipe(store, book, { ...stew, ingredients: parseIngredientLines("2 dl cream\n1 onion\n1 dl cream, whipped\nsalt") });
   const { ingredients } = readRecipe(store, id)!;
-  addToList(store, list, ingredients.filter((i) => !isPantry(i.name)), 2);
+  addToList(store, list, ingredients.filter((i) => !isPantry(i.name)), 2, id);
   assert.deepEqual(
     store.all("listItem", list).map((i) => [i.name, i.quantity]).sort(),
     [["Onion", "3"], ["cream", "6 dl"]],

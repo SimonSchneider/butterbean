@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { meaning } from "../lists.ts";
+import { type Added, addedFor, meaning, takeOff } from "../lists.ts";
 import { myBranches, offersOn } from "../offers/offers.ts";
 import { stockOf } from "../recipes/home.ts";
 import { scaleIngredient } from "../recipes/ingredient.ts";
@@ -16,10 +16,11 @@ const LAST_LIST = "butterbean.lastList";
 
 /** Something to cook. The title is for when there are several. */
 export interface DishToShop {
+  /** Of the meal, or the recipe if that isn't planned. */
   id: string;
   title?: string;
-  /** Says why nothing is ticked at first. */
-  hint?: string | undefined;
+  /** What isn't on a list any more was probably bought, so it isn't ticked at first. */
+  shopped?: boolean;
   ingredients: Row<"ingredient">[];
   factor: number;
 }
@@ -33,8 +34,15 @@ const usableLists = (store: Store) =>
 /** Whether there's a list to put things on. */
 export const canShop = (store: Store) => usableLists(store).length > 0;
 
-/** Chooses what to buy and for which list. */
-export function Shopping(props: { dishes: DishToShop[]; onAdded?: (dishes: Set<string>) => void; onClose: () => void }) {
+interface ShoppingProps {
+  dishes: DishToShop[];
+  /** Says for which dishes there's something on a list now, or nothing any more. */
+  onShopped?: (dishes: Set<string>, on: boolean) => void;
+  onClose: () => void;
+}
+
+/** Chooses what to buy and for which list, and takes off what was added before. */
+export function Shopping(props: ShoppingProps) {
   const store = useStore();
   const { toast } = useApp();
   const offers = useOffers();
@@ -45,33 +53,69 @@ export function Shopping(props: { dishes: DishToShop[]; onAdded?: (dishes: Set<s
   const dishes = props.dishes.map((d) => ({ ...d, ingredients: applyRules(store, d.ingredients) }));
   const has = stockOf(store);
   const unwanted = (i: Ruled<Row<"ingredient">>) => i.skip || has(i.name);
-  const stocked = dishes.flatMap((dish) => dish.ingredients.filter((i) => !i.skip && has(i.name)).map((i) => ({ dish, i })));
-  const [skipped, setSkipped] = useState(
-    () => new Set(dishes.flatMap((d) => d.ingredients.filter((i) => d.hint || unwanted(i)).map((i) => key(d, i)))),
-  );
   const onOffer = (name: string) => [...new Set(offersOn(offers, meaning(store, name), shops).map((o) => o.shop.name))];
   const [chosen, setChosen] = useState(() => localStorage.getItem(LAST_LIST));
   const list = lists.find((l) => l.id === chosen) ?? lists[0];
-  const wanted = dishes
-    .map((d) => ({ ...d, ingredients: d.ingredients.filter((i) => !skipped.has(key(d, i))) }))
-    .filter((d) => d.ingredients.length > 0);
-  const total = wanted.reduce((n, d) => n + d.ingredients.length, 0);
-  const toggle = (keys: string[], on: boolean) => {
-    const next = new Set(skipped);
-    for (const k of keys) on ? next.delete(k) : next.add(k);
-    setSkipped(next);
+  const added = new Map<string, Added[]>();
+  for (const a of addedFor(store, dishes.map((d) => d.id))) {
+    const k = `${a.part.source} ${a.part.ingredient}`;
+    added.set(k, [...(added.get(k) ?? []), a]);
+  }
+  /** What of it is on the chosen list, and can be taken off. */
+  const onList = (k: string) => (added.get(k) ?? []).filter(({ item }) => item.scope === list?.id && !item.checked);
+  const isOn = (k: string) => onList(k).length > 0;
+  /** Where else it is, or that it's crossed off. */
+  const whereabouts = (k: string) => {
+    const others = isOn(k) ? [] : (added.get(k) ?? []);
+    const open = others.find(({ item }) => !item.checked);
+    if (open) return `On ${store.get("list", open.item.scope)?.name ?? "another list"}`;
+    return others.length > 0 && "Crossed off already";
+  };
+  const [choices, setChoices] = useState<ReadonlyMap<string, boolean>>(new Map());
+  // Unticking what's on one list says nothing about another.
+  const choiceKey = (k: string) => (isOn(k) ? `${list?.id} ${k}` : k);
+  const isTicked = (d: DishToShop, i: Ruled<Row<"ingredient">>) => {
+    const k = key(d, i);
+    return choices.get(choiceKey(k)) ?? (isOn(k) || !(added.has(k) || d.shopped || unwanted(i)));
+  };
+  const toggle = (keys: string[], on: boolean) => setChoices(new Map([...choices, ...keys.map((k) => [choiceKey(k), on] as const)]));
+  // What was added stays with its dish, also if it's at home.
+  const isStocked = (d: DishToShop, i: Ruled<Row<"ingredient">>) => !i.skip && has(i.name) && !isOn(key(d, i));
+  const stocked = dishes.flatMap((dish) => dish.ingredients.filter((i) => isStocked(dish, i)).map((i) => ({ dish, i })));
+  const pick = (which: (d: DishToShop, i: Ruled<Row<"ingredient">>) => boolean) =>
+    dishes.map((d) => ({ ...d, ingredients: d.ingredients.filter((i) => which(d, i)) })).filter((d) => d.ingredients.length > 0);
+  const wanted = pick((d, i) => isTicked(d, i) && !isOn(key(d, i)));
+  const unneeded = pick((d, i) => !isTicked(d, i) && isOn(key(d, i)));
+  const size = (some: typeof wanted) => some.reduce((n, d) => n + d.ingredients.length, 0);
+  const [adding, removing] = [size(wanted), size(unneeded)];
+  const save = () => {
+    if (!list) return;
+    const parts = unneeded.flatMap((d) => d.ingredients.flatMap((i) => onList(key(d, i)).map(({ part }) => part)));
+    const undo = takeOff(store, parts);
+    for (const d of wanted) addToList(store, list.id, d.ingredients, d.factor, d.id);
+    const left = new Set(addedFor(store, dishes.map((d) => d.id)).map(({ part }) => part.source));
+    const emptied = new Set(unneeded.map((d) => d.id).filter((id) => !left.has(id)));
+    if (wanted.length > 0) props.onShopped?.(new Set(wanted.map((d) => d.id)), true);
+    if (emptied.size > 0) props.onShopped?.(emptied, false);
+    localStorage.setItem(LAST_LIST, list.id);
+    props.onClose();
+    if (adding > 0) {
+      const text = removing > 0 ? `Added ${adding} and removed ${removing} on ${list.name}` : `Added ${count(adding, "ingredient")} to ${list.name}`;
+      toast({ text, action: { label: "Open", run: () => navigate(`/lists/${list.id}`) } });
+    } else {
+      const run = () => {
+        undo();
+        if (emptied.size > 0) props.onShopped?.(emptied, true);
+      };
+      toast({ text: `Removed ${count(removing, "ingredient")} from ${list.name}`, action: { label: "Undo", run } });
+    }
   };
   return (
     <Sheet title="Add to a shopping list" onClose={props.onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!list || total === 0) return;
-          for (const d of wanted) addToList(store, list.id, d.ingredients, d.factor);
-          props.onAdded?.(new Set(wanted.map((d) => d.id)));
-          localStorage.setItem(LAST_LIST, list.id);
-          props.onClose();
-          toast({ text: `Added ${count(total, "ingredient")} to ${list.name}`, action: { label: "Open", run: () => navigate(`/lists/${list.id}`) } });
+          if (adding + removing > 0) save();
         }}
       >
         {lists.length > 1 && (
@@ -86,36 +130,40 @@ export function Shopping(props: { dishes: DishToShop[]; onAdded?: (dishes: Set<s
             </select>
           </label>
         )}
+        {dishes.some((d) => d.ingredients.some((i) => isOn(key(d, i)))) && <p class="hint">Untick what’s on the list already to take it off again.</p>}
         {dishes.map((d) => {
-          const toBuy = d.ingredients.filter((i) => i.skip || !has(i.name));
-          const some = toBuy.some((i) => !skipped.has(key(d, i)));
+          const toBuy = d.ingredients.filter((i) => !isStocked(d, i));
+          const some = toBuy.some((i) => isTicked(d, i));
+          const on = toBuy.filter((i) => isOn(key(d, i))).length;
+          const label = !some ? "Take" : on > 0 ? "Remove" : "Skip";
           return (
             <div key={d.id} class={d.title && "dish"}>
               {d.title && (
                 <div class="with-action">
                   <h3>
                     {d.title}
-                    {d.hint && <small>{d.hint}</small>}
+                    {on > 0 ? <small>{on} on the list</small> : d.shopped && <small>Shopped for already</small>}
                   </h3>
                   <button
                     type="button"
-                    aria-label={`${some ? "Skip" : "Take"} all for ${d.title}`}
+                    aria-label={`${label} all for ${d.title}`}
                     onClick={() =>
                       toggle(
-                        toBuy.filter((i) => some || !unwanted(i)).map((i) => key(d, i)),
+                        toBuy.filter((i) => some || !unwanted(i) || isOn(key(d, i))).map((i) => key(d, i)),
                         !some,
                       )
                     }
                   >
-                    {some ? "Skip" : "Take"}
+                    {label}
                   </button>
                 </div>
               )}
               <ul class="items" aria-label={d.title ?? "What to buy"}>
                 {toBuy.map((i) => (
-                  <Choice key={i.id} checked={!skipped.has(key(d, i))} onChange={(on) => toggle([key(d, i)], on)}>
+                  <Choice key={i.id} checked={isTicked(d, i)} onChange={(on) => toggle([key(d, i)], on)}>
                     {scaleIngredient(i.text, d.factor)}
                     <RuleNote line={i} factor={d.factor} />
+                    {whereabouts(key(d, i)) && <small>{whereabouts(key(d, i))}</small>}
                   </Choice>
                 ))}
               </ul>
@@ -132,10 +180,10 @@ export function Shopping(props: { dishes: DishToShop[]; onAdded?: (dishes: Set<s
               {stocked.map(({ dish: d, i }) => {
                 const at = onOffer(i.name);
                 return (
-                  <Choice key={key(d, i)} checked={!skipped.has(key(d, i))} onChange={(on) => toggle([key(d, i)], on)}>
+                  <Choice key={key(d, i)} checked={isTicked(d, i)} onChange={(on) => toggle([key(d, i)], on)}>
                     {scaleIngredient(i.text, d.factor)}
                     <RuleNote line={i} factor={d.factor} />
-                    {(d.title || at.length > 0) && <small>{[d.title, at.length > 0 && `On offer at ${at.join(", ")}`].filter(Boolean).join(" · ")}</small>}
+                    {(d.title || whereabouts(key(d, i)) || at.length > 0) && <small>{[d.title, whereabouts(key(d, i)), at.length > 0 && `On offer at ${at.join(", ")}`].filter(Boolean).join(" · ")}</small>}
                   </Choice>
                 );
               })}
@@ -147,8 +195,8 @@ export function Shopping(props: { dishes: DishToShop[]; onAdded?: (dishes: Set<s
           <button type="button" onClick={props.onClose}>
             Cancel
           </button>
-          <button type="submit" class="primary" disabled={!list || total === 0}>
-            Add {count(total, "ingredient")}
+          <button type="submit" class="primary" disabled={!list || adding + removing === 0}>
+            {removing === 0 ? `Add ${count(adding, "ingredient")}` : adding === 0 ? `Remove ${count(removing, "ingredient")}` : `Add ${adding}, remove ${removing}`}
           </button>
         </div>
       </form>

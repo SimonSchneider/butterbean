@@ -114,7 +114,7 @@ test("a plan is shared, also with someone who can't see the recipes", async ({ b
   await expect(anna.getByRole("list", { name: "Queue" }).getByRole("link", { name: "Stew" })).toBeVisible();
 });
 
-test("a week's meals go on a shopping list once", async ({ browser }) => {
+test("a week's meals go on a shopping list once, and come off again", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await page.clock.setFixedTime(new Date(2026, 11, 23, 12));
   await page.getByRole("button", { name: "New list" }).click();
@@ -145,8 +145,25 @@ test("a week's meals go on a shopping list once", async ({ browser }) => {
   await page.goto("/plan");
   await page.getByRole("button", { name: "Shop for this week" }).click();
   await expect(page.getByRole("button", { name: "Add 0 ingredients" })).toBeDisabled();
-  await page.getByRole("button", { name: "Take all for Stew, Tomorrow" }).click();
-  await expect(page.getByRole("button", { name: "Add 2 ingredients" })).toBeEnabled();
+  const today = page.getByRole("list", { name: "Stew, Today" });
+  await expect(today.getByRole("checkbox", { name: /beans/ })).toBeChecked();
+  await expect(today.getByRole("checkbox", { name: /onion/ })).not.toBeChecked();
+
+  // Tomorrow's come off, also offline, and today's stay.
+  await page.context().setOffline(true);
+  await page.getByRole("button", { name: "Remove all for Stew, Tomorrow" }).click();
+  await page.getByRole("button", { name: "Remove 2 ingredients" }).click();
+  await expect(page.getByRole("region", { name: "Thursday 24 December" }).getByRole("listitem")).not.toContainText("on a list");
+  await expect(page.getByRole("region", { name: "Wednesday 23 December" }).getByRole("listitem")).toContainText("on a list");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("region", { name: "Thursday 24 December" }).getByRole("listitem")).toContainText("on a list");
+  await page.getByRole("button", { name: "Shop for this week" }).click();
+  await page.getByRole("button", { name: "Remove all for Stew, Tomorrow" }).click();
+  await today.getByText("1 onion").click();
+  await page.getByRole("button", { name: "Add 1, remove 2" }).click();
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByRole("checkbox", { name: /beans/ })).toHaveAccessibleName(/2 dl/);
+  await expect(page.getByRole("checkbox", { name: /onion/ })).toHaveAccessibleName(/1(?![.,]5)/);
 });
 
 test("swiping sideways turns to another week", async ({ browser }) => {
