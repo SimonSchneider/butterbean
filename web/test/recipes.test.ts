@@ -248,6 +248,7 @@ test("recipes are sorted, with what's unknown last", async () => {
   assert.deepEqual(sorted("name"), ["Apple pie", "Bread", "Curry", "Dal"]);
   assert.deepEqual(sorted("newest"), ["Dal", "Curry", "Bread", "Apple pie"]);
   assert.deepEqual(sorted("rating"), ["Dal", "Curry", "Apple pie", "Bread"]);
+  assert.deepEqual(sorted("unrated"), ["Bread", "Apple pie", "Curry", "Dal"]);
   assert.deepEqual(sorted("time"), ["Bread", "Curry", "Apple pie", "Dal"]);
   assert.deepEqual(sorted("cooked"), ["Bread", "Dal", "Apple pie", "Curry"]);
 });

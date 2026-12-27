@@ -257,3 +257,38 @@ test("what's at home moves recipes up, also offline", async ({ browser }) => {
   await page.context().setOffline(false);
   await synced(page);
 });
+
+test("unrated recipes are easy to find, and can be swiped through alone", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await page.goto("/recipes");
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "New recipe book" }).click();
+  await page.getByLabel("Name").fill("Weekdays");
+  await page.getByRole("button", { name: "Create book" }).click();
+  await expect(page.getByRole("heading", { name: "Weekdays" })).toBeVisible();
+  await synced(page);
+  for (const title of ["Tacos", "Curry", "Bread"]) await newRecipe(page, title);
+  for (const title of ["Bread", "Tacos"]) {
+    await page.goto("/recipes");
+    await page.getByRole("link", { name: title }).click();
+    await page.getByRole("button", { name: "4 stars" }).click();
+    await synced(page);
+  }
+  await page.goto("/plan");
+  await page.getByRole("button", { name: "Start a meal plan" }).click();
+  await page.getByRole("button", { name: "Create plan" }).click();
+  await synced(page);
+  await page.context().setOffline(true);
+
+  await page.goto("/recipes");
+  await page.getByLabel("Sort by").selectOption("Not rated yet");
+  await expect(page.getByRole("list", { name: "Recipes", exact: true }).locator("strong")).toHaveText(["Curry", "Bread", "Tacos"]);
+
+  await page.goto("/plan/swipe");
+  await page.getByLabel("Recipes from").selectOption("Not rated yet");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  expect(await topCard(page)).toBe("Curry");
+  await expect(page.getByRole("article")).toContainText("Not rated yet");
+  await page.getByRole("button", { name: "Yes" }).click();
+  await expect(page.getByRole("article")).toHaveCount(0);
+});

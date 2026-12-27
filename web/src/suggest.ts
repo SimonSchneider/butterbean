@@ -38,6 +38,8 @@ export interface Options {
   tag?: string | undefined;
   /** Only recipes that use something that's at home now, staples aside. */
   fromHome?: boolean | undefined;
+  /** Only recipes that nobody has rated. */
+  unrated?: boolean | undefined;
   /** Brings back what the user passed on before this time. */
   againSince?: number | undefined;
   /** Whether an ingredient of this name is on offer somewhere the user shops. */
@@ -75,6 +77,7 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
     const own = tags.get(id) ?? [];
     if (options.tag !== undefined && !own.some((t) => tagKey(t) === tagKey(options.tag!))) continue;
     if (options.fromHome && !needs.get(id)?.uses.length) continue;
+    if (options.unrated && stars.has(id)) continue;
     if (planned.has(id) || isQueued(store, plan, id)) continue;
     if (isLeftOut(recipe, own)) {
       leftOut++;
@@ -85,11 +88,12 @@ export function suggest(store: Store, plan: string, options: Options = {}): Sugg
       resting++;
       continue;
     }
+    const isNew = stars.size > 0 && !stars.has(id);
     const parts = [
       ofHome(needs.get(id)),
       ofOffers(offers.get(id) ?? []),
-      ofRating(stars.get(id)?.average),
-      ofCooking(cooked.get(id), today, cooked.size > 0),
+      ofRating(stars.get(id)?.average, isNew),
+      ofCooking(cooked.get(id), today, cooked.size > 0, isNew),
       ofVariety(kinds(id, recipe.title), week),
       ofAnswers(answer),
       ofTags(own, liking),
@@ -152,14 +156,16 @@ function ofOffers(names: string[]): Part {
   return { points: 0.75 * Math.min(names.length, 3), reason: `On offer: ${names.slice(0, 2).join(", ")}${more > 0 ? ` and ${more} more` : ""}` };
 }
 
-/** From -2 points for one star to 2 for five. */
-function ofRating(average: number | undefined): Part {
+/** From -2 points for one star to 2 for five. Something new to try is worth as much as five stars. */
+function ofRating(average: number | undefined, isNew: boolean): Part {
+  if (isNew) return { points: 2, reason: "Not rated yet" };
   return { points: average === undefined ? 0 : average - 3 };
 }
 
 /** From -3 points for cooked this week to 1 for not in three months. */
-function ofCooking(last: string | undefined, today: string, hasHistory: boolean): Part {
-  if (!last) return hasHistory ? { points: 0.5, reason: "Not cooked yet" } : { points: 0 };
+function ofCooking(last: string | undefined, today: string, hasHistory: boolean, isNew: boolean): Part {
+  // That a new recipe isn't cooked yet needs no saying.
+  if (!last) return !hasHistory ? { points: 0 } : isNew ? { points: 0.5 } : { points: 0.5, reason: "Not cooked yet" };
   const days = Math.round((toDate(today).getTime() - toDate(last).getTime()) / DAY);
   const points = days < 7 ? -3 : days < 14 ? -1.5 : days < 30 ? -0.5 : days < 90 ? 0.5 : 1;
   return { points, reason: `Last cooked ${formatDay(last, "short")}` };

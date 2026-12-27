@@ -28,11 +28,29 @@ async function setUp() {
 
 test("better rated recipes come first", async () => {
   const { store, plan, recipe, titles } = await setUp();
-  const [bad, , good] = [recipe("Bad"), recipe("Unknown"), recipe("Good")];
+  const [bad, fine, good] = [recipe("Bad"), recipe("Fine"), recipe("Good")];
   rate(store, bad, store.userId, 1);
+  rate(store, fine, store.userId, 3);
   rate(store, good, store.userId, 5);
-  assert.deepEqual(titles(), ["Good", "Unknown", "Bad"]);
-  assert.deepEqual(suggest(store, plan, { now }).recipes.map((s) => s.stars), [5, undefined, 1]);
+  assert.deepEqual(titles(), ["Good", "Fine", "Bad"]);
+  assert.deepEqual(suggest(store, plan, { now }).recipes.map((s) => s.stars), [5, 3, 1]);
+});
+
+test("unrated recipes count as much as the best, and can be seen alone", async () => {
+  const { store, plan, recipe, titles, reasons } = await setUp();
+  const points = (title: string) => suggest(store, plan, { now }).recipes.find((s) => s.recipe.title === title)!.points;
+  const [fresh, good, best] = [recipe("New"), recipe("Good"), recipe("Best")];
+  assert.deepEqual(reasons("New"), []);
+  const before = points("New");
+  rate(store, best, store.userId, 5);
+  // Someone else's rating counts too.
+  rate(store, good, "someone else", 3);
+  assert.equal(points("New"), before + 2);
+  assert.equal(titles().at(-1), "Good");
+  assert.deepEqual(reasons("New"), ["Not rated yet"]);
+  assert.deepEqual(titles({ unrated: true }), ["New"]);
+  rate(store, fresh, store.userId, 4);
+  assert.deepEqual(titles({ unrated: true }), []);
 });
 
 test("what was cooked lately comes last", async () => {
@@ -131,6 +149,7 @@ test("a week gets some variety", async () => {
   const lasagne = recipe("Lasagne");
   const beef = recipe("Biff med ris", { ingredients: "2 msk soja\n1 msk riven ingefära" });
   rate(store, beef, store.userId, 4);
+  for (const r of [wok, lasagne]) rate(store, r, store.userId, 3);
   assert.equal(titles()[0], "Biff med ris");
 
   // One is fine, a third isn't. Cooked, planned and queued dishes all count.
@@ -142,11 +161,11 @@ test("a week gets some variety", async () => {
   enqueue(store, plan, lasagne);
   enqueue(store, plan, recipe("Carbonara"));
   recipe("Pasta");
-  assert.deepEqual(reasons("Pasta"), ["Not cooked yet", "Already 2 pasta dishes"]);
+  assert.deepEqual(reasons("Pasta"), ["Not rated yet", "Already 2 pasta dishes"]);
 
   // Two in a queue for several weeks are no reason to wait.
   for (let i = 0; i < 12; i++) enqueue(store, plan, recipe(`Dish ${i}`));
-  assert.deepEqual(reasons("Pasta"), ["Not cooked yet"]);
+  assert.deepEqual(reasons("Pasta"), ["Not rated yet"]);
 });
 
 test("only the last week counts, leftovers once, and breakfast never", async () => {
