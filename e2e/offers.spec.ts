@@ -85,6 +85,31 @@ test("what's added from a store's offers is only for that store", async ({ brows
   await show("Hemköp");
   await expect(item("Mjölk")).toBeVisible();
   await expect(item("Rödlök")).toBeHidden();
+
+  // Typing the name adds it for any store, next to the one that's for Coop.
+  const field = page.getByLabel("Add an item");
+  await field.fill("rödlök");
+  await expect(page.getByRole("option")).toHaveCount(0); // that one is on the list
+  await field.press("Enter");
+  await expect(item("rödlök")).toBeVisible();
+  await show("All");
+  await expect(item("rödlök")).toHaveCount(2);
+
+  // Both can be chosen once they aren't on the list.
+  await page.getByRole("button", { name: "Remove all items" }).click();
+  await page.getByRole("button", { name: "Remove all", exact: true }).click();
+  await field.fill("2 rödlök");
+  await expect(page.getByRole("option")).toHaveText([/rödlök 2.*Any store/, /Rödlök 2.*Only Coop/]);
+  await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await field.press("Enter");
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+  await expect(item("rödlök")).toContainText("Hemköp"); // with the offers of all stores
+  await field.fill("rödlök");
+  await page.getByRole("option", { name: "Only Coop" }).click();
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  await show("Hemköp");
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
 });
 
 test("the list itself asks which store it is", async ({ browser }) => {

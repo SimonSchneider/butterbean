@@ -69,12 +69,16 @@ test("a list remembers what it learned about a name", async () => {
   lists.chooseCategory(store, list, "Oat milk", drinks);
   lists.chooseShops(store, list, "Oat milk", [coop, lidl]);
   lists.chooseShops(store, list, "Oat milk", [lidl]);
+  const found = (text: string) => lists.suggestions(store, list, text).map((s) => [s.name, ...s.shops.map((at) => at.name)].join(" at "));
   store.update(store.get("listItem", id)!, { checked: true });
   lists.removeItems(store, lists.items(store, list));
 
-  assert.deepEqual(lists.suggestions(store, list, "mil"), ["Oat milk"]);
+  assert.deepEqual(found("mil"), ["Oat milk", "Oat milk at Lidl"]);
+  assert.deepEqual(found("oat milk"), ["Oat milk at Lidl"]); // the text itself needs no suggestion
   lists.addItem(store, list, { name: "oat  MILK" });
-  assert.deepEqual(lists.suggestions(store, list, "mil"), []);
+  assert.deepEqual(found("mil"), ["Oat milk at Lidl"]);
+  lists.addItem(store, list, { name: "oat milk", shops: [lidl] });
+  assert.deepEqual(found("mil"), []);
   assert.equal(lists.chosenCategory(store, list, "oat  MILK"), drinks);
   assert.deepEqual(lists.shopsOf(store, list, "oat milk").map((s) => s.name), ["Lidl"]);
   lists.chooseShops(store, list, "oat milk", [coop]);
@@ -172,9 +176,29 @@ test("choices are kept for every name of a thing", async () => {
   assert.deepEqual(about("potatisar"), [produce, []]);
 
   lists.chooseShops(store, list, "potatis", [coop]);
-  lists.addItem(store, list, { name: "potatis" });
-  lists.addItem(store, list, { name: "fast potatis" });
+  lists.addItem(store, list, { name: "potatis", shops: [coop] });
+  lists.addItem(store, list, { name: "fast potatis", shops: [coop] });
   assert.deepEqual(about("fast potatis"), [produce, [coop]]); // the line keeps its place
+  assert.equal(lists.items(store, list).length, 1);
+});
+
+test("something for one store is another line than the same for any store", async () => {
+  const { store, list } = await newList();
+  const [coop, lidl] = [lists.addShop(store, list, "Coop"), lists.addShop(store, list, "Lidl")];
+  const lines = () => lists.items(store, list).map((i) => [i.name, i.quantity, ...lists.itemShops(store, i).map((s) => s.name)].filter(Boolean).join(" "));
+  store.create("listItem", list, { name: "Potatis" }); // as older versions of the app did
+  lists.addItem(store, list, { name: "Potatis", shops: [coop] });
+  assert.deepEqual(lines(), ["Potatis", "Potatis Coop"]);
+  lists.addItem(store, list, { name: "potatis", quantity: "2" });
+  assert.deepEqual(lines(), ["Potatis 2", "Potatis Coop"]);
+  // Another store's offer moves the one that's for a store.
+  assert.deepEqual(lists.addItem(store, list, { name: "fast potatis", shops: [lidl] }).name, "fast potatis");
+  assert.deepEqual(lines(), ["Potatis 2", "fast potatis Lidl"]);
+
+  // What was bought comes back as it's wanted now.
+  for (const i of lists.items(store, list)) store.update(i, { checked: true });
+  lists.addItem(store, list, { name: "fast potatis" });
+  assert.deepEqual(lines(), ["Potatis 2", "fast potatis"]);
 });
 
 test("people say what a name is the same as", async () => {

@@ -99,6 +99,7 @@ var Types = []Type{
 		{Name: "quantity", Kind: String, Max: 100, Merge: Amounts}, // as people write it: "2", "500 g"
 		{Name: "note", Kind: String, Merge: Words},
 		{Name: "forRecipes", Kind: Bool}, // it's only there because of its itemParts, and nobody added it by hand
+		{Name: "anywhere", Kind: Bool},   // it's not for the stores that its product has
 	}},
 	// Says that an item is for a recipe. Its id is made of both of theirs. The
 	// recipe is in another scope, which not everyone who sees the list may see,
@@ -149,6 +150,7 @@ var Types = []Type{
 		{Name: "sameAs", Kind: String, Max: 200}, // a name that says better what it is, if someone chose one
 	}},
 	// Says that a product is bought in a shop. Without any, it's bought anywhere.
+	// So is an item that says so itself.
 	{Name: "productShop", Fields: []Field{
 		{Name: "product", Kind: Ref},
 		{Name: "shop", Kind: Ref},

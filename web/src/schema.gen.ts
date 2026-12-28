@@ -14,6 +14,7 @@ export interface Types {
     quantity: string;
     note: string;
     forRecipes: boolean;
+    anywhere: boolean;
   };
   itemRecipe: {
     item: string | null;
@@ -185,7 +186,7 @@ export type RootTypeName = | "household" | "list" | "book" | "plan" | "tastes";
 export const defaults: { [T in TypeName]: Types[T] } = {
   household: { name: "" },
   list: { name: "" },
-  listItem: { name: "", checked: false, createdAt: null, quantity: "", note: "", forRecipes: false },
+  listItem: { name: "", checked: false, createdAt: null, quantity: "", note: "", forRecipes: false, anywhere: false },
   itemRecipe: { item: null, recipe: null, title: "" },
   itemPart: { item: null, source: null, ingredient: null, recipe: null, name: "", quantity: "", note: "" },
   shop: { name: "", chain: "", branch: "", position: null },

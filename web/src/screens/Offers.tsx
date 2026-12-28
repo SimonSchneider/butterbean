@@ -36,11 +36,7 @@ export function Offers(props: { list: string; shop: string }) {
   const all = offers.current(shop);
   const open = lists.items(store, props.list).filter((i) => !i.checked);
   const listed = new Set(open.flatMap((i) => offers.index(shop).find(lists.meaning(store, i.name, props.list))));
-  // What's only for other stores can still be moved to this one.
-  const forHere = open.filter((i) => {
-    const at = lists.shopsOf(store, props.list, i.name);
-    return at.length === 0 || at.some((s) => s.id === shop.id);
-  });
+  const forHere = open.filter((i) => lists.itemShops(store, i).some((s) => s.id === shop.id));
   const names = new Set(forHere.map((i) => lists.sameName(i.name)));
   const query = search.trim();
   const byName = new Set(query ? new OfferIndex(all).find(query) : []);
@@ -52,11 +48,7 @@ export function Offers(props: { list: string; shop: string }) {
     groups.get(listed.has(o) ? "On your list" : guess ? builtIn[guess] : "Other")!.push(o);
   }
   const add = (o: Offer) => {
-    // The other stores don't have this offer. It may have joined an item with another name.
-    store.batch(() => {
-      const { name } = lists.addItem(store, props.list, { name: o.name });
-      lists.chooseShops(store, props.list, name, [shop.id]);
-    });
+    lists.addItem(store, props.list, { name: o.name, shops: [shop.id] }); // the other stores don't have this offer
     toast({ text: `Added ${o.name} for ${shop.name}` });
   };
   return (

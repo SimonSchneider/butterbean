@@ -1,7 +1,7 @@
 // Reads the file that scripts/anylist-export.sh saves: AnyList's own answer
 // with everything in an account, in the protobuf format. The field numbers
 // come from https://github.com/codetheweb/anylist.
-import { addItem, addShop, chooseShops, hash, sameName } from "../lists.ts";
+import { addItem, addShop, hash, sameName } from "../lists.ts";
 import type { PhotoImport } from "../photos/storage.ts";
 import { isDay, plans, type Slot } from "../plan.ts";
 import { maxLength } from "../schema.gen.ts";
@@ -308,7 +308,6 @@ export function importList(store: Store, list: AnyListList, household?: string):
   const id = store.createRoot("list", { name: list.name.slice(0, 100) }, household);
   const shops = new Map(list.shops.map((name) => [name, addShop(store, id, name.slice(0, 100))]));
   for (const item of list.items) {
-    addItem(store, id, item);
-    if (item.shops.length > 0) chooseShops(store, id, item.name, item.shops.flatMap((s) => shops.get(s) ?? []));
+    addItem(store, id, { ...item, shops: item.shops.flatMap((s) => shops.get(s) ?? []) });
   }
 }

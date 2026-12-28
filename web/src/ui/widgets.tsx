@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { loginUrl } from "../api.ts";
 import { useApp, useStore, type Toast } from "./context.tsx";
 import { useDragToClose } from "./dismiss.ts";
@@ -232,25 +232,63 @@ export function ToastView(props: { toast: Toast; onClose: () => void }) {
 }
 
 /** A field at the bottom of the screen for adding things one after another. */
+export interface AddOption {
+  key: string;
+  name: string;
+  detail: string;
+  add: () => void;
+}
+
 export function AddBar(props: {
   label: string;
   maxLength: number;
   onAdd: (text: string) => void;
-  /** Shown above the field, given what's in it and a way to empty it. */
-  children?: (text: string, clear: () => void) => ComponentChildren;
+  /** What to choose from for a text. Enter takes the first, unless people move to another. */
+  options?: (text: string) => AddOption[];
 }) {
   const [text, setText] = useState("");
+  const [at, setAt] = useState(0);
+  const id = useId();
+  const options = (text.trim() && props.options?.(text)) || [];
+  const marked = Math.min(at, options.length - 1);
+  const change = (text: string) => {
+    setText(text);
+    setAt(0);
+  };
   return (
     <form
       class="add"
       onSubmit={(e) => {
         e.preventDefault();
         if (!text.trim()) return;
-        props.onAdd(text.trim());
-        setText("");
+        if (options[marked]) options[marked].add();
+        else props.onAdd(text.trim());
+        change("");
       }}
     >
-      {props.children?.(text, () => setText(""))}
+      {options.length > 0 && (
+        <div class="options" id={`${id}-options`} role="listbox" aria-label="What to add">
+          {options.map((o, i) => (
+            <button
+              key={o.key}
+              id={`${id}-${i}`}
+              type="button"
+              role="option"
+              tabIndex={-1}
+              aria-selected={i === marked}
+              // Keeps the keyboard open.
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                o.add();
+                change("");
+              }}
+            >
+              <span>{o.name}</span>
+              {o.detail && <small>{o.detail}</small>}
+            </button>
+          ))}
+        </div>
+      )}
       <input
         value={text}
         maxLength={props.maxLength}
@@ -258,7 +296,20 @@ export function AddBar(props: {
         aria-label={props.label}
         enterKeyHint="done"
         autocomplete="off"
-        onInput={(e) => setText(e.currentTarget.value)}
+        {...(props.options && {
+          role: "combobox" as const,
+          "aria-autocomplete": "list" as const,
+          "aria-expanded": options.length > 0,
+          "aria-controls": `${id}-options`,
+          "aria-activedescendant": options.length > 0 ? `${id}-${marked}` : undefined,
+        })}
+        onKeyDown={(e) => {
+          const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+          if (!step || options.length === 0) return;
+          e.preventDefault();
+          setAt((marked + step + options.length) % options.length);
+        }}
+        onInput={(e) => change(e.currentTarget.value)}
       />
       <button type="submit" class="primary" aria-label="Add">
         <Icon name="plus" />
