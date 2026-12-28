@@ -2,6 +2,7 @@
 // through here; docs/architecture.md explains the model.
 import { builtIn, guessCategory, type BuiltIn } from "./guess.ts";
 import { nameKey, readName } from "./names.ts";
+import type { Offer } from "./offers/offers.ts";
 import { addQuantities, subtractQuantities } from "./quantities.ts";
 import { parseIngredient } from "./recipes/ingredient.ts";
 import { maxLength, type Types } from "./schema.gen.ts";
@@ -359,6 +360,58 @@ export function isKnown(store: Store, list: string, name: string): boolean {
   return chosenCategories(store, list).has(nameKey(meaning(store, name, list))) || shopsOf(store, list, name).length > 0;
 }
 
+// Offers that people want, as opposed to those on something they need anyway
+
+/** An offer to buy something on, as it was when someone chose it. */
+export interface ChosenOffer {
+  deal: string;
+  name: string;
+  /** Its last day, or "" if the store doesn't say. */
+  to: string;
+  member: boolean;
+  /** The id of the list's shop that has it. */
+  shop: string;
+}
+
+export function toChosen(offer: Offer, shop: string): ChosenOffer {
+  return { deal: offer.deal.slice(0, maxLength.listItem.offerDeal), name: offer.name.slice(0, maxLength.listItem.offerName), to: offer.to ?? "", member: offer.member ?? false, shop };
+}
+
+function offerFields(offer: ChosenOffer | undefined) {
+  return { offerDeal: offer?.deal ?? "", offerName: offer?.name ?? "", offerTo: offer?.to ?? "", offerMember: offer?.member ?? false, offerShop: offer?.shop ?? null };
+}
+
+/** The offer that someone chose for an item. It no longer counts once the item isn't for that store. */
+export function chosenOffer(store: Store, item: Row<"listItem">, at = itemShops(store, item)): ChosenOffer | undefined {
+  if (!item.offerDeal || !item.offerShop || !at.some((s) => s.id === item.offerShop)) return undefined;
+  return { deal: item.offerDeal, name: item.offerName, to: item.offerTo, member: item.offerMember, shop: item.offerShop };
+}
+
+/**
+ * Buys an item on an offer, and so only at that store, or with undefined at
+ * any store. It joins the line for the same thing there, if there is one.
+ * Returns what undoes it.
+ */
+export function chooseOffer(store: Store, item: Row<"listItem">, offer: ChosenOffer | undefined): () => void {
+  const list = item.scope;
+  const before = shopsOf(store, list, item.name).map((s) => s.id);
+  store.batch(() => {
+    if (offer) chooseShops(store, list, item.name, [offer.shop]);
+    store.update(item, { anywhere: !offer, ...offerFields(offer) });
+  });
+  const now = store.get("listItem", item.id);
+  const combined = now && combine(store, now);
+  return () => {
+    combined?.undo();
+    store.batch(() => {
+      if (offer) chooseShops(store, list, item.name, before);
+      const { anywhere, offerDeal, offerName, offerTo, offerMember, offerShop } = item;
+      const row = store.get("listItem", item.id);
+      if (row) store.update(row, { anywhere, offerDeal, offerName, offerTo, offerMember, offerShop });
+    });
+  };
+}
+
 // Items
 
 export function items(store: Store, list: string): Row<"listItem">[] {
@@ -470,6 +523,8 @@ interface NewItem {
   note?: string;
   /** The only stores to buy it at. That's another line than the same thing for any store. */
   shops?: string[];
+  /** The offer to buy it on, in one of those stores. */
+  offer?: ChosenOffer | undefined;
 }
 
 /** What an item is added for. */
@@ -530,6 +585,7 @@ function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolea
   if (open) {
     // Now that someone wants it anyway, it stays when the recipes don't need it.
     if (open.forRecipes && !forRecipes) store.update(open, { forRecipes });
+    if (item.offer) store.update(open, offerFields(item.offer));
     const combined = {
       name: closerName(store, list, open.name, name),
       quantity: addQuantities(open.quantity, quantity),
@@ -549,7 +605,7 @@ function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolea
   const last = Math.max(0, ...all.map((i) => i.createdAt ?? 0));
   const now = Date.now();
   const createdAt = last >= now && last < now + 1000 ? last + 1 : now;
-  const fields = { name, quantity, note, checked: false, createdAt, forRecipes, anywhere: !forShops };
+  const fields = { name, quantity, note, checked: false, createdAt, forRecipes, anywhere: !forShops, ...offerFields(item.offer) };
   const done = all.find((i) => i.checked && nameKey(meaning(store, i.name, list)) === nameKey(meaning(store, name, list)));
   if (done) {
     store.batch(() => {
@@ -559,7 +615,7 @@ function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolea
     });
     return { id: done.id, name, result: "added" };
   }
-  return { name, id: store.create("listItem", list, { name, createdAt: fields.createdAt, ...(quantity && { quantity }), ...(note && { note }), ...(forRecipes && { forRecipes }), ...(!forShops && { anywhere: true }) }), result: "added" };
+  return { name, id: store.create("listItem", list, { name, createdAt: fields.createdAt, ...(quantity && { quantity }), ...(note && { note }), ...(forRecipes && { forRecipes }), ...(!forShops && { anywhere: true }), ...(item.offer && offerFields(item.offer)) }), result: "added" };
 }
 
 /** What of an ingredient is on a list, or was until it was crossed off. */
@@ -640,19 +696,20 @@ export function combine(store: Store, item: Row<"listItem">): { name: string; un
   const same = items(store, item.scope).filter((i) => !i.checked && i.id !== item.id && isForShops(store, i) === forShops);
   const other = !item.checked && findSame(store, item.scope, item.name, same);
   if (!other) return undefined;
+  const offer = chosenOffer(store, item);
   const links = linksOf(store, item);
   const parts = partsOf(store, item);
   const before = new Set(linksOf(store, other).map((l) => l.recipe));
   store.batch(() => [item, ...links].forEach((row) => store.remove(row)));
-  const { name } = placeItem(store, item.scope, item, item.forRecipes, forShops);
+  const { name } = placeItem(store, item.scope, { ...item, offer }, item.forRecipes, forShops);
   store.batch(() => {
     for (const part of parts) store.update(part, { item: other.id });
     for (const { recipe, title } of links) if (recipe) linkRecipe(store, item.scope, other.id, recipe, title);
   });
-  const { quantity, note, forRecipes } = other;
+  const { quantity, note, forRecipes, offerDeal, offerName, offerTo, offerMember, offerShop } = other;
   const undo = () =>
     store.batch(() => {
-      store.update(other, { name: other.name, quantity, note, forRecipes });
+      store.update(other, { name: other.name, quantity, note, forRecipes, ...(offer && { offerDeal, offerName, offerTo, offerMember, offerShop }) });
       for (const part of parts) store.update(part, { item: item.id });
       for (const link of linksOf(store, other)) if (!before.has(link.recipe)) store.remove(link);
       for (const row of [item, ...links]) store.restore(row);

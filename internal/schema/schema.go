@@ -100,6 +100,13 @@ var Types = []Type{
 		{Name: "note", Kind: String, Merge: Words},
 		{Name: "forRecipes", Kind: Bool}, // it's only there because of its itemParts, and nobody added it by hand
 		{Name: "anywhere", Kind: Bool},   // it's not for the stores that its product has
+		// The offer that people chose to buy it on, as it was then: offers
+		// themselves aren't synced. Written together, and "" without one.
+		{Name: "offerDeal", Kind: String, Max: 200}, // "2 för 89 kr"
+		{Name: "offerName", Kind: String, Max: 200}, // what the store calls it
+		{Name: "offerTo", Kind: String, Max: 10},    // its last day, or "" if the store doesn't say
+		{Name: "offerMember", Kind: Bool},
+		{Name: "offerShop", Kind: Ref},
 	}},
 	// Says that an item is for a recipe. Its id is made of both of theirs. The
 	// recipe is in another scope, which not everyone who sees the list may see,

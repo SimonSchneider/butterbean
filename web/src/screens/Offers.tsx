@@ -48,7 +48,7 @@ export function Offers(props: { list: string; shop: string }) {
     groups.get(listed.has(o) ? "On your list" : guess ? builtIn[guess] : "Other")!.push(o);
   }
   const add = (o: Offer) => {
-    lists.addItem(store, props.list, { name: o.name, shops: [shop.id] }); // the other stores don't have this offer
+    lists.addItem(store, props.list, { name: o.name, shops: [shop.id], offer: lists.toChosen(o, shop.id) }); // the other stores don't have it
     toast({ text: `Added ${o.name} for ${shop.name}` });
   };
   return (
@@ -107,6 +107,6 @@ function comparison(o: Offer): string | undefined {
   return o.compare && o.unit !== o.comparePer ? `${o.compare.toFixed(2).replace(".", ",")} kr/${o.comparePer}` : undefined;
 }
 
-function lastDay(day: string): string {
+export function lastDay(day: string): string {
   return new Date(`${day}T12:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 }

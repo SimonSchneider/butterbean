@@ -245,7 +245,7 @@ test("ingredients go on a shopping list", async ({ browser }) => {
   await page.getByLabel("Add an item").fill("Kaffe");
   await page.getByLabel("Add an item").press("Enter");
   await expect(page.getByRole("checkbox", { name: "Kaffe", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Edit gul lök" }).click();
+  await page.getByRole("button", { name: "Edit gul lök" }).press("Enter");
   await page.getByRole("dialog").getByRole("link", { name: "Soup" }).click();
   await expect(page.getByRole("heading", { name: "Soup" })).toBeVisible();
 });

@@ -501,6 +501,187 @@ button.row-link {
   margin-top: 0.125rem;
 }
 
+.items .for span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.items .for .others {
+  flex: none;
+}
+
+.items .terms::first-letter {
+  text-transform: uppercase;
+}
+
+/* By touch, tapping the row offers to edit it. This stays for those who can't. */
+@media (pointer: coarse) {
+  .items .edit:not(:focus-visible) {
+    position: absolute;
+    right: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* What an item costs on offer */
+
+.badge {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.125rem;
+  flex: none;
+  max-width: 48%;
+  margin-inline-start: 0.625rem;
+  padding: 0.25rem 0;
+  border: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: end;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  background: none;
+}
+
+.badge > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 0.3125rem;
+  padding: 0.25rem 0.5625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.badge .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.badge small {
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.badge.price > span {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.badge.chosen > span {
+  border-color: transparent;
+  font-size: 0.9375rem;
+  color: var(--on-butter);
+  background: var(--butter);
+}
+
+.badge.over > span {
+  border-style: dashed;
+  border-color: var(--muted);
+  color: var(--muted);
+}
+
+.badge.large > span {
+  font-size: 1.25rem;
+}
+
+.badge.here > span {
+  padding: 0;
+  border: 0;
+}
+
+/* What's only for some stores, above the rest */
+
+.stores {
+  margin: 0.625rem 0 1.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+.stores section + section {
+  border-top: 1px solid var(--line);
+}
+
+.stores h2 {
+  margin: 0;
+}
+
+.stores .row-link {
+  justify-content: flex-start;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3.75rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.stores .row-link .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.stores .row-link > .icon:first-child {
+  color: inherit;
+}
+
+.stores .row-link > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.stores .row-link small {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stores .items li:last-child {
+  border-bottom: 0;
+}
+
+.any-store {
+  margin: 0;
+  font-size: 1.25rem;
+  color: inherit;
+}
+
+.compare {
+  margin-top: 0.75rem;
+}
+
+.compare li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.compare li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.compare li > :is(button, .icon) {
+  flex: none;
+}
+
+.compare + button {
+  margin-top: 0.5rem;
+}
+
 .group {
   margin-top: 1.25rem;
   color: var(--accent);
