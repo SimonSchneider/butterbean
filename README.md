@@ -5,7 +5,7 @@ A self-hosted shopping list, recipe collector and meal planner for your phone. I
 Butterbean is being built in stages. So far there are shared shopping lists, recipe books, meal plans and households; [the plan](docs/plan.md) says what comes next.
 
 - One binary with everything inside, and one SQLite file for the data
-- Recipes [imported from websites](docs/architecture.md#online-only-features) and [from AnyList](docs/anylist.md)
+- Recipes [imported from websites](docs/architecture.md#online-only-features), or pasted from those that refuse, and [from AnyList](docs/anylist.md)
 - [AI assistants](#let-an-assistant-tidy-up-your-recipes) such as Claude can tidy up your recipes, if you let them
 - Installable web app that opens and works without a connection
 - Sign-in through your own OpenID Connect provider, such as [PocketID](https://pocket-id.org), with [passkeys](#passkeys), or both

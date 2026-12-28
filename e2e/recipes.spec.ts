@@ -419,6 +419,71 @@ test("an imported recipe gets its photo from the website", async ({ browser }) =
   await expect(page.getByRole("img", { name: "Pannkakor" })).toBeHidden();
 });
 
+test("a recipe is imported by pasting the page it's on", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newBook(page, "Weekdays");
+  await synced(page);
+  await page.route("/api/import", (route) => route.fulfill({ status: 422, json: { error: "That website doesn’t let Butterbean in. You can paste the page instead." } }));
+  let photo = { status: 422, contentType: "application/json", body: Buffer.from('{"error":"no"}') };
+  await page.route("/api/import/photo", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ url: "https://img.example.com/god_soppa.jpg" });
+    return route.fulfill(photo);
+  });
+  const box = page.getByLabel("Copied page or recipe");
+  const paste = (html: string, text: string) =>
+    box.evaluate(
+      (e, [html, text]) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/html", html!);
+        clipboardData.setData("text/plain", text!);
+        e.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+      },
+      [html, text],
+    );
+  const text = "Meny\nGod soppa\nIngredienser\n4 portioner\n2 dl\nlinser\n1 gul lök\nGör så här\nKoka allt.\nMixa.\nKommentarer\nMums!";
+  const html = (src: string) => `<img src="https://img.example.com/ad.jpg"><h1>God soppa</h1><img src="${src}" alt="God soppa">`;
+  const start = async () => {
+    await page.goto("/recipes/import");
+    await page.getByLabel("Web address of the recipe").fill("example.com/god-soppa");
+    await page.getByRole("button", { name: "Get recipe" }).click();
+    await expect(page.getByRole("alert")).toContainText("paste the page");
+  };
+
+  // The website may refuse the photo too. Then it can be pasted by itself.
+  await start();
+  await box.fill("Nothing here");
+  await page.getByRole("button", { name: "Read recipe" }).click();
+  await expect(page.getByText("Couldn’t find a recipe in that text")).toBeVisible();
+  await box.fill("");
+  await paste(html("https://img.example.com/god_soppa.jpg"), text);
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("God soppa");
+  await expect(page.getByLabel(/^Ingredients/)).toHaveValue("2 dl linser\n1 gul lök");
+  await expect(page.getByLabel(/^Steps/)).toHaveValue("Koka allt.\nMixa.");
+  await expect(page.getByLabel("Web address")).toHaveValue("https://example.com/god-soppa");
+  await expect(page.getByText("Couldn’t get the photo from the page")).toBeVisible();
+  await page.evaluate((png) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "image.png", { type: "image/png" }));
+    document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, red.buffer.toString("base64"));
+  await expect(page.getByRole("img", { name: "The chosen photo" })).toBeVisible();
+
+  // Otherwise it's shown before saving.
+  photo = { status: 200, contentType: "image/png", body: red.buffer };
+  await start();
+  await paste(html("https://img.example.com/god_soppa.jpg"), text);
+  await expect(page.getByRole("img", { name: "The chosen photo" })).toBeVisible();
+
+  // Some browsers copy the image itself. That needs no website.
+  photo = { status: 500, contentType: "text/plain", body: Buffer.from("not asked for") };
+  await start();
+  await paste(html(`data:image/png;base64,${red.buffer.toString("base64")}`), text);
+  await expect(page.getByRole("img", { name: "The chosen photo" })).toBeVisible();
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expectPhoto(page, "God soppa");
+  await expect(page.getByRole("link", { name: "example.com" })).toHaveAttribute("href", "https://example.com/god-soppa");
+});
+
 test("recipes come over from an AnyList export", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await page.getByRole("link", { name: "Recipes" }).click();

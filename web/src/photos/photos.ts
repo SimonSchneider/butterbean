@@ -214,6 +214,19 @@ export class NotAPhoto extends Error {}
 
 const MAX_SIDE = 1200;
 
+/** Reads an image that a pasted page brought along, at a blob: or data: address. */
+export async function toBlob(address: string): Promise<Blob> {
+  // Not with fetch, which the content security policy keeps to the server.
+  const image = new Image();
+  image.src = address;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  canvas.getContext("2d")!.drawImage(image, 0, 0);
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new NotAPhoto("the image couldn't be read")))));
+}
+
 /** Makes a photo small enough to keep hundreds of them on a phone. */
 async function shrinkPhoto(photo: Blob): Promise<Blob> {
   let image: ImageBitmap;

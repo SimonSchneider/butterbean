@@ -1,5 +1,7 @@
 import type { ComponentChildren } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
+import { api } from "../api.ts";
+import { toBlob } from "../photos/photos.ts";
 import { parseServings } from "../recipes/ingredient.ts";
 import { parseIngredientLines, parseStepLines, toText } from "../recipes/lines.ts";
 import { cleanTags, createRecipe, moveRecipe, readRecipe, spellTag, updateRecipe, type FullRecipe, type RecipeContent } from "../recipes/recipes.ts";
@@ -52,6 +54,8 @@ export function RecipeForm(props: {
   book?: string | undefined;
   before?: FullRecipe;
   start?: RecipeContent;
+  /** The address of a photo that may be the right one, to get right away and show. */
+  suggestedPhoto?: string | undefined;
   notice?: ComponentChildren;
 }) {
   const store = useStore();
@@ -63,6 +67,43 @@ export function RecipeForm(props: {
     toDraft(before ? { ...before, fields: before.recipe, tags: before.tags.map((t) => t.name) } : props.start),
   );
   const [tags, setTags] = useState(() => cleanTags(before ? before.tags.map((t) => t.name) : (props.start?.tags ?? [])));
+  const [suggestion, setSuggestion] = useState<"loading" | "failed" | undefined>(props.suggestedPhoto ? "loading" : undefined);
+  useEffect(() => {
+    const url = props.suggestedPhoto;
+    if (!url) return;
+    void (async () => {
+      try {
+        const id = await photos.add(await (/^https?:/.test(url) ? api.importPhoto(url) : toBlob(url)));
+        setPhoto((chosen) => chosen || id);
+        setSuggestion(undefined);
+      } catch {
+        setSuggestion("failed");
+      }
+    })();
+  }, []);
+  const choosePhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setReading(true);
+    try {
+      setPhoto(await photos.add(file));
+    } catch {
+      toast({ text: "Couldn’t use that photo. Try another one." });
+    }
+    setReading(false);
+  };
+
+  // A copied image can be pasted anywhere in the form. Text copied from some
+  // programs comes with a picture of itself, which nobody means.
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+      if (!file || e.clipboardData?.getData("text/plain")) return;
+      e.preventDefault();
+      void choosePhoto(file);
+    };
+    addEventListener("paste", paste);
+    return () => removeEventListener("paste", paste);
+  }, []);
   const books = store
     .all("book")
     .filter((b) => store.can("editor", b.id))
@@ -92,17 +133,6 @@ export function RecipeForm(props: {
     },
   });
   const minutes = (text: string) => (Number(text) > 0 ? Math.round(Number(text)) : null);
-
-  const choosePhoto = async (file: File | undefined) => {
-    if (!file) return;
-    setReading(true);
-    try {
-      setPhoto(await photos.add(file));
-    } catch {
-      toast({ text: "Couldn’t use that photo. Try another one." });
-    }
-    setReading(false);
-  };
 
   const save = () => {
     if (!draft.title.trim() || reading) return;
@@ -174,7 +204,9 @@ export function RecipeForm(props: {
         <div class="field">
           <span>Photo</span>
           {photo && <Photo id={photo} class="photo" alt="The chosen photo" />}
-          {!photo && props.start?.fields.photoUrl && <span>The one from the website is added when you save.</span>}
+          {!photo && !props.suggestedPhoto && props.start?.fields.photoUrl && <span>The one from the website is added when you save.</span>}
+          {!photo && suggestion === "loading" && <span>Getting the photo from the page…</span>}
+          {!photo && suggestion === "failed" && <span>Couldn’t get the photo from the page. Copy the photo there and paste it here, or save it and choose it.</span>}
           <div class="photo-buttons">
             <label class="button">
               {reading ? "Reading…" : photo ? "Change photo" : "Choose a photo"}

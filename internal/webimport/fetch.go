@@ -26,9 +26,9 @@ import (
 var (
 	ErrAddress     = errors.New("That isn’t a web address.")
 	ErrUnreachable = errors.New("Couldn’t open that page. Check the address, or try again later.")
-	ErrRefused     = errors.New("That website doesn’t let Butterbean in. You can copy the recipe by hand instead.")
+	ErrRefused     = errors.New("That website doesn’t let Butterbean in. You can paste the page instead.")
 	ErrNoPhoto     = errors.New("There’s no photo at that address.")
-	ErrNoRecipe    = errors.New("There’s no recipe on that page that Butterbean can read. You can copy it by hand instead.")
+	ErrNoRecipe    = errors.New("There’s no recipe on that page that Butterbean can read. You can paste the page instead.")
 )
 
 const (
