@@ -216,6 +216,8 @@ Website imports, scraping, sharing and account and assistant management use the 
 
 **Importing from websites.** `POST /api/import` fetches a page and answers with the recipe in it, from the schema.org data that sites publish for search engines. It saves nothing: the app shows the result in its recipe form and saves it like any other. The address comes from a user, and the server is often inside a home network, so [fetch.go](../internal/webimport/fetch.go) only connects to public addresses on ports 80 and 443. [outbound.go](../internal/outbound/outbound.go) checks the address of each connection as it's made, which covers redirects and names that resolve to something private. Keep it that way for anything else that fetches what users ask for.
 
+Some websites refuse the server. Don't work around that. People can copy the whole page in their own browser and paste it, and [pasted.ts](../web/src/recipes/pasted.ts) finds the recipe among the menus and comments on the device, without the server. The copied HTML also says which image is the photo. The server fetches it as usual, unless the browser copied the image along. If that's refused too, a copied image can be pasted into the form.
+
 **Offers.** The server reads the discounts of the store chains from their websites. A chain is a `Source` in [internal/offers](../internal/offers/offers.go), which lists the chain's branches and the offers in one of them. The rest is shared:
 
 - Once a day the server reads the branches that some list's shops refer to, and no others. It stores the result as is in the table `feeds`. A failed attempt leaves the previous offers in place. `Run` does this all the time, and `Step` a small part of it, for hosts that sleep in between.
