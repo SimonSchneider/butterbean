@@ -340,6 +340,45 @@ test("on a phone one tap marks an item, and two cross it off", async ({ browser 
   await expect(page.getByRole("region", { name: /selected/ })).toBeHidden();
 });
 
+test("on a phone one tap on the checkbox crosses an item off", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  await newList(page, "Groceries");
+  await add(page, "Milk", "Bread");
+  const milk = page.getByRole("checkbox", { name: "Milk" });
+  const selected = page.getByRole("region", { name: /selected/ });
+  const row = page.getByRole("listitem").filter({ hasText: "Milk" });
+  /** Taps the checkbox, or a bit below it, as fingers aren't exact. */
+  const tapBox = async (below = 0) => {
+    const box = (await row.locator(".bean").boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + below);
+  };
+  const pause = () => page.waitForTimeout(500); // so that the next tap isn't the second of two
+  await tapBox();
+  await expect(milk).toBeChecked();
+  await pause();
+  await expect(selected).toBeHidden();
+  await tapBox(20);
+  await expect(milk).not.toBeChecked();
+
+  // Two taps, out of habit, cross it off once.
+  await pause();
+  await tapBox();
+  await tapBox();
+  await pause();
+  await expect(milk).toBeChecked();
+  await tapBox();
+  await expect(milk).not.toBeChecked();
+
+  // An item that was marked isn't anymore.
+  await pause();
+  await page.getByText("Milk", { exact: true }).tap();
+  await expect(selected).toBeVisible();
+  await tapBox();
+  await expect(milk).toBeChecked();
+  await expect(selected).toBeHidden();
+  await expect(page.getByRole("checkbox", { name: "Bread" })).not.toBeChecked();
+});
+
 test("what's crossed off stays in its place, and can be hidden", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await newList(page, "Groceries");
