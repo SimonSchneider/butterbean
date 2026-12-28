@@ -36,7 +36,8 @@ export function Offers(props: { list: string; shop: string }) {
   const all = offers.current(shop);
   const open = lists.items(store, props.list).filter((i) => !i.checked);
   const listed = new Set(open.flatMap((i) => offers.index(shop).find(lists.meaning(store, i.name, props.list))));
-  const names = new Set(open.map((i) => lists.sameName(i.name)));
+  const forHere = open.filter((i) => lists.itemShops(store, i).some((s) => s.id === shop.id));
+  const names = new Set(forHere.map((i) => lists.sameName(i.name)));
   const query = search.trim();
   const byName = new Set(query ? new OfferIndex(all).find(query) : []);
   const found = all.filter((o) => byName.has(o) || `${o.name} ${o.brand ?? ""}`.toLowerCase().includes(query.toLowerCase()));
@@ -47,8 +48,8 @@ export function Offers(props: { list: string; shop: string }) {
     groups.get(listed.has(o) ? "On your list" : guess ? builtIn[guess] : "Other")!.push(o);
   }
   const add = (o: Offer) => {
-    lists.addItem(store, props.list, { name: o.name });
-    toast({ text: `Added ${o.name}` });
+    lists.addItem(store, props.list, { name: o.name, shops: [shop.id] }); // the other stores don't have this offer
+    toast({ text: `Added ${o.name} for ${shop.name}` });
   };
   return (
     <Screen title={`Offers at ${shop.name}`} back={`/lists/${props.list}`}>

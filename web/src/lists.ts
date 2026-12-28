@@ -325,15 +325,25 @@ export function chooseCategory(store: Store, list: string, name: string, categor
   });
 }
 
-/** Which of the shops have it. None means that it doesn't matter where to buy it. */
+/** The shops chosen for a name. An item may be for any store all the same: ask itemShops. */
 export function shopsOf(store: Store, list: string, name: string, among = shops(store, list)): Shop[] {
   const names = namesOf(store, list, name);
   return among.filter((s) => names.some((n) => store.get("productShop", productShopId(list, n, s.id))));
 }
 
+/** Which of the shops an item is for. None means that it doesn't matter where to buy it. */
+export function itemShops(store: Store, item: Row<"listItem">, among?: Shop[]): Shop[] {
+  return item.anywhere ? [] : shopsOf(store, item.scope, item.name, among);
+}
+
+/** Chooses the shops for a name, and so for its items, except those that are for any store. */
 export function chooseShops(store: Store, list: string, name: string, chosen: string[]): void {
   const names = namesOf(store, list, name);
+  const key = nameKey(meaning(store, name, list));
+  const plain = chosen.length > 0 && shopsOf(store, list, name).length === 0 ? items(store, list) : [];
   store.batch(() => {
+    // Items from older versions of the app don't say yet that they're for any store.
+    for (const i of plain) if (!i.anywhere && nameKey(meaning(store, i.name, list)) === key) store.update(i, { anywhere: true });
     for (const shop of shops(store, list)) {
       const links = names.flatMap((n) => store.get("productShop", productShopId(list, n, shop.id)) ?? []);
       if (!chosen.includes(shop.id)) links.forEach((l) => store.remove(l));
@@ -458,6 +468,8 @@ interface NewItem {
   name: string;
   quantity?: string;
   note?: string;
+  /** The only stores to buy it at. That's another line than the same thing for any store. */
+  shops?: string[];
 }
 
 /** What an item is added for. */
@@ -480,11 +492,18 @@ function contribution(item: NewItem) {
 /**
  * Puts something on a list, possibly for a recipe. If it's there already the
  * quantities are combined, and if it's crossed off it comes back. Its category
- * follows from the name, so there's no need to choose one. What was added for
+ * follows from the name, so there's no need to choose one. Its stores don't:
+ * without any it's for all of them, whatever was chosen before. What was added for
  * a recipe can be taken off again with takeOff.
  */
 export function addItem(store: Store, list: string, item: NewItem, purpose?: Purpose): ReturnType<typeof placeItem> {
-  const placed = placeItem(store, list, item, purpose !== undefined);
+  const { shops = [] } = item;
+  const placed = store.batch(() => {
+    if (shops.length > 0) chooseShops(store, list, item.name, shops);
+    return placeItem(store, list, item, purpose !== undefined, shops.length > 0);
+  });
+  // It may have joined a line with another name.
+  if (shops.length > 0) chooseShops(store, list, placed.name, shops);
   if (purpose) {
     const { source, ingredient, recipe } = purpose;
     if (recipe) linkRecipe(store, list, placed.id, recipe.id, recipe.title);
@@ -500,12 +519,14 @@ function setAmount(store: Store, item: Row<"listItem">, fields: Partial<Types["l
   if (Object.keys(changed).length > 0) store.update(item, changed, "quantity" in changed ? how : {});
 }
 
-function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolean): { id: string; name: string; result: "added" | "combined" | "unchanged" } {
+const isForShops = (store: Store, item: Row<"listItem">) => itemShops(store, item).length > 0;
+
+function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolean, forShops: boolean): { id: string; name: string; result: "added" | "combined" | "unchanged" } {
   const name = item.name.trim().slice(0, maxLength.listItem.name);
   const quantity = (item.quantity ?? "").trim().slice(0, maxLength.listItem.quantity);
   const note = (item.note ?? "").trim().slice(0, maxLength.listItem.note);
   const all = store.all("listItem", list);
-  const open = findSame(store, list, name, all.filter((i) => !i.checked));
+  const open = findSame(store, list, name, all.filter((i) => !i.checked && isForShops(store, i) === forShops));
   if (open) {
     // Now that someone wants it anyway, it stays when the recipes don't need it.
     if (open.forRecipes && !forRecipes) store.update(open, { forRecipes });
@@ -517,7 +538,7 @@ function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolea
     if (combined.name === open.name && combined.quantity === open.quantity && combined.note === open.note) return { id: open.id, name: open.name, result: "unchanged" };
     if (combined.name !== open.name && !isKnown(store, list, combined.name)) {
       // What was chosen about the old name still goes.
-      const [category, at] = [chosenCategory(store, list, open.name), shopsOf(store, list, open.name).map((s) => s.id)];
+      const [category, at] = [chosenCategory(store, list, open.name), itemShops(store, open).map((s) => s.id)];
       if (category) chooseCategory(store, list, combined.name, category);
       if (at.length > 0) chooseShops(store, list, combined.name, at);
     }
@@ -528,7 +549,7 @@ function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolea
   const last = Math.max(0, ...all.map((i) => i.createdAt ?? 0));
   const now = Date.now();
   const createdAt = last >= now && last < now + 1000 ? last + 1 : now;
-  const fields = { name, quantity, note, checked: false, createdAt, forRecipes };
+  const fields = { name, quantity, note, checked: false, createdAt, forRecipes, anywhere: !forShops };
   const done = all.find((i) => i.checked && nameKey(meaning(store, i.name, list)) === nameKey(meaning(store, name, list)));
   if (done) {
     store.batch(() => {
@@ -538,7 +559,7 @@ function placeItem(store: Store, list: string, item: NewItem, forRecipes: boolea
     });
     return { id: done.id, name, result: "added" };
   }
-  return { name, id: store.create("listItem", list, { name, createdAt: fields.createdAt, ...(quantity && { quantity }), ...(note && { note }), ...(forRecipes && { forRecipes }) }), result: "added" };
+  return { name, id: store.create("listItem", list, { name, createdAt: fields.createdAt, ...(quantity && { quantity }), ...(note && { note }), ...(forRecipes && { forRecipes }), ...(!forShops && { anywhere: true }) }), result: "added" };
 }
 
 /** What of an ingredient is on a list, or was until it was crossed off. */
@@ -615,13 +636,15 @@ export function takeOff(store: Store, parts: Row<"itemPart">[]): () => void {
 
 /** Combines an item with another one that turns out to be the same. Returns what undoes it. */
 export function combine(store: Store, item: Row<"listItem">): { name: string; undo: () => void } | undefined {
-  const other = !item.checked && findSame(store, item.scope, item.name, items(store, item.scope).filter((i) => !i.checked && i.id !== item.id));
+  const forShops = isForShops(store, item);
+  const same = items(store, item.scope).filter((i) => !i.checked && i.id !== item.id && isForShops(store, i) === forShops);
+  const other = !item.checked && findSame(store, item.scope, item.name, same);
   if (!other) return undefined;
   const links = linksOf(store, item);
   const parts = partsOf(store, item);
   const before = new Set(linksOf(store, other).map((l) => l.recipe));
   store.batch(() => [item, ...links].forEach((row) => store.remove(row)));
-  const { name } = placeItem(store, item.scope, item, item.forRecipes);
+  const { name } = placeItem(store, item.scope, item, item.forRecipes, forShops);
   store.batch(() => {
     for (const part of parts) store.update(part, { item: other.id });
     for (const { recipe, title } of links) if (recipe) linkRecipe(store, item.scope, other.id, recipe, title);
@@ -653,21 +676,46 @@ export function removeItems(store: Store, rows: Row<"listItem">[]): () => void {
   return () => store.batch(() => [...rows, ...links].forEach((row) => store.restore(row)));
 }
 
-/** Names bought before that contain the text and aren't on the list, the best match first. */
-export function suggestions(store: Store, list: string, text: string, max = 4): string[] {
+export interface Suggestion {
+  name: string;
+  /** The only stores to buy it at, or none for any store. */
+  shops: Shop[];
+}
+
+/**
+ * What to add for a text, other than the text itself: names bought before that
+ * contain it, the best match first. Names with stores chosen for them come
+ * twice, for any store and for only those. What's on the list is left out.
+ */
+export function suggestions(store: Store, list: string, text: string, max = 5): Suggestion[] {
   const query = sameName(text);
   if (!query) return [];
   const names = new Map<string, { name: string; at: number }>();
   for (const p of store.all("product", list)) names.set(sameName(p.name), { name: p.name, at: p.boughtAt ?? 0 });
   for (const i of store.all("listItem", list)) if (i.checked) names.set(sameName(i.name), { name: i.name, at: i.createdAt ?? 0 });
-  const listed = new Set(store.all("listItem", list).filter((i) => !i.checked).map((i) => nameKey(meaning(store, i.name, list))));
-  for (const [key, { name }] of names) if (listed.has(nameKey(meaning(store, name, list)))) names.delete(key);
   const rank = (key: string) => (key.startsWith(query) ? 0 : key.includes(` ${query}`) ? 1 : 2);
-  return [...names]
-    .filter(([key]) => key.includes(query))
+  const found = [...names]
+    .filter(([key]) => key.includes(query) && key !== query)
     .sort(([a, x], [b, y]) => rank(a) - rank(b) || y.at - x.at || (a < b ? -1 : 1))
-    .slice(0, max)
     .map(([, { name }]) => name);
+
+  const keyOf = (name: string) => nameKey(meaning(store, name, list));
+  const open = items(store, list).filter((i) => !i.checked);
+  const keys = (forShops: boolean) => new Set(open.filter((i) => isForShops(store, i) === forShops).map((i) => keyOf(i.name)));
+  const [plain, forShops] = [keys(false), keys(true)];
+  const among = shops(store, list);
+  const out: Suggestion[] = [];
+  for (const name of [names.get(query)?.name ?? text.trim(), ...found]) {
+    if (out.length >= max) break;
+    const key = keyOf(name);
+    if (sameName(name) !== query && !plain.has(key)) out.push({ name, shops: [] });
+    const at = shopsOf(store, list, name, among);
+    if (at.length > 0 && !forShops.has(key)) {
+      forShops.add(key);
+      out.push({ name, shops: at });
+    }
+  }
+  return out.slice(0, max);
 }
 
 export { addQuantities, subtractQuantities };

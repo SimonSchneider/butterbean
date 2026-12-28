@@ -64,7 +64,7 @@ export function List(props: { id: string }) {
     saveShop(list.id, id);
     setChosen(id);
   };
-  const items = lists.items(store, list.id).map((item) => ({ item, at: lists.shopsOf(store, list.id, item.name, shops) }));
+  const items = lists.items(store, list.id).map((item) => ({ item, at: lists.itemShops(store, item, shops) }));
   const recipes = lists.recipesByItem(store, list.id);
   const here = shop ? items.filter((i) => i.at.length === 0 || i.at.some((s) => s.id === shop.id)) : items;
   const done = here.filter((i) => i.item.checked);
@@ -113,10 +113,10 @@ export function List(props: { id: string }) {
       onEdit={() => setEditing(item.id)}
     />
   );
-  const add = (text: string) => {
+  const add = (text: string, only: string[] = []) => {
     const item = lists.parseItem(text);
-    const { result, name } = lists.addItem(store, list.id, item);
-    const at = lists.shopsOf(store, list.id, name, shops);
+    const { result, name } = lists.addItem(store, list.id, { ...item, shops: only });
+    const at = shops.filter((s) => only.includes(s.id));
     if (result === "unchanged") toast({ text: `${name} is already on the list` });
     else if (shop && at.length > 0 && !at.some((s) => s.id === shop.id)) {
       toast({ text: `Added ${name} for ${at.map((s) => s.name).join(", ")}`, action: { label: "Show", run: () => choose(undefined) } });
@@ -139,33 +139,20 @@ export function List(props: { id: string }) {
   const edited = editing && store.get("listItem", editing);
 
   const addBar = (
-    <AddBar label="Add an item" maxLength={maxLength.listItem.name} onAdd={add}>
-      {(text, clear) => {
+    <AddBar label="Add an item" maxLength={maxLength.listItem.name} onAdd={(text) => add(text)}
+      options={(text) => {
         const { name, quantity } = lists.parseItem(text);
         const found = lists.suggestions(store, list.id, name);
-        return (
-          found.length > 0 && (
-            <div class="chips" role="group" aria-label="Bought before">
-              {found.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  class="chip"
-                  // Keeps the keyboard open.
-                  onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    add(`${quantity} ${s}`);
-                    clear();
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          )
-        );
+        if (found.length === 0) return [];
+        // What was typed comes first, so that's what Enter adds.
+        return [{ name, shops: [] }, ...found].map((s: lists.Suggestion) => ({
+          key: `${lists.sameName(s.name)} ${s.shops.length > 0}`,
+          name: [s.name, quantity].filter(Boolean).join(" "),
+          detail: s.shops.length > 0 ? `Only ${s.shops.map((at) => at.name).join(", ")}` : shops.length > 0 ? "Any store" : "",
+          add: () => add(`${quantity} ${s.name}`, s.shops.map((at) => at.id)),
+        }));
       }}
-    </AddBar>
+    />
   );
 
   return (
@@ -477,7 +464,7 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
   // spelling that keeps what was known about the old one.
   const known = name.trim() && lists.isKnown(store, list, name) ? name : item.name;
   const shownCategory = category ?? lists.chosenCategory(store, list, known) ?? "";
-  const shownAt = at ?? lists.shopsOf(store, list, known, shops).map((s) => s.id);
+  const shownAt = at ?? (lists.itemShops(store, item, shops).length > 0 ? lists.shopsOf(store, list, known, shops).map((s) => s.id) : []);
   const shownSame = same ?? lists.chosenSameAs(store, list, name);
   const guess = categories.find((c) => c.id === lists.guessedCategory(list, shownSame || name));
   const others = [...new Set(lists.items(store, list).map((i) => i.name))].filter((n) => lists.sameName(n) !== lists.sameName(name));
@@ -489,10 +476,12 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
     if (Object.keys(changed).length > 0) store.update(before, changed);
     const renamed = "name" in changed;
     if (renamed || category !== undefined) lists.chooseCategory(store, list, wanted.name, shownCategory || undefined);
-    if (renamed || at !== undefined) lists.chooseShops(store, list, wanted.name, shownAt);
+    const moved = at !== undefined;
+    if (moved || (renamed && shownAt.length > 0)) lists.chooseShops(store, list, wanted.name, shownAt);
+    if (moved || renamed) store.update(before, { anywhere: shownAt.length === 0 });
     if (renamed || same !== undefined) lists.chooseSameAs(store, list, wanted.name, shownSame);
     const now = store.get("listItem", item.id);
-    const combined = (renamed || same !== undefined) && shownSame && now && lists.combine(store, now);
+    const combined = (((renamed || same !== undefined) && shownSame) || moved) && now && lists.combine(store, now);
     if (combined) toast({ text: `Combined with ${combined.name}`, action: { label: "Undo", run: combined.undo } });
     onClose();
   };

@@ -42,6 +42,76 @@ test("a store's offers show on the list, also offline", async ({ browser }) => {
   await expect(page.getByRole("listitem").filter({ hasText: "10 kr/kg" })).toContainText("Rödlök");
 });
 
+test("what's added from a store's offers is only for that store", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  for (const chain of ["hemkop", "coop"]) {
+    await page.context().route(`**/api/chains/${chain}/branches`, (r) => r.fulfill({ json: branches }));
+    await page.context().route(`**/api/chains/${chain}/branches/2/offers`, (r) => r.fulfill({ json: { offers, fetchedAt: 1, failing: false } }));
+  }
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Create list" }).click();
+  await page.getByLabel("Add an item").fill("Mjölk");
+  await page.keyboard.press("Enter");
+  await page.getByRole("link", { name: "Add your stores" }).click();
+  await page.getByRole("button", { name: "Hemköp" }).click();
+  await page.getByRole("button", { name: "Coop" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
+
+  const item = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+  const show = (shop: string) => page.getByRole("button", { name: shop, exact: true }).click();
+  for (const shop of ["Hemköp", "Coop"]) {
+    await show(shop);
+    await page.getByRole("button", { name: `Choose which ${shop} to see its offers` }).click();
+    await page.getByRole("button", { name: /Hamnen/ }).click();
+    await expect(page.getByRole("link", { name: `Offers at ${shop}` })).toBeVisible();
+  }
+
+  await show("Hemköp");
+  await page.getByRole("link", { name: "Offers at Hemköp" }).click();
+  await page.getByRole("button", { name: "Add Rödlök" }).click();
+  await expect(page.getByRole("button", { name: "Add Rödlök" })).toBeHidden();
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(item("Rödlök")).toBeVisible();
+  await show("Coop");
+  await expect(item("Mjölk")).toBeVisible();
+  await expect(item("Rödlök")).toBeHidden();
+
+  // The other store's offer moves it there.
+  await page.getByRole("link", { name: "Offers at Coop" }).click();
+  await page.getByRole("button", { name: "Add Rödlök" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(item("Rödlök")).toBeVisible();
+  await show("Hemköp");
+  await expect(item("Mjölk")).toBeVisible();
+  await expect(item("Rödlök")).toBeHidden();
+
+  // Typing the name adds it for any store, next to the one that's for Coop.
+  const field = page.getByLabel("Add an item");
+  await field.fill("rödlök");
+  await expect(page.getByRole("option")).toHaveCount(0); // that one is on the list
+  await field.press("Enter");
+  await expect(item("rödlök")).toBeVisible();
+  await show("All");
+  await expect(item("rödlök")).toHaveCount(2);
+
+  // Both can be chosen once they aren't on the list.
+  await page.getByRole("button", { name: "Remove all items" }).click();
+  await page.getByRole("button", { name: "Remove all", exact: true }).click();
+  await field.fill("2 rödlök");
+  await expect(page.getByRole("option")).toHaveText([/rödlök 2.*Any store/, /Rödlök 2.*Only Coop/]);
+  await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await field.press("Enter");
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+  await expect(item("rödlök")).toContainText("Hemköp"); // with the offers of all stores
+  await field.fill("rödlök");
+  await page.getByRole("option", { name: "Only Coop" }).click();
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  await show("Hemköp");
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+});
+
 test("the list itself asks which store it is", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await page.context().route("**/api/chains/hemkop/branches", (r) => r.fulfill({ json: branches }));
