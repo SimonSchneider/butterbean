@@ -43,16 +43,40 @@ func (p Primat) Chain() string { return p.chain }
 // Credit is who to thank for the offers.
 func (Primat) Credit() string { return "primat" }
 
+// Primat has nearly all of a day's offers by complete. On Mondays, when most of
+// them change, we look from early on, as last week's are over by then.
+const (
+	early    = 6
+	complete = 11
+)
+
 // Due says when to read a store's offers again. They mostly change on Mondays,
-// and are complete by eleven. Reading them daily would use up the free plan.
+// and may still be incomplete early that day, so they're read once more then.
+// Reading them daily would use up the free plan.
 func (Primat) Due(read time.Time) time.Time {
 	t := read.In(stockholm)
 	for day := 0; ; day++ {
-		at := time.Date(t.Year(), t.Month(), t.Day()+day, 11, 0, 0, 0, stockholm)
-		if (at.Weekday() == time.Monday || at.Weekday() == time.Thursday) && at.After(read) {
-			return at
+		for _, hour := range []int{early, complete} {
+			at := time.Date(t.Year(), t.Month(), t.Day()+day, hour, 0, 0, 0, stockholm)
+			if (at.Weekday() == time.Monday || at.Weekday() == time.Thursday && hour == complete) && at.After(read) {
+				return at
+			}
 		}
 	}
+}
+
+// Ready says whether Primat has the day's offers of a store. While it still has
+// the day before's, it says so in a note. Asking takes one row.
+func (p Primat) Ready(ctx context.Context, c *Client, branch string) (bool, error) {
+	if time.Now().In(stockholm).Hour() >= complete {
+		return true, nil // the note can be about something else
+	}
+	var got struct {
+		Note string `json:"note"`
+	}
+	query := url.Values{"stores": {p.chain + ":" + branch}, "offers": {"1"}, "limit": {"1"}}
+	err := p.get(ctx, c, "/prices", query, &got)
+	return got.Note == "", err
 }
 
 func (p Primat) get(ctx context.Context, c *Client, path string, query url.Values, into any) error {

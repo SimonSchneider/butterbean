@@ -34,6 +34,11 @@ type scheduler interface {
 	Due(read time.Time) time.Time
 }
 
+// preparer is a Source that may not have the day's offers yet when they're due.
+type preparer interface {
+	Ready(ctx context.Context, c *Client, branch string) (bool, error)
+}
+
 // credited is a Source that wants to be named where its offers show.
 type credited interface{ Credit() string }
 
@@ -84,6 +89,7 @@ const (
 	branchesLife = 30 * 24 * time.Hour
 	offersLife   = 20 * time.Hour // so that it's read daily, a bit earlier every time if need be
 	checkEvery   = CheckEvery
+	askReady     = 10 * time.Minute // less than checkEvery, so that every check may ask
 
 	retryFailed  = 6 * time.Hour
 	retryRefused = 24 * time.Hour
@@ -102,6 +108,8 @@ type Service struct {
 	wake   chan struct{}
 	mu     sync.Mutex
 	wanted map[[2]string]bool // asked for, in case the list hasn't synced yet
+	// When a source last wasn't ready, as Step may be called many times in a row.
+	unready map[[2]string]time.Time
 
 	// For ordinary prices, see prices.go.
 	primat     *Primat
@@ -114,7 +122,7 @@ type Service struct {
 
 // New returns a service that reads nothing until Run.
 func New(st *store.Store, client *Client, sources ...Source) *Service {
-	return &Service{Asked: func() {}, store: st, client: client, sources: sources, wake: make(chan struct{}, 1), wakePrices: make(chan struct{}, 1), wanted: map[[2]string]bool{}}
+	return &Service{Asked: func() {}, store: st, client: client, sources: sources, wake: make(chan struct{}, 1), wakePrices: make(chan struct{}, 1), wanted: map[[2]string]bool{}, unready: map[[2]string]time.Time{}}
 }
 
 // ReadPrices makes ordinary prices available too. Call it before Run.
@@ -323,6 +331,9 @@ func (s *Service) refresh(ctx context.Context, src Source, most int) (n int, err
 			continue // an id from a user mustn't end up in a request
 		}
 		read, err := s.read(ctx, chain, id, due, func() (any, int, error) {
+			if err := s.ready(ctx, src, id); err != nil {
+				return nil, 0, err
+			}
 			o, err := src.Offers(ctx, s.client, id)
 			return o, len(o), err
 		})
@@ -337,6 +348,33 @@ func (s *Service) refresh(ctx context.Context, src Source, most int) (n int, err
 		s.mu.Unlock()
 	}
 	return n, nil
+}
+
+// ready returns ErrClosed if it's better to wait for a branch's new offers. If
+// there are no earlier ones to show meanwhile, it isn't.
+func (s *Service) ready(ctx context.Context, src Source, branch string) error {
+	p, ok := src.(preparer)
+	if !ok {
+		return nil
+	}
+	feed, err := s.store.Feed(ctx, src.Chain(), branch)
+	if err != nil || feed.Data == nil {
+		return err
+	}
+	key := [2]string{src.Chain(), branch}
+	s.mu.Lock()
+	last := s.unready[key]
+	s.mu.Unlock()
+	if time.Since(last) < askReady {
+		return ErrClosed
+	}
+	if ok, err := p.Ready(ctx, s.client, branch); ok || err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.unready[key] = time.Now()
+	s.mu.Unlock()
+	return ErrClosed
 }
 
 // read fetches one feed if it's due. Problems with the website are logged and

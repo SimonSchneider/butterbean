@@ -213,7 +213,20 @@ func (s *Service) rowsForOffers(ctx context.Context, now time.Time) (int, error)
 			if err != nil {
 				return 0, err
 			}
-			if !feed.RetryAt.Before(tomorrow) || (feed.Data != nil && !p.Due(feed.FetchedAt).Before(tomorrow)) {
+			times := 1
+			if feed.Data != nil {
+				due := p.Due(feed.FetchedAt)
+				if !due.Before(tomorrow) {
+					continue
+				}
+				if due.Before(now) {
+					due = now
+				}
+				if p.Due(due).Before(tomorrow) {
+					times = 2 // early on a Monday, and once more later
+				}
+			}
+			if !feed.RetryAt.Before(tomorrow) {
 				continue
 			}
 			var last []json.RawMessage
@@ -225,7 +238,7 @@ func (s *Service) rowsForOffers(ctx context.Context, now time.Time) (int, error)
 			if len(last) == 0 {
 				rows += unknownOffers
 			} else {
-				rows += len(last)*5/4 + primatPage // some weeks have more
+				rows += times * (len(last)*5/4 + primatPage) // some weeks have more
 			}
 		}
 	}

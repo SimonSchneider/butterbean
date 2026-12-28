@@ -26,6 +26,13 @@ type primatSite struct {
 	status int
 	rows   int // answered since midnight
 	day    int
+	note   string // on the first page of prices
+}
+
+func (s *primatSite) setNote(note string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.note = note
 }
 
 // refuse makes the site answer with a status from now on, with a fresh log.
@@ -60,7 +67,7 @@ func (s *primatSite) RoundTrip(r *http.Request) (*http.Response, error) {
 			{"chain": "ica", "store_id": "3", "name": "ICA Hamnen", "city": "Malmö", "available": true}]}`
 	case "/api/v3/prices":
 		if r.URL.Query().Get("cursor") == "" {
-			body = `{"next_cursor": "x", "data": [
+			body = fmt.Sprintf(`{"note": %q, `, s.note) + `"next_cursor": "x", "data": [
 				{"product_id": "a", "name": "Smör", "brand": "Gården", "amount": 500, "unit": "g", "price": 60, "offer_price": 45, "offer_normal_price": 60, "member_price": 45, "offer_label": "Max 2 köp", "offer_valid_until": "2026-12-27T22:59:59Z"},
 				{"product_id": "b", "name": "Kaffe", "amount": 450, "unit": "g", "offer_price": 50, "offer_normal_price": null, "multi_price": 50, "multi_count": 2}]}`
 		} else {
@@ -142,7 +149,7 @@ func TestPrimatIsReadOnMondaysAndThursdays(t *testing.T) {
 	for read, want := range map[string]string{
 		"2026-12-21T09:00:00Z": "2026-12-21T10:00:00Z", // Monday, before eleven in Sweden
 		"2026-12-21T10:00:00Z": "2026-12-24T10:00:00Z",
-		"2026-12-24T12:00:00Z": "2026-12-28T10:00:00Z",
+		"2026-12-24T12:00:00Z": "2026-12-28T05:00:00Z", // when last week's offers are over
 	} {
 		at, _ := time.Parse(time.RFC3339, read)
 		if got := (Primat{}).Due(at).UTC().Format(time.RFC3339); got != want {
@@ -291,6 +298,25 @@ func TestPricesUseWhatOffersLeave(t *testing.T) {
 	})
 }
 
+// choose puts a store on somebody's list.
+func choose(t *testing.T, st *store.Store, chain, branch string) {
+	t.Helper()
+	user, err := st.UpsertUser(t.Context(), "https://id.example.com", "anna", "Anna", "anna@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]json.RawMessage{"name": json.RawMessage(`"x"`)}
+	for k, v := range map[string]string{"chain": chain, "branch": branch} {
+		fields[k], _ = json.Marshal(v)
+	}
+	if _, _, err := st.Sync(t.Context(), user.ID, store.SyncRequest{Ops: []store.Op{
+		{Type: "list", ID: "list-aaa", Scope: "list-aaa", Fields: map[string]json.RawMessage{"name": json.RawMessage(`"x"`)}, Stamp: "0000000000010000-testtest", Create: true},
+		{Type: "shop", ID: "shop-aaa", Scope: "list-aaa", Fields: fields, Stamp: "0000000000020000-testtest"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRowsAreKeptForOffers(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -298,17 +324,7 @@ func TestRowsAreKeptForOffers(t *testing.T) {
 	}
 	defer st.Close()
 	service := New(st, NewClient(&primatSite{}), PrimatChains("key")...)
-	user, err := st.UpsertUser(t.Context(), "https://id.example.com", "anna", "Anna", "anna@example.com")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fields := map[string]json.RawMessage{"name": json.RawMessage(`"x"`), "chain": json.RawMessage(`"ica"`), "branch": json.RawMessage(`"3"`)}
-	if _, _, err := st.Sync(t.Context(), user.ID, store.SyncRequest{Ops: []store.Op{
-		{Type: "list", ID: "list-aaa", Scope: "list-aaa", Fields: map[string]json.RawMessage{"name": json.RawMessage(`"x"`)}, Stamp: "0000000000010000-testtest", Create: true},
-		{Type: "shop", ID: "shop-aaa", Scope: "list-aaa", Fields: fields, Stamp: "0000000000020000-testtest"},
-	}}); err != nil {
-		t.Fatal(err)
-	}
+	choose(t, st, "ica", "3")
 	check := func(at string, want int) {
 		t.Helper()
 		now, _ := time.Parse(time.RFC3339, at)
@@ -323,6 +339,49 @@ func TestRowsAreKeptForOffers(t *testing.T) {
 	}
 	check("2026-12-22T06:00:00Z", 0)
 	check("2026-12-24T06:00:00Z", 5+primatPage)
+	check("2026-12-28T04:00:00Z", 2*(5+primatPage)) // a Monday, with two readings to come
+	check("2026-12-28T08:00:00Z", 2*(5+primatPage))
+	check("2026-12-28T10:30:00Z", 5+primatPage)
+}
+
+func TestNewOffersAreReadOnMondayMorning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &primatSite{note: "Hemköp's prices for the day are still to come"}
+		service := startPrices(t, s, PrimatChains("key")[0])
+		choose(t, service.store, "hemkop", "1")
+		read := func() (n int) { // so far
+			for _, r := range s.asked() {
+				if strings.HasPrefix(r, "/api/v3/prices") && !strings.Contains(r, "limit=1&") && !strings.Contains(r, "cursor") {
+					n++
+				}
+			}
+			return n
+		}
+		// The clock starts on a Saturday at 01:00 in Sweden. A store without
+		// any offers is read at once, whatever the note says.
+		sleep(time.Hour)
+		if n := read(); n != 1 {
+			t.Fatal("first reading:", n)
+		}
+		sleep(2*24*time.Hour + 5*time.Hour + 30*time.Minute) // Monday 07:30
+		if n := read(); n != 1 {
+			t.Error("read last week's offers again:", n)
+		}
+		s.setNote("")
+		sleep(30 * time.Minute)
+		if n := read(); n != 2 {
+			t.Error("not read once they were there:", n)
+		}
+		s.setNote("Another store has gone quiet")
+		sleep(2 * time.Hour) // 10:00
+		if n := read(); n != 2 {
+			t.Error("read again too early:", n)
+		}
+		sleep(2 * time.Hour)
+		if n := read(); n != 3 {
+			t.Error("not read when complete:", n)
+		}
+	})
 }
 
 func TestTinsArePricedByTheSizeInTheirName(t *testing.T) {
