@@ -19,7 +19,7 @@ export function saveUser(user: User): void {
 }
 
 export function forgetUser(): void {
-  for (const key of Object.keys(localStorage)) if (key === KEY || key === HIDE || key === ORDER || key === WEEK || key.startsWith(SHOP) || key.startsWith(COOKING)) localStorage.removeItem(key);
+  for (const key of Object.keys(localStorage)) if (key === KEY || key === HIDE || key === ORDER || key === WEEK || key.startsWith(SHOP) || key.startsWith(UNFOLDED) || key.startsWith(COOKING)) localStorage.removeItem(key);
 }
 
 // Which shop a list was last filtered by. That depends on where this device
@@ -33,6 +33,16 @@ export function savedShop(list: string): string | undefined {
 export function saveShop(list: string, shop: string | undefined): void {
   if (shop) localStorage.setItem(SHOP + list, shop);
   else localStorage.removeItem(SHOP + list);
+}
+
+// Which stores are unfolded where a list shows all of them, on this device.
+const UNFOLDED = "butterbean.unfolded.";
+
+export const savedUnfolded = (list: string): string[] => (localStorage.getItem(UNFOLDED + list) ?? "").split(" ").filter(Boolean);
+
+export function saveUnfolded(list: string, groups: string[]): void {
+  if (groups.length > 0) localStorage.setItem(UNFOLDED + list, groups.join(" "));
+  else localStorage.removeItem(UNFOLDED + list);
 }
 
 // Whether lists leave out what's crossed off, on this device.

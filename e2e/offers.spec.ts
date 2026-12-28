@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn, unique } from "./helpers.ts";
+import { signIn, synced, unique } from "./helpers.ts";
 
 // What the server would have read from a store. Made up, in the style of one.
 const branches = [
@@ -38,8 +38,10 @@ test("a store's offers show on the list, also offline", async ({ browser }) => {
 
   await page.context().setOffline(true);
   await page.reload();
-  await expect(page.getByRole("listitem").filter({ hasText: "Mjölk" }).first()).toContainText("Hemköp · Mellanmjölk · 2 för 25 kr · members");
-  await expect(page.getByRole("listitem").filter({ hasText: "10 kr/kg" })).toContainText("Rödlök");
+  await expect(page.getByRole("listitem").filter({ hasText: "Mjölk" }).first()).toContainText("2 för 25 krHemköp");
+  await page.getByRole("button", { name: "Hemköp, 1 to get" }).click();
+  await expect(page.getByRole("list", { name: "Hemköp" }).getByRole("listitem")).toContainText("Rödlök");
+  await expect(page.getByRole("list", { name: "Hemköp" }).getByRole("listitem")).toContainText("10 kr/kg");
 });
 
 test("what's added from a store's offers is only for that store", async ({ browser }) => {
@@ -93,6 +95,8 @@ test("what's added from a store's offers is only for that store", async ({ brows
   await field.press("Enter");
   await expect(item("rödlök")).toBeVisible();
   await show("All");
+  await expect(item("rödlök")).toHaveCount(1);
+  await page.getByRole("button", { name: "Coop, 1 to get" }).click();
   await expect(item("rödlök")).toHaveCount(2);
 
   // Both can be chosen once they aren't on the list.
@@ -104,12 +108,71 @@ test("what's added from a store's offers is only for that store", async ({ brows
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await field.press("Enter");
   await expect(page.getByRole("checkbox")).toHaveCount(1);
-  await expect(item("rödlök")).toContainText("Hemköp"); // with the offers of all stores
+  await expect(item("rödlök")).toContainText("2 offers"); // those of all stores
   await field.fill("rödlök");
   await page.getByRole("option", { name: "Only Coop" }).click();
   await expect(page.getByRole("checkbox")).toHaveCount(2);
   await show("Hemköp");
   await expect(page.getByRole("checkbox")).toHaveCount(1);
+});
+
+test("an item that's needed can be bought on an offer, and the list says when that has ended", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  const milk = (deal: string, to = "2099-01-01") => ({ id: deal, name: "Mellanmjölk", size: "1,5 l", deal, member: true, to });
+  await page.clock.setFixedTime("2026-12-28T12:00:00");
+  for (const [chain, deals] of [["hemkop", [milk("2 för 25 kr", "2026-12-29")]], ["coop", [milk("14 kr")]]] as const) {
+    await page.context().route(`**/api/chains/${chain}/branches`, (r) => r.fulfill({ json: branches.slice(0, 1) }));
+    await page.context().route(`**/api/chains/${chain}/branches/1/offers`, (r) => r.fulfill({ json: { offers: deals, fetchedAt: 1, failing: false } }));
+  }
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Create list" }).click();
+  await page.getByLabel("Add an item").fill("Mjölk");
+  await page.keyboard.press("Enter");
+  await page.getByRole("link", { name: "Add your stores" }).click();
+  await page.getByRole("button", { name: "Hemköp" }).click();
+  await page.getByRole("button", { name: "Coop" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
+  const show = (shop: string) => page.getByRole("button", { name: shop, exact: true }).click();
+  for (const shop of ["Hemköp", "Coop"]) {
+    await show(shop);
+    await page.getByRole("button", { name: `Show ${shop}’s offers` }).click();
+    await expect(page.getByRole("link", { name: `Offers at ${shop}` })).toBeVisible();
+  }
+
+  const row = page.getByRole("listitem").filter({ hasText: "Mjölk" });
+  await show("Hemköp");
+  await expect(row).toContainText("2 för 25 kr");
+  await expect(row).toContainText("Also at Coop");
+  await show("All");
+  await page.getByRole("button", { name: "Offers on Mjölk: 2 offers" }).click();
+  const sheet = page.getByRole("dialog", { name: "Mjölk" });
+  await expect(sheet.getByRole("listitem")).toHaveCount(2);
+  await sheet.getByRole("button", { name: "Use the offer at Hemköp" }).click();
+  await expect(page.getByText("Mjölk is now only for Hemköp")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Any store" })).toBeHidden();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row).toContainText("2 offers");
+
+  await page.getByRole("button", { name: "Offers on Mjölk" }).click();
+  await sheet.getByRole("button", { name: "Use the offer at Hemköp" }).click();
+  await page.getByRole("button", { name: "Hemköp, 1 to get" }).click();
+  await expect(row).toContainText("2 för 25 kr");
+  await synced(page);
+  await page.reload();
+  await expect(row).toContainText("Mellanmjölk · members · until"); // still unfolded
+  await show("Coop");
+  await expect(row).toBeHidden();
+  await show("All");
+
+  await page.clock.setFixedTime("2026-12-30T12:00:00");
+  await page.reload();
+  await expect(row).toContainText("Offer ended");
+  await page.getByRole("button", { name: "Offers on Mjölk" }).click();
+  await expect(sheet).toContainText("2 för 25 kr at Hemköp has ended.");
+  await sheet.getByRole("button", { name: "Buy it at any store" }).click();
+  await expect(page.getByRole("button", { name: /^Hemköp, / })).toBeHidden();
+  await expect(row).toContainText("14 krCoop");
 });
 
 test("the list itself asks which store it is", async ({ browser }) => {

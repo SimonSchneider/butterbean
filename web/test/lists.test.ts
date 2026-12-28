@@ -496,3 +496,52 @@ test("ingredients can be taken off after items were combined, or the recipe move
   takeOff(store, mash.id);
   assert.deepEqual(contents(store, list), []);
 });
+
+test("an offer that people choose makes an item only for that store, until it's undone", async () => {
+  const { store, list } = await newList();
+  const [coop, lidl] = [lists.addShop(store, list, "Coop"), lists.addShop(store, list, "Lidl")];
+  const offer = { deal: "2 för 30 kr", name: "Mellanmjölk", to: "2027-01-03", member: true, shop: coop };
+  const { id } = lists.addItem(store, list, { name: "Mjölk", quantity: "1 l" });
+  const milk = () => store.get("listItem", id)!;
+  const at = () => lists.itemShops(store, milk()).map((s) => s.name);
+
+  const undo = lists.chooseOffer(store, milk(), offer);
+  assert.deepEqual([at(), lists.chosenOffer(store, milk())], [["Coop"], offer]);
+  undo();
+  assert.deepEqual([at(), lists.chosenOffer(store, milk())], [[], undefined]);
+
+  // Another store's offer takes its place.
+  lists.chooseOffer(store, milk(), offer);
+  lists.chooseOffer(store, milk(), { ...offer, deal: "10 kr", shop: lidl });
+  assert.deepEqual([at(), lists.chosenOffer(store, milk())?.deal], [["Lidl"], "10 kr"]);
+  lists.chooseShops(store, list, "Mjölk", [coop]);
+  assert.equal(lists.chosenOffer(store, milk()), undefined);
+  lists.chooseOffer(store, milk(), offer);
+  lists.chooseOffer(store, milk(), undefined);
+  assert.deepEqual([at(), milk().offerDeal, milk().offerShop], [[], "", null]);
+});
+
+test("choosing an offer joins the line that's for that store already, and undo parts them", async () => {
+  const { store, list } = await newList();
+  const coop = lists.addShop(store, list, "Coop");
+  const offer = { deal: "10 kr/kg", name: "Gul lök", to: "", member: false, shop: coop };
+  lists.addItem(store, list, { name: "Gul lök", quantity: "1", shops: [coop], offer });
+  const { id } = lists.addItem(store, list, { name: "gul lök", quantity: "2" });
+  const lines = () => lists.items(store, list).map((i) => [i.quantity, i.anywhere, lists.chosenOffer(store, i)?.deal]);
+  assert.deepEqual(lines(), [["1", false, "10 kr/kg"], ["2", true, undefined]]);
+
+  const undo = lists.chooseOffer(store, store.get("listItem", id)!, { ...offer, deal: "8 kr/kg" });
+  assert.deepEqual(lines(), [["3", false, "8 kr/kg"]]);
+  undo();
+  assert.deepEqual(lines(), [["1", false, "10 kr/kg"], ["2", true, undefined]]);
+});
+
+test("an offer goes when its item is crossed off and wanted again", async () => {
+  const { store, list } = await newList();
+  const coop = lists.addShop(store, list, "Coop");
+  const offer = { deal: "20 kr", name: "Smör", to: "", member: false, shop: coop };
+  const { id } = lists.addItem(store, list, { name: "Smör", shops: [coop], offer });
+  store.update(store.get("listItem", id)!, { checked: true });
+  assert.equal(lists.addItem(store, list, { name: "Smör" }).id, id);
+  assert.equal(store.get("listItem", id)!.offerDeal, "");
+});

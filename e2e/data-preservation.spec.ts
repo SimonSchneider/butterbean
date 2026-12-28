@@ -84,7 +84,7 @@ test("Replace requires fresh confirmation when a second device adds an item", as
 
 test("Saving only a note leaves a live quantity change intact", async ({ browser }) => {
   const { a, b } = await pair(browser);
-  await a.getByRole("button", { name: /Edit potatis/i }).click();
+  await a.getByRole("button", { name: /Edit potatis/i }).press("Enter");
   await a.getByLabel("Note", { exact: true }).fill("organic");
   await add(b, "300 g potatis");
   await expect(a.getByText("800 g", { exact: true })).toBeAttached();

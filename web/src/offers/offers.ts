@@ -121,6 +121,11 @@ function keyOf(shop: Place): string {
   return `${shop.chain}/${shop.branch}`;
 }
 
+/** Whether an offer's last day has been. Without one, nobody knows. */
+export function isOver(to: string, now = new Date()): boolean {
+  return to !== "" && to < localDay(now);
+}
+
 function localDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

@@ -15,6 +15,11 @@ export interface Types {
     note: string;
     forRecipes: boolean;
     anywhere: boolean;
+    offerDeal: string;
+    offerName: string;
+    offerTo: string;
+    offerMember: boolean;
+    offerShop: string | null;
   };
   itemRecipe: {
     item: string | null;
@@ -186,7 +191,7 @@ export type RootTypeName = | "household" | "list" | "book" | "plan" | "tastes";
 export const defaults: { [T in TypeName]: Types[T] } = {
   household: { name: "" },
   list: { name: "" },
-  listItem: { name: "", checked: false, createdAt: null, quantity: "", note: "", forRecipes: false, anywhere: false },
+  listItem: { name: "", checked: false, createdAt: null, quantity: "", note: "", forRecipes: false, anywhere: false, offerDeal: "", offerName: "", offerTo: "", offerMember: false, offerShop: null },
   itemRecipe: { item: null, recipe: null, title: "" },
   itemPart: { item: null, source: null, ingredient: null, recipe: null, name: "", quantity: "", note: "" },
   shop: { name: "", chain: "", branch: "", position: null },
@@ -219,7 +224,7 @@ export const defaults: { [T in TypeName]: Types[T] } = {
 export const maxLength = {
   household: { name: 100 },
   list: { name: 100 },
-  listItem: { name: 200, quantity: 100, note: 500 },
+  listItem: { name: 200, quantity: 100, note: 500, offerDeal: 200, offerName: 200, offerTo: 10 },
   itemRecipe: { title: 200 },
   itemPart: { name: 200, quantity: 100, note: 500 },
   shop: { name: 100, chain: 50, branch: 50 },

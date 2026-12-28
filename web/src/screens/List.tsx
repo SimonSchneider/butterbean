@@ -2,8 +2,8 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import * as lists from "../lists.ts";
 import { maxLength } from "../schema.gen.ts";
-import { offersOn, type Found } from "../offers/offers.ts";
-import { hidesCrossedOff, savedShop, saveHidesCrossedOff, saveShop } from "../session.ts";
+import { isOver, offersOn, type Found } from "../offers/offers.ts";
+import { hidesCrossedOff, savedShop, savedUnfolded, saveHidesCrossedOff, saveShop, saveUnfolded } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
 import { useDrag } from "../ui/drag.ts";
@@ -12,6 +12,7 @@ import { AddBar, Confirm, count, Credit, Icon, Screen, Sheet } from "../ui/widge
 import { useWide } from "../ui/wide.ts";
 import { sharedWith } from "./Lists.tsx";
 import { Missing } from "./Missing.tsx";
+import { lastDay } from "./Offers.tsx";
 import { OtherVersions } from "./OtherVersions.tsx";
 import { ShopOffers } from "./Shops.tsx";
 
@@ -27,7 +28,9 @@ export function List(props: { id: string }) {
   const wide = useWide();
   const [chosen, setChosen] = useState(() => savedShop(props.id));
   const [hiding, setHiding] = useState(hidesCrossedOff);
+  const [unfolded, setUnfolded] = useState(() => savedUnfolded(props.id));
   const [editing, setEditing] = useState<string>();
+  const [comparing, setComparing] = useState<string>();
   const [marked, setMarked] = useState<string>();
   const [barOpen, setBarOpen] = useState(false);
   const [emptying, setEmptying] = useState(false);
@@ -76,13 +79,30 @@ export function List(props: { id: string }) {
     const category = lists.categoryOf(store, list.id, item.name);
     return sections.find((s) => s.id === category) ?? other;
   };
+  // With all stores in view, what's only for some of them goes by store.
+  const groups = new Map<string, { id: string; shops: lists.Shop[]; items: typeof here }>();
   // What's crossed off stays where it was, so that nothing moves under a finger.
   for (const i of hiding ? here.filter((i) => !i.item.checked) : here) {
-    sectionOf(i.item).items.push(i);
+    if (shop || i.at.length === 0) {
+      sectionOf(i.item).items.push(i);
+      continue;
+    }
+    const id = i.at.map((s) => s.id).join("+");
+    const group = groups.get(id) ?? { id, shops: i.at, items: [] };
+    group.items.push(i);
+    groups.set(id, group);
   }
   const places = [...sections, other];
   const filled = places.filter((s) => s.items.length > 0);
-  const columns = wide ? inTwo(places, here.map((i) => sectionOf(i.item).id)) : [places];
+  const order = (i: (typeof here)[number]) => places.indexOf(sectionOf(i.item));
+  const stores = [...groups.values()].sort((a, b) => shops.indexOf(a.shops[0]!) - shops.indexOf(b.shops[0]!) || a.shops.length - b.shops.length);
+  for (const g of stores) g.items.sort((a, b) => order(a) - order(b));
+  const columns = wide ? inTwo(places, here.filter((i) => shop || i.at.length === 0).map((i) => sectionOf(i.item).id)) : [places];
+  const fold = (id: string) => {
+    const now = unfolded.includes(id) ? unfolded.filter((u) => u !== id) : [...unfolded, id];
+    saveUnfolded(list.id, now);
+    setUnfolded(now);
+  };
   const check = (item: Item) => {
     store.update(item, { checked: !item.checked });
     if (hiding && !item.checked) toast({ text: `Crossed off ${item.name}`, action: { label: "Undo", run: () => store.update(item, { checked: false }) } });
@@ -101,24 +121,35 @@ export function List(props: { id: string }) {
     setMarked(twice || marked === item.id ? undefined : item.id);
   };
 
-  const row = ({ item, at }: (typeof items)[number]) => (
-    <ItemRow
-      key={item.id}
-      item={item}
-      canEdit={canEdit}
-      details={[item.note, !shop && !item.checked && at.map((s) => s.name).join(", ")].filter(Boolean).join(" · ")}
-      recipes={(recipes.get(item.id) ?? []).map((r) => r.title)}
-      offers={item.checked ? [] : offersOn(offers, lists.meaning(store, item.name, list.id), shop ? [shop] : at.length > 0 ? at : shops)}
-      showShop={!shop}
-      marked={item.id === marked || (wide && item.id === editing)}
-      over={item.id === drag?.id ? ([...sections, other].find((s) => s.id === drag.over)?.name ?? "") : undefined}
-      onCheck={() => check(item)}
-      onTap={(box) => tap(item, box)}
-      onPointerDown={(e) => onPointerDown(item.id, e)}
-      wasDrag={wasDrag}
-      onEdit={() => setEditing(item.id)}
-    />
-  );
+  const row = ({ item, at }: (typeof items)[number], movable = true) => {
+    const chosen = lists.chosenOffer(store, item, at);
+    const found = item.checked ? [] : offersOn(offers, lists.meaning(store, item.name, list.id), shops);
+    const shown = chosen ?? (shop && found.find((f) => f.shop.id === shop.id)?.offer);
+    const terms = shown && [
+      lists.sameName(shown.name) !== lists.sameName(item.name) && shown.name,
+      shown.member && "members",
+      chosen?.to && !isOver(chosen.to) && `until ${soon(chosen.to)}`,
+    ];
+    const only = shop && at.length > 0 && (at.length === 1 ? "only here" : `only ${at.map((s) => s.name).join(" or ")}`);
+    return (
+      <ItemRow
+        key={item.id}
+        item={item}
+        canEdit={canEdit}
+        details={item.note}
+        terms={item.checked ? "" : [only, ...(terms || [])].filter(Boolean).join(" · ")}
+        recipes={(recipes.get(item.id) ?? []).map((r) => r.title)}
+        badge={!item.checked && <Badge name={item.name} chosen={chosen} found={found} at={at} shop={shop} onOpen={() => setComparing(item.id)} />}
+        marked={item.id === marked || (wide && item.id === editing)}
+        over={item.id === drag?.id ? ([...sections, other].find((s) => s.id === drag.over)?.name ?? "") : undefined}
+        onCheck={() => check(item)}
+        onTap={(box) => tap(item, box)}
+        onPointerDown={(e) => movable && onPointerDown(item.id, e)}
+        wasDrag={wasDrag}
+        onEdit={() => setEditing(item.id)}
+      />
+    );
+  };
   const add = (text: string, only: string[] = []) => {
     const item = lists.parseItem(text);
     const { result, name } = lists.addItem(store, list.id, { ...item, shops: only });
@@ -141,8 +172,9 @@ export function List(props: { id: string }) {
     );
     toast({ text: `Removed ${count(items.length, "item")}`, action: { label: "Undo", run: undo } });
   };
-  const unseen = items.length - filled.reduce((n, s) => n + s.items.length, 0);
+  const unseen = items.length - [...filled, ...stores].reduce((n, s) => n + s.items.length, 0);
   const edited = editing && store.get("listItem", editing);
+  const compared = comparing && store.get("listItem", comparing);
 
   const addBar = (
     <AddBar label="Add an item" maxLength={maxLength.listItem.name} onAdd={(text) => add(text)}
@@ -250,6 +282,16 @@ export function List(props: { id: string }) {
           <OtherVersions scope={list.id} />
           {shop && <ShopOffers key={shop.id} shop={shop} canEdit={canEdit} />}
           {items.length === 0 && <p class="empty">{canEdit ? `The list is empty. Add something ${wide ? "above" : "below"}.` : "The list is empty."}</p>}
+          {stores.length > 0 && (
+            <div class="stores">
+              {stores.map((g) => (
+                <StoreGroup key={g.id} shops={g.shops} items={g.items.map((i) => i.item)} open={unfolded.includes(g.id)} onFold={() => fold(g.id)}>
+                  {g.items.map((i) => row(i, false))}
+                </StoreGroup>
+              ))}
+            </div>
+          )}
+          {stores.length > 0 && filled.length > 0 && <h2 class="any-store">Any store</h2>}
           <div class={drag ? "sections dragging" : "sections"} ref={sectionsRef}>
             {columns.map((column, n) => (
               <div key={n}>
@@ -260,7 +302,7 @@ export function List(props: { id: string }) {
                       {(drag || filled.length > 1 || s !== other) && <h2 class="group">{s.name}</h2>}
                       {s.items.length > 0 && (
                         <ul class="items" aria-label={s.name}>
-                          {s.items.map(row)}
+                          {s.items.map((i) => row(i))}
                         </ul>
                       )}
                     </section>
@@ -299,6 +341,7 @@ export function List(props: { id: string }) {
         </div>
         {edited && <EditItem key={edited.id} item={edited} onClose={() => setEditing(undefined)} />}
       </div>
+      {compared && <Compare key={compared.id} item={compared} onClose={() => setComparing(undefined)} />}
       {emptying && items.length > 0 && (
         <Confirm
           title={`Remove ${items.length === 1 ? "the only item" : `all ${items.length} items`}?`}
@@ -337,8 +380,9 @@ function ItemRow({
   details: string;
   /** Titles of the recipes that it's for. */
   recipes: string[];
-  offers: Found[];
-  showShop: boolean;
+  /** About the offer, or the only stores to buy it at. */
+  terms: string;
+  badge: ComponentChildren;
   marked: boolean;
   /** While it's dragged, the category that it's over. */
   over: string | undefined;
@@ -387,24 +431,161 @@ function ItemRow({
           {props.recipes.length > 0 && (
             <small class="for">
               <Icon name="recipe" />
-              <span>{props.recipes.join(", ")}</span>
+              <span>{props.recipes[0]}</span>
+              {props.recipes.length > 1 && <span class="others">+{props.recipes.length - 1}</span>}
             </small>
           )}
-          {props.offers.map(({ offer, shop }) => (
-            <small key={shop.id} class="deal">
-              {[props.showShop && shop.name, offer.name, offer.deal, offer.member && "members"].filter(Boolean).join(" · ")}
-            </small>
-          ))}
+          {props.terms && <small class="terms">{props.terms}</small>}
         </span>
       </label>
+      {props.badge}
       {props.canEdit && (
-        <button type="button" class="icon-button quiet" aria-label={`Edit ${item.name}`} onClick={props.onEdit}>
+        <button type="button" class="icon-button quiet edit" aria-label={`Edit ${item.name}`} onClick={props.onEdit}>
           <Icon name="more" />
         </button>
       )}
       {props.over && <span class="target">{props.over}</span>}
     </li>
   );
+}
+
+/** What's only for one store, or for a few. Folded, it takes one line. */
+function StoreGroup(props: { shops: lists.Shop[]; items: Item[]; open: boolean; onFold: () => void; children: ComponentChildren }) {
+  const name = props.shops.map((s) => s.name).join(" or ");
+  const left = props.items.filter((i) => !i.checked);
+  return (
+    <section>
+      <h2>
+        <button type="button" class="row-link" aria-expanded={props.open} aria-label={`${name}, ${left.length} to get`} onClick={props.onFold}>
+          <Icon name="store" />
+          <span>
+            {name}
+            {!props.open && <small>{left.length > 0 ? left.map((i) => i.name).join(", ") : "All crossed off"}</small>}
+          </span>
+          <small>{left.length > 0 ? left.length : <Icon name="check" />}</small>
+          <Icon name={props.open ? "up" : "down"} />
+        </button>
+      </h2>
+      {props.open && (
+        <ul class="items" aria-label={name}>
+          {props.children}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * What an item costs on offer, next to its name. An offer that people chose has
+ * the butter color. Others are only good to know, so they stay small, except
+ * in the store that has them.
+ */
+function Badge(props: { name: string; chosen: lists.ChosenOffer | undefined; found: Found[]; at: lists.Shop[]; shop: lists.Shop | undefined; onOpen: () => void }) {
+  const { chosen, shop, at } = props;
+  const others = props.found.filter((f) => f.shop.id !== (chosen?.shop ?? shop?.id));
+  const here = props.found.find((f) => f.shop.id === shop?.id);
+  const more = others.length === 1 ? `at ${others[0]!.shop.name}` : count(others.length, "other offer");
+  let [kind, text, below] = ["", "", ""];
+  if (chosen && isOver(chosen.to)) [kind, text] = ["over", "Offer ended"];
+  else if (chosen && (!shop || chosen.shop === shop.id)) [kind, text] = ["chosen", chosen.deal];
+  else if (here) [kind, text] = ["here", here.offer.deal];
+  else if (shop) {
+    if (others.length > 0) text = others.length === 1 ? `Offer ${more}` : more;
+  } else {
+    const useful = at.length > 0 ? props.found.filter((f) => at.some((s) => s.id === f.shop.id)) : props.found;
+    if (useful.length > 1) text = count(useful.length, "offer");
+    else if (useful.length === 1) [kind, text, below] = ["price", useful[0]!.offer.deal, at.length === 1 ? "" : useful[0]!.shop.name];
+  }
+  if (!text) return null;
+  const large = shop && (kind === "chosen" || kind === "here");
+  const beside = large && others.length > 0 && (others.length === 1 ? `Also ${more}` : more);
+  return (
+    <button
+      type="button"
+      class={["badge", kind, large && "large"].filter(Boolean).join(" ")}
+      aria-label={`Offers on ${props.name}: ${[text, below, beside].filter(Boolean).join(", ")}`}
+      aria-haspopup="dialog"
+      onClick={props.onOpen}
+    >
+      <span>
+        {!kind && <Icon name="tag" />}
+        {kind && kind !== "over" ? <strong>{text}</strong> : text}
+        {below && <small>{below}</small>}
+      </span>
+      {beside && <small>{beside}</small>}
+    </button>
+  );
+}
+
+/** The offers on an item in each store, to choose the one to buy it on. */
+function Compare({ item, onClose }: { item: Item; onClose: () => void }) {
+  const store = useStore();
+  const offers = useOffers();
+  const { toast } = useApp();
+  const list = item.scope;
+  const canEdit = store.can("editor", list);
+  const shops = lists.shops(store, list);
+  const at = lists.itemShops(store, item, shops);
+  const chosen = lists.chosenOffer(store, item, at);
+  const over = chosen && isOver(chosen.to);
+  const found = offersOn(offers, lists.meaning(store, item.name, list), shops);
+  const names = at.map((s) => s.name).join(" or ");
+  const choose = (offer: lists.ChosenOffer | undefined) => {
+    const undo = lists.chooseOffer(store, item, offer);
+    const shop = shops.find((s) => s.id === offer?.shop);
+    toast({ text: shop ? `${item.name} is now only for ${shop.name}` : `${item.name} is now for any store`, action: { label: "Undo", run: undo } });
+    onClose();
+  };
+  return (
+    <Sheet title={item.name} onClose={onClose}>
+      <p class="hint">
+        {over
+          ? `${chosen.deal} at ${names} has ended.`
+          : chosen
+            ? `You chose ${chosen.deal} at ${names}.`
+            : at.length > 0
+              ? `It’s only for ${names}.`
+              : canEdit && found.length > 0 && "It’s for any store. Use an offer to buy it only there."}
+      </p>
+      {found.length === 0 && <p class="empty">No other offers now.</p>}
+      <ul class="compare" aria-label={`Offers on ${item.name}`}>
+        {found.map(({ offer, shop }) => {
+          const its = lists.toChosen(offer, shop.id);
+          const used = !over && chosen?.shop === shop.id && chosen.deal === its.deal && chosen.name === its.name;
+          return (
+            <li key={shop.id}>
+              <span>
+                <strong>{shop.name}</strong> · {offer.deal}
+                <small>{[offer.name, offer.brand, offer.size, offer.member && "members", offer.to && `until ${lastDay(offer.to)}`].filter(Boolean).join(" · ")}</small>
+              </span>
+              {used ? (
+                <Icon name="check" />
+              ) : (
+                canEdit && (
+                  <button type="button" aria-label={`Use the offer at ${shop.name}`} onClick={() => choose(its)}>
+                    Use this
+                  </button>
+                )
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {canEdit && (
+        <button type="button" class="wide" onClick={() => (at.length > 0 ? choose(undefined) : onClose())}>
+          {at.length > 0 ? "Buy it at any store" : "Keep it for any store"}
+        </button>
+      )}
+      {shops.some((s) => offers.status(s)?.credit) && <Credit />}
+    </Sheet>
+  );
+}
+
+/** A day, short: "Sun" if it's within a week. */
+function soon(day: string): string {
+  const date = new Date(`${day}T12:00`);
+  const near = date.getTime() - Date.now() < 6 * 86_400_000;
+  return date.toLocaleDateString("en-GB", near ? { weekday: "short" } : { day: "numeric", month: "short" });
 }
 
 /** What to do with the item that was tapped. */
@@ -485,7 +666,10 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
     if (renamed || category !== undefined) lists.chooseCategory(store, list, wanted.name, shownCategory || undefined);
     const moved = at !== undefined;
     if (moved || (renamed && shownAt.length > 0)) lists.chooseShops(store, list, wanted.name, shownAt);
-    if (moved || renamed) store.update(before, { anywhere: shownAt.length === 0 });
+    if (moved || renamed) {
+      const without = !shownAt.includes(before.offerShop ?? "") && { offerDeal: "", offerShop: null };
+      store.update(before, { anywhere: shownAt.length === 0, ...without });
+    }
     if (renamed || same !== undefined) lists.chooseSameAs(store, list, wanted.name, shownSame);
     const now = store.get("listItem", item.id);
     const combined = (((renamed || same !== undefined) && shownSame) || moved) && now && lists.combine(store, now);

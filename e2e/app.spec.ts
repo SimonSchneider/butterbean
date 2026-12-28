@@ -39,7 +39,7 @@ test("changes reach the user's other device right away", async ({ browser }) => 
   await laptop.getByText("Milk").click();
   await expect(phone.getByRole("checkbox", { name: "Milk" })).toBeChecked({ timeout: 2000 });
   await expect(phone.getByRole("list", { name: "Dairy" })).toContainText("Milk");
-  await phone.getByRole("button", { name: "Edit Eggs" }).click();
+  await phone.getByRole("button", { name: "Edit Eggs" }).press("Enter");
   await phone.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(laptop.getByText("Eggs")).toBeHidden({ timeout: 2000 });
   await phone.getByRole("button", { name: "Undo" }).click();
@@ -262,11 +262,11 @@ test("a list is sorted by category and filtered by store", async ({ browser }) =
   await page.getByRole("link", { name: "Back" }).click();
   await page.getByRole("link", { name: "Back" }).click();
 
-  await page.getByRole("button", { name: "Edit Nails" }).click();
+  await page.getByRole("button", { name: "Edit Nails" }).press("Enter");
   await page.getByLabel("Quantity").fill("1 box");
   await page.getByRole("dialog").getByText("Ironmonger").click();
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("checkbox", { name: "Nails 1 box Ironmonger" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ironmonger, 1 to get" })).toContainText("Nails");
 
   await page.getByRole("button", { name: "Lidl" }).click();
   await expect(page.getByText("Nails")).toBeHidden();
@@ -275,7 +275,7 @@ test("a list is sorted by category and filtered by store", async ({ browser }) =
   await expect(page.getByRole("button", { name: "Lidl" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Show 1 item for other stores" }).click();
   await expect(page.getByText("Nails")).toBeVisible();
-  expect(await order()).toEqual(["Fruit & veg", "Bakery", "Dairy", "Other"]);
+  expect(await order()).toEqual(["Fruit & veg", "Bakery", "Dairy"]);
 });
 
 test("a list remembers what was bought, and works offline", async ({ browser }) => {
@@ -287,7 +287,7 @@ test("a list remembers what was bought, and works offline", async ({ browser }) 
   await page.getByLabel("Add an item").fill("oat drink");
   await page.keyboard.press("Enter");
   await expect(page.getByText("already on the list")).toBeVisible();
-  await page.getByRole("button", { name: "Edit Oat drink" }).click();
+  await page.getByRole("button", { name: "Edit Oat drink" }).press("Enter");
   await page.getByLabel("Category").selectOption("Dairy");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("list", { name: "Dairy" })).toContainText("Oat drink 2 l");
@@ -507,7 +507,7 @@ test("other names for the same thing are combined, offline too", async ({ browse
   await expect(page.getByRole("checkbox")).toHaveCount(3);
   await expect(page.getByRole("checkbox", { name: "mjölig potatis 2 kg" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit King Edward" }).click();
+  await page.getByRole("button", { name: "Edit King Edward" }).press("Enter");
   await page.getByLabel("Same as").fill("mjölig potatis");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.getByRole("button", { name: "Save" }).click();
@@ -634,7 +634,7 @@ test("a popup closes with its button or by dragging it down, and the page behind
   const scrolled = await page.evaluate(() => scrollY);
   expect(scrolled).toBeGreaterThan(0);
   const sheet = page.getByRole("dialog");
-  const open = () => page.getByRole("button", { name: "Edit Thing 9" }).click();
+  const open = () => page.getByRole("button", { name: "Edit Thing 9" }).press("Enter");
   const touch = await page.context().newCDPSession(page);
   const drag = async (from: { x: number; y: number }, by: number) => {
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
