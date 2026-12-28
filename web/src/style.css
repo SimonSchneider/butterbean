@@ -453,6 +453,17 @@ button.row-link {
   cursor: pointer;
 }
 
+/* Easier to hit: about as tall as the row. */
+.items .bean {
+  position: relative;
+}
+
+.items .bean::before {
+  content: "";
+  position: absolute;
+  inset: -0.75rem -0.625rem;
+}
+
 .items input {
   position: absolute;
   opacity: 0;

@@ -31,7 +31,7 @@ export function List(props: { id: string }) {
   const [marked, setMarked] = useState<string>();
   const [barOpen, setBarOpen] = useState(false);
   const [emptying, setEmptying] = useState(false);
-  const lastTap = useRef({ id: "", at: 0 });
+  const lastTap = useRef({ id: "", at: 0, box: false });
   const sectionsRef = useRef<HTMLDivElement>(null);
   const setCategory = (id: string, category: string) => {
     const item = store.get("listItem", id);
@@ -87,10 +87,16 @@ export function List(props: { id: string }) {
     store.update(item, { checked: !item.checked });
     if (hiding && !item.checked) toast({ text: `Crossed off ${item.name}`, action: { label: "Undo", run: () => store.update(item, { checked: false }) } });
   };
-  const tap = (item: Item) => {
-    const { id, at } = lastTap.current;
-    const twice = id === item.id && performance.now() - at < DOUBLE_TAP;
-    lastTap.current = twice ? { id: "", at: 0 } : { id: item.id, at: performance.now() };
+  const tap = (item: Item, box: boolean) => {
+    const last = lastTap.current;
+    const twice = last.id === item.id && performance.now() - last.at < DOUBLE_TAP;
+    if (twice && last.box) return; // two taps on the checkbox do the same as one
+    lastTap.current = twice && !box ? { id: "", at: 0, box } : { id: item.id, at: performance.now(), box };
+    if (box) {
+      check(item);
+      if (marked === item.id) setMarked(undefined);
+      return;
+    }
     if (twice) check(item);
     setMarked(twice || marked === item.id ? undefined : item.id);
   };
@@ -107,7 +113,7 @@ export function List(props: { id: string }) {
       marked={item.id === marked || (wide && item.id === editing)}
       over={item.id === drag?.id ? ([...sections, other].find((s) => s.id === drag.over)?.name ?? "") : undefined}
       onCheck={() => check(item)}
-      onTap={() => tap(item)}
+      onTap={(box) => tap(item, box)}
       onPointerDown={(e) => onPointerDown(item.id, e)}
       wasDrag={wasDrag}
       onEdit={() => setEditing(item.id)}
@@ -337,7 +343,8 @@ function ItemRow({
   /** While it's dragged, the category that it's over. */
   over: string | undefined;
   onCheck: () => void;
-  onTap: () => void;
+  /** By touch, on the checkbox or on the rest of the row. */
+  onTap: (box: boolean) => void;
   onPointerDown: (e: PointerEvent & { currentTarget: HTMLElement }) => void;
   wasDrag: () => boolean;
   onEdit: () => void;
@@ -358,9 +365,9 @@ function ItemRow({
           touched.current = false; // the next click may be the keyboard's
           if (props.wasDrag()) e.preventDefault();
           else if (byTouch && props.canEdit) {
-            // One tap is easily made by accident, so that doesn't cross it off.
+            // One tap on the row is easily made by accident, so only one on the checkbox crosses it off.
             e.preventDefault();
-            props.onTap();
+            props.onTap((e.target as Element).closest(".bean") !== null);
           }
         }}
       >
