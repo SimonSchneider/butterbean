@@ -5,6 +5,7 @@ import { OfferIndex } from "../offers/match.ts";
 import type { Offer } from "../offers/offers.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
+import { OfferPicture } from "../ui/offer-picture.tsx";
 import { Credit, Icon, Screen } from "../ui/widgets.tsx";
 import { Missing } from "./Missing.tsx";
 
@@ -34,6 +35,7 @@ export function Offers(props: { list: string; shop: string }) {
   if (!shop || shop.scope !== props.list || !shop.branch) return <Missing what="store" back={`/lists/${props.list}/stores`} />;
   const canEdit = store.can("editor", props.list);
   const all = offers.current(shop);
+  const pictures = all.some((o) => o.image); // not every chain has them
   const open = lists.items(store, props.list).filter((i) => !i.checked);
   const listed = new Set(open.flatMap((i) => offers.index(shop).find(lists.meaning(store, i.name, props.list))));
   const forHere = open.filter((i) => lists.itemShops(store, i).some((s) => s.id === shop.id));
@@ -78,7 +80,8 @@ export function Offers(props: { list: string; shop: string }) {
               <ul class="offers" aria-label={name}>
                 {rows.map((o) => (
                   <li key={o.id}>
-                    <div>
+                    {pictures && <OfferPicture image={o.image} />}
+                    <div class="about">
                       <strong>{o.name}</strong>
                       <small>{[o.brand, o.size].filter(Boolean).join(" · ")}</small>
                       <span class="deal">{o.deal}</span>

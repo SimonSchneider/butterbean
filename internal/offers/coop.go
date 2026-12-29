@@ -102,6 +102,20 @@ func parseCoopStore(page []byte) (address, key string, err error) {
 	return string(service[1]) + "sorting-groups/" + id + "?" + query.Encode(), string(k[1]), nil
 }
 
+const coopImages = "https://res.cloudinary.com/coopsverige/image/upload/"
+
+// coopImage asks for a small version, as the originals can be several MB.
+func coopImage(address string) string {
+	if strings.HasPrefix(address, "//") {
+		address = "https:" + address
+	}
+	file, ok := strings.CutPrefix(address, coopImages)
+	if !ok || file == "" {
+		return ""
+	}
+	return coopImages + "c_fit,w_200,h_200,f_auto,q_auto/" + file
+}
+
 func parseCoopOffers(data []byte) ([]Offer, error) {
 	var res struct {
 		SortingGroups []struct {
@@ -120,6 +134,7 @@ func parseCoopOffers(data []byte) ([]Offer, error) {
 				Content struct {
 					Title                string
 					Brand                string
+					ImageURL             string
 					AmountInformation    string
 					ComparativePriceText string
 					DealOfferLimitText   string
@@ -154,6 +169,7 @@ func parseCoopOffers(data []byte) ([]Offer, error) {
 				Member: p.IsMemberPrice, Limit: strings.TrimSuffix(strings.TrimSpace(text.DealOfferLimitText), "."),
 			}
 			offer.Compare, offer.ComparePer = parseCompare(text.ComparativePriceText)
+			offer.Image = coopImage(text.ImageURL)
 			if p.TermStyle == "Percentage Off" {
 				offer.Deal = strconv.FormatFloat(p.DiscountValue, 'f', -1, 64) + " % rabatt"
 				offer.Price, offer.Count, offer.Unit = 0, 0, ""

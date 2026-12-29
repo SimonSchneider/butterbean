@@ -74,10 +74,17 @@ type Offer struct {
 	// The department, in the chain's words. Only if it's known.
 	Category string `json:"category,omitempty"`
 
+	// The address of a small picture, under one of ImageSources.
+	Image string `json:"image,omitempty"`
+
 	// First and last day, such as "2026-12-24".
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
 }
+
+// ImageSources is where offers' pictures are. Browsers load them from there,
+// so the content security policy has to allow these and nothing else does.
+var ImageSources = []string{coopImages, lidlImages}
 
 // Chains returns every chain whose own website we can read.
 func Chains() []Source { return []Source{Coop{}, Lidl{}} }

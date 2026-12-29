@@ -404,8 +404,8 @@ func TestStaticFiles(t *testing.T) {
 		if res.StatusCode != want.status || res.Header.Get("Cache-Control") != want.cache || string(body) != want.body {
 			t.Errorf("%s: got %d %q %q", path, res.StatusCode, res.Header.Get("Cache-Control"), body)
 		}
-		if res.Header.Get("Content-Security-Policy") == "" {
-			t.Errorf("%s: no content security policy", path)
+		if policy := res.Header.Get("Content-Security-Policy"); !strings.Contains(policy, "default-src 'self'; img-src 'self' data: blob: https://") {
+			t.Errorf("%s: unexpected content security policy %q", path, policy)
 		}
 	}
 }
