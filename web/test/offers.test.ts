@@ -6,7 +6,7 @@ import { typicalPrice } from "../src/offers/regular.ts";
 import { readName } from "../src/names.ts";
 import { priceName } from "../src/recipes/cost.ts";
 import { lookupName, parseIngredient } from "../src/recipes/ingredient.ts";
-import { Offers, type BranchOffers } from "../src/offers/offers.ts";
+import { Offers, shortDeal, type BranchOffers } from "../src/offers/offers.ts";
 
 // Written for these tests in the style of Swedish offers, not taken from a store.
 const names = [
@@ -130,4 +130,10 @@ test("chili is sold as pepper, and forms in a name don't matter", () => {
     ["2 liten /små bakpotatis", ["Bakpotatis Klass 1"], "Bakpotatis Klass 1"], ["1 liten/litet naanbröd", ["Naanbröd Vitlök"], undefined], ["1 liten/litet naanbröd", ["Naanbröd"], "Naanbröd"],
     ["1 burk avrunnen/avrunnet kronärtskocka i vatten", ["Kronärtskocks- Hjärtan"], "Kronärtskocks- Hjärtan"], ["avrunnen/avrunnet kronärtskocka à 400 g", ["Kronärtskocks- Hjärtan"], "Kronärtskocks- Hjärtan"],
   ] as [string, string[], string | undefined][]) assert.equal(typical(line, names), right, line);
+});
+
+test("a deal is short on a price tag", () => {
+  assert.equal(shortDeal("Köp 3 betala för 2"), "3 för 2");
+  assert.equal(shortDeal("Ta 4, betala för 3"), "4 för 3");
+  for (const deal of ["2 för 45 kr", "89,90 kr/kg", "30 % rabatt"]) assert.equal(shortDeal(deal), deal);
 });

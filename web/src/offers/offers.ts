@@ -126,6 +126,11 @@ export function isOver(to: string, now = new Date()): boolean {
   return to !== "" && to < localDay(now);
 }
 
+/** A deal in the few words that fit on a price tag: "3 för 2" for "Köp 3 betala för 2". */
+export function shortDeal(deal: string): string {
+  return deal.replace(/^(?:köp|ta) (\d+),? betala för (\d+)$/i, "$1 för $2");
+}
+
 function localDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
