@@ -52,21 +52,31 @@ test("a recipe is cooked offline, with its steps in any order", async ({ browser
   await fish.getByText("Bake the salmon").click();
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   await expect(fish.getByRole("checkbox")).toBeChecked();
-  const timers = page.getByRole("list", { name: "Timers" }).getByRole("listitem");
-  await expect(timers).toHaveCount(2);
-  await page.clock.runFor(16 * 60_000);
-  await expect(timers.first()).toContainText("Time’s up");
-  await expect(timers.last()).toContainText(/[34]:\d\d/);
+  // Each counts down on its own step.
+  const timer = (step: number) => page.getByRole("group", { name: `Timer of step ${step}` });
+  await expect(mash.first().getByRole("group", { name: "Timer of step 1" })).toBeVisible();
+  await expect(fish.getByRole("group", { name: "Timer of step 3" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Timers" })).toBeHidden();
+  await page.clock.fastForward(16 * 60_000);
+  await expect(timer(3)).toContainText("Time’s up");
+  await expect(timer(1)).toContainText(/[34]:\d\d/);
   await page.getByRole("button", { name: "Stop the timer of step 3" }).click();
+  await expect(timer(3)).toBeHidden();
 
   // It's all still there after looking at something else.
   await page.reload();
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
-  await expect(timers).toHaveCount(1);
+  await expect(mash.first().getByRole("group", { name: "Timer of step 1" })).toBeVisible();
+  // Away from its step, the timer is at the bottom.
+  const away = page.getByRole("list", { name: "Timers" });
   await stages.getByRole("button", { name: "Gather" }).click();
+  await expect(away.getByRole("listitem")).toContainText(["Step 1"]);
+  await expect(away).toBeInViewport();
   await expect(out.getByRole("checkbox", { name: "potatoes" })).toBeChecked();
   await expect(out.getByRole("checkbox", { name: "milk" })).not.toBeChecked();
   await stages.getByRole("button", { name: "Cook" }).click();
+  await expect(away).toBeHidden();
+  await expect(timer(1)).toBeVisible();
   await page.getByRole("link", { name: "Back" }).click();
   await page.getByRole("link", { name: "Continue cooking" }).click();
   await fish.getByText("Bake the salmon").click();

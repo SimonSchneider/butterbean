@@ -58,7 +58,7 @@ export function Cook(props: { id: string }) {
   const number = new Map(all.map((s, i) => [s.id, i]));
   const done = all.filter((s) => cooking.done.includes(s.id)).length;
   const next = all.find((s) => !cooking.done.includes(s.id))?.id;
-  const timers = <Timers timers={cooking.timers} onChange={(timers) => change({ timers })} />;
+  const setTimers = (timers: CookTimer[]) => change({ timers });
   const stages: { stage: Stage; name: string; done: number; of: number; says: string }[] = [
     { stage: "gather" as const, name: "Gather", done: lines.filter((i) => cooking.gathered.includes(i.id)).length, of: lines.length, says: "taken out" },
     { stage: "prep" as const, name: "Prep", done: work.filter((i) => prepared.includes(i.id)).length, of: work.length, says: "prepared" },
@@ -127,6 +127,8 @@ export function Cook(props: { id: string }) {
       </ul>
     </section>
   );
+  const showsSteps = wide || !list;
+  const away = <TimersAway timers={cooking.timers} showsSteps={showsSteps} onChange={setTimers} />;
   const onward = after && (
     <button type="button" class={`wide finish${current?.done === current?.of ? " primary" : ""}`} onClick={() => go(after.stage)}>
       {after.stage === "prep" ? "Start preparing" : "Start cooking"} <Icon name="next" />
@@ -143,24 +145,19 @@ export function Cook(props: { id: string }) {
         </span>
       }
       full
-      footer={!wide && timers}
+      footer={!wide && away}
     >
       <div class={wide ? "cook with-room" : "cook"}>
-        {wide && (
+        {wide && list && (
           <div class="gathering">
-            {list && (
-              <div>
-                {choice}
-                {list}
-              </div>
-            )}
-            {timers}
+            {choice}
+            {list}
           </div>
         )}
         {!wide && choice}
         {!wide && list}
         {!wide && list && onward}
-        {(wide || !list) && (
+        {showsSteps && (
           <div>
             {sections(steps).map((section, n) => (
               <section key={n} aria-label={section.heading ?? "Steps"}>
@@ -169,7 +166,13 @@ export function Cook(props: { id: string }) {
                   {section.lines.map((step) => {
                     const index = number.get(step.id)!;
                     const isDone = cooking.done.includes(step.id);
-                    const times = timesIn(step.text);
+                    const times = timesIn(step.text).map((time, t) => {
+                      const id = `${step.id}-${t}`;
+                      return { ...time, id, timer: cooking.timers.find((r) => r.id === id) };
+                    });
+                    // A step that's done only keeps the timers that still run.
+                    const uses = isDone ? [] : needs[index]!;
+                    const shown = isDone ? times.filter((t) => t.timer) : times;
                     return (
                       <li key={step.id} class={`cook-step${isDone ? " done" : step.id === next ? " next" : ""}`}>
                         <label>
@@ -185,9 +188,9 @@ export function Cook(props: { id: string }) {
                           <Bean />
                           <span class="text">{step.text}</span>
                         </label>
-                        {!isDone && (needs[index]!.length > 0 || times.length > 0) && (
+                        {(uses.length > 0 || shown.length > 0) && (
                           <div class="needs">
-                            {needs[index]!.map((i) => {
+                            {uses.map((i) => {
                               const { amount, rest } = scaled(i.text);
                               return (
                                 <span key={i.id}>
@@ -195,23 +198,23 @@ export function Cook(props: { id: string }) {
                                 </span>
                               );
                             })}
-                            {times.map((time, t) => {
-                              const id = `${step.id}-${t}`;
-                              if (cooking.timers.some((r) => r.id === id)) return null; // it's at the bottom
-                              return (
+                            {shown.map(({ id, seconds, text, timer }) =>
+                              timer ? (
+                                <Timer key={id} timer={timer} timers={cooking.timers} onChange={setTimers} />
+                              ) : (
                                 <button
                                   key={id}
                                   type="button"
-                                  aria-label={`Start a timer for ${time.text}`}
+                                  aria-label={`Start a timer for ${text}`}
                                   onClick={() => {
                                     allowSound();
-                                    change({ timers: [...cooking.timers, { id, step: index + 1, text: step.text, endsAt: Date.now() + time.seconds * 1000 }] });
+                                    setTimers([...cooking.timers, { id, step: index + 1, text: step.text, endsAt: Date.now() + seconds * 1000 }]);
                                   }}
                                 >
-                                  <Icon name="timer" /> {formatClock(time.seconds)}
+                                  <Icon name="timer" /> {formatClock(seconds)}
                                 </button>
-                              );
-                            })}
+                              ),
+                            )}
                           </div>
                         )}
                       </li>
@@ -231,6 +234,7 @@ export function Cook(props: { id: string }) {
             >
               <Icon name="check" /> Finish
             </button>
+            {wide && away}
           </div>
         )}
       </div>
@@ -320,16 +324,54 @@ function Enjoy(props: { recipe: Row<"recipe">; cooked: Cooked }) {
 /** For how long a timer that's over makes a sound. */
 const RINGS = 60_000;
 
-function Timers(props: { timers: CookTimer[]; onChange: (timers: CookTimer[]) => void }) {
-  const { timers, onChange } = props;
+/** The time, again and again while there's something to count down. */
+function useNow(on: boolean): number {
   const [now, setNow] = useState(Date.now);
-  const any = timers.length > 0;
   useEffect(() => {
-    if (!any) return;
+    if (!on) return;
     setNow(Date.now());
     const tick = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(tick);
-  }, [any]);
+  }, [on]);
+  return now;
+}
+
+/** A running timer, on its step. Elsewhere it says which step it's of. */
+function Timer(props: { timer: CookTimer; timers: CookTimer[]; onChange: (timers: CookTimer[]) => void; away?: boolean }) {
+  const { timer, timers, onChange, away } = props;
+  const now = useNow(true);
+  const over = timer.endsAt <= now;
+  const without = timers.filter((t) => t.id !== timer.id);
+  return (
+    <div class={`timer${over ? " over" : ""}`} role="group" aria-label={`Timer of step ${timer.step}`} data-timer={away ? undefined : timer.id}>
+      {away ? (
+        <span>
+          Step {timer.step}
+          <small>{timer.text}</small>
+        </span>
+      ) : (
+        <Icon name="timer" />
+      )}
+      <strong role={over ? "alert" : undefined}>{over ? "Time’s up" : formatClock((timer.endsAt - now) / 1000)}</strong>
+      {over && (
+        <button type="button" onClick={() => onChange([...without, { ...timer, endsAt: Date.now() + 60_000 }])}>
+          +1 min
+        </button>
+      )}
+      <button type="button" class="icon-button" aria-label={`Stop the timer of step ${timer.step}`} onClick={() => onChange(without)}>
+        <Icon name="close" />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Rings for all timers, and has those at the bottom of the screen whose step
+ * is out of sight, as they mustn't be missed.
+ */
+function TimersAway(props: { timers: CookTimer[]; showsSteps: boolean; onChange: (timers: CookTimer[]) => void }) {
+  const { timers, showsSteps, onChange } = props;
+  const now = useNow(timers.length > 0);
   const rings = timers.some((t) => t.endsAt <= now && now - t.endsAt < RINGS);
   useEffect(() => {
     if (!rings) return;
@@ -337,32 +379,40 @@ function Timers(props: { timers: CookTimer[]; onChange: (timers: CookTimer[]) =>
     const again = setInterval(ring, 2000);
     return () => clearInterval(again);
   }, [rings]);
-  if (!any) return null;
+
+  const [hidden, setHidden] = useState<string[]>([]);
+  const away = timers.filter((t) => hidden.includes(t.id));
+  const covers = away.length > 0;
+  const ids = timers.map((t) => t.id).join(" ");
+  useEffect(() => {
+    const onSteps = new Map([...document.querySelectorAll<HTMLElement>("[data-timer]")].map((e) => [e.dataset["timer"]!, e]));
+    setHidden((was) => timers.map((t) => t.id).filter((id) => !onSteps.has(id) || was.includes(id)));
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const element = e.target as HTMLElement;
+          const id = element.dataset["timer"]!;
+          const out = e.intersectionRatio < 0.5;
+          element.inert = out; // the one at the bottom takes over
+          setHidden((was) => (was.includes(id) === out ? was : out ? [...was, id] : was.filter((i) => i !== id)));
+        }
+      },
+      // The header covers the top, and a timer that's here already the bottom.
+      { rootMargin: `-64px 0px ${covers ? -76 : 0}px`, threshold: 0.5 },
+    );
+    for (const element of onSteps.values()) observer.observe(element);
+    return () => observer.disconnect();
+  }, [ids, showsSteps, covers]);
+  if (!covers) return null;
   return (
     <ul class="timers" aria-label="Timers">
-      {[...timers]
+      {away
         .sort((a, b) => a.endsAt - b.endsAt)
-        .map((t) => {
-          const over = t.endsAt <= now;
-          const without = timers.filter((other) => other !== t);
-          return (
-            <li key={t.id} class={over ? "over" : undefined}>
-              <span>
-                Step {t.step}
-                <small>{t.text}</small>
-              </span>
-              <strong role={over ? "alert" : undefined}>{over ? "Time’s up" : formatClock((t.endsAt - now) / 1000)}</strong>
-              {over && (
-                <button type="button" onClick={() => onChange([...without, { ...t, endsAt: Date.now() + 60_000 }])}>
-                  +1 min
-                </button>
-              )}
-              <button type="button" class="icon-button" aria-label={`Stop the timer of step ${t.step}`} onClick={() => onChange(without)}>
-                <Icon name="close" />
-              </button>
-            </li>
-          );
-        })}
+        .map((t) => (
+          <li key={t.id}>
+            <Timer timer={t} timers={timers} onChange={onChange} away />
+          </li>
+        ))}
     </ul>
   );
 }

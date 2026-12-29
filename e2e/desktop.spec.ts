@@ -46,7 +46,16 @@ test("the sidebar leads to every book and list", async ({ browser }) => {
   await page.getByRole("button", { name: "Prep" }).click();
   await expect(page.getByRole("list", { name: "To prepare" }).getByRole("listitem")).toHaveText([/onion\s*chopped/]);
   await page.getByRole("button", { name: /^Start a timer/ }).click();
-  await expect(page.getByRole("list", { name: "Timers" })).toBeInViewport();
+  const boil = page.getByRole("listitem").filter({ hasText: "Boil the beans" });
+  await expect(boil.getByRole("group", { name: "Timer of step 2" })).toBeInViewport();
+  // With its step scrolled out of sight, the timer is at the bottom.
+  const away = page.getByRole("list", { name: "Timers" });
+  await expect(away).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 190 });
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(away).toBeInViewport();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(away).toBeHidden();
   await page.getByRole("link", { name: "Back" }).click();
   await page.getByRole("link", { name: "Back" }).click();
   await expect(page.getByRole("heading", { name: "Weekdays" })).toBeVisible();
