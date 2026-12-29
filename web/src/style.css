@@ -511,6 +511,25 @@ button.row-link {
   flex: none;
 }
 
+/* What it's for and its offer share a line. A long recipe title gives way. */
+.items .about {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.items .for {
+  min-width: 0;
+}
+
+.items .terms {
+  flex: none;
+  max-width: 100%;
+}
+
+.items .for + .terms {
+  max-width: 60%;
+}
+
 .items .terms::first-letter {
   text-transform: uppercase;
 }
@@ -527,73 +546,48 @@ button.row-link {
   }
 }
 
-/* What an item costs on offer */
+/* What an item costs on offer: a small tag with a hole, easier to hit than it looks */
 
-.badge {
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.125rem;
+.price-tag {
   flex: none;
-  max-width: 48%;
+  justify-content: flex-end;
+  min-width: 2.75rem;
+  max-width: 50%;
+  min-height: 2.75rem;
   margin-inline-start: 0.625rem;
-  padding: 0.25rem 0;
+  padding: 0;
   border: 0;
   font-size: 0.875rem;
-  font-weight: 500;
-  line-height: 1.25;
-  text-align: end;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 1.625rem;
   color: var(--accent);
   background: none;
 }
 
-.badge > span {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0 0.3125rem;
-  padding: 0.25rem 0.5625rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+.price-tag > span {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 0.5625rem 0 1.25rem;
+  border-radius: 0 0.375rem 0.375rem 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  clip-path: polygon(0.5625rem 0, 100% 0, 100% 100%, 0.5625rem 100%, 0 50%);
+  mask: radial-gradient(circle at 0.6875rem 50%, transparent 0.15rem, #000 0.19rem);
 }
 
-.badge .icon {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-
-.badge small {
-  font-size: 0.8125rem;
-  font-weight: 400;
-}
-
-.badge.price > span {
-  flex-direction: column;
-  align-items: flex-end;
-}
-
-.badge.chosen > span {
-  border-color: transparent;
-  font-size: 0.9375rem;
+.price-tag.chosen > span {
   color: var(--on-butter);
   background: var(--butter);
 }
 
-.badge.over > span {
-  border-style: dashed;
-  border-color: var(--muted);
+.price-tag.over {
+  font-weight: 400;
   color: var(--muted);
 }
 
-.badge.large > span {
-  font-size: 1.25rem;
-}
-
-.badge.here > span {
-  padding: 0;
-  border: 0;
+.price-tag.over > span {
+  background: color-mix(in srgb, var(--muted) 13%, transparent);
 }
 
 /* What's only for some stores, above the rest */

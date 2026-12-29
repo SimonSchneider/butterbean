@@ -38,7 +38,7 @@ test("a store's offers show on the list, also offline", async ({ browser }) => {
 
   await page.context().setOffline(true);
   await page.reload();
-  await expect(page.getByRole("listitem").filter({ hasText: "Mjölk" }).first()).toContainText("2 för 25 krHemköp");
+  await expect(page.getByRole("listitem").filter({ hasText: "Mjölk" }).first()).toContainText("Hemköp2 för 25 kr");
   await page.getByRole("button", { name: "Hemköp, 1 to get" }).click();
   await expect(page.getByRole("list", { name: "Hemköp" }).getByRole("listitem")).toContainText("Rödlök");
   await expect(page.getByRole("list", { name: "Hemköp" }).getByRole("listitem")).toContainText("10 kr/kg");
@@ -143,7 +143,7 @@ test("an item that's needed can be bought on an offer, and the list says when th
   const row = page.getByRole("listitem").filter({ hasText: "Mjölk" });
   await show("Hemköp");
   await expect(row).toContainText("2 för 25 kr");
-  await expect(row).toContainText("Also at Coop");
+  await expect(row).toContainText("members · also Coop");
   await show("All");
   await page.getByRole("button", { name: "Offers on Mjölk: 2 offers" }).click();
   const sheet = page.getByRole("dialog", { name: "Mjölk" });
@@ -160,7 +160,10 @@ test("an item that's needed can be bought on an offer, and the list says when th
   await expect(row).toContainText("2 för 25 kr");
   await synced(page);
   await page.reload();
-  await expect(row).toContainText("Mellanmjölk · members · until"); // still unfolded
+  await expect(row).toContainText("members"); // still unfolded
+  await page.getByRole("button", { name: "Offers on Mjölk" }).click();
+  await expect(sheet).toContainText("You chose 2 för 25 kr on Mellanmjölk at Hemköp, until");
+  await page.keyboard.press("Escape");
   await show("Coop");
   await expect(row).toBeHidden();
   await show("All");
@@ -172,7 +175,7 @@ test("an item that's needed can be bought on an offer, and the list says when th
   await expect(sheet).toContainText("2 för 25 kr at Hemköp has ended.");
   await sheet.getByRole("button", { name: "Buy it at any store" }).click();
   await expect(page.getByRole("button", { name: /^Hemköp, / })).toBeHidden();
-  await expect(row).toContainText("14 krCoop");
+  await expect(row).toContainText("members · Coop");
 });
 
 test("the list itself asks which store it is", async ({ browser }) => {

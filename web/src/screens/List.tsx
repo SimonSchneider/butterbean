@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import * as lists from "../lists.ts";
 import { maxLength } from "../schema.gen.ts";
-import { isOver, offersOn, type Found } from "../offers/offers.ts";
+import { isOver, offersOn, shortDeal, type Found } from "../offers/offers.ts";
 import { hidesCrossedOff, savedShop, savedUnfolded, saveHidesCrossedOff, saveShop, saveUnfolded } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
@@ -124,22 +124,18 @@ export function List(props: { id: string }) {
   const row = ({ item, at }: (typeof items)[number], movable = true) => {
     const chosen = lists.chosenOffer(store, item, at);
     const found = item.checked ? [] : offersOn(offers, lists.meaning(store, item.name, list.id), shops);
-    const shown = chosen ?? (shop && found.find((f) => f.shop.id === shop.id)?.offer);
-    const terms = shown && [
-      lists.sameName(shown.name) !== lists.sameName(item.name) && shown.name,
-      shown.member && "members",
-      chosen?.to && !isOver(chosen.to) && `until ${soon(chosen.to)}`,
-    ];
-    const only = shop && at.length > 0 && (at.length === 1 ? "only here" : `only ${at.map((s) => s.name).join(" or ")}`);
+    const tag = item.checked ? undefined : tagOf(chosen, found, at, shop);
+    // The butter color says that a chosen offer is only for its store.
+    const only = shop && at.length > 0 && !chosen && (at.length === 1 ? "only here" : `only ${at.map((s) => s.name).join(" or ")}`);
     return (
       <ItemRow
         key={item.id}
         item={item}
         canEdit={canEdit}
         details={item.note}
-        terms={item.checked ? "" : [only, ...(terms || [])].filter(Boolean).join(" · ")}
+        terms={item.checked ? "" : [only, tag?.member && "members", tag?.where].filter(Boolean).join(" · ")}
         recipes={(recipes.get(item.id) ?? []).map((r) => r.title)}
-        badge={!item.checked && <Badge name={item.name} chosen={chosen} found={found} at={at} shop={shop} onOpen={() => setComparing(item.id)} />}
+        badge={tag && <PriceTag name={item.name} tag={tag} onOpen={() => setComparing(item.id)} />}
         marked={item.id === marked || (wide && item.id === editing)}
         over={item.id === drag?.id ? ([...sections, other].find((s) => s.id === drag.over)?.name ?? "") : undefined}
         onCheck={() => check(item)}
@@ -380,7 +376,7 @@ function ItemRow({
   details: string;
   /** Titles of the recipes that it's for. */
   recipes: string[];
-  /** About the offer, or the only stores to buy it at. */
+  /** About the offer, and other stores with one, or the only stores to buy it at. */
   terms: string;
   badge: ComponentChildren;
   marked: boolean;
@@ -428,14 +424,18 @@ function ItemRow({
           <span>{item.name}</span>
           {item.quantity && <span class="quantity"> {item.quantity}</span>}
           {props.details && <small>{props.details}</small>}
-          {props.recipes.length > 0 && (
-            <small class="for">
-              <Icon name="recipe" />
-              <span>{props.recipes[0]}</span>
-              {props.recipes.length > 1 && <span class="others">+{props.recipes.length - 1}</span>}
-            </small>
+          {(props.recipes.length > 0 || props.terms) && (
+            <span class="about">
+              {props.recipes.length > 0 && (
+                <small class="for">
+                  <Icon name="recipe" />
+                  <span>{props.recipes[0]}</span>
+                  {props.recipes.length > 1 && <span class="others">+{props.recipes.length - 1}</span>}
+                </small>
+              )}
+              {props.terms && <small class="terms">{props.terms}</small>}
+            </span>
           )}
-          {props.terms && <small class="terms">{props.terms}</small>}
         </span>
       </label>
       {props.badge}
@@ -475,44 +475,45 @@ function StoreGroup(props: { shops: lists.Shop[]; items: Item[]; open: boolean; 
   );
 }
 
-/**
- * What an item costs on offer, next to its name. An offer that people chose has
- * the butter color. Others are only good to know, so they stay small, except
- * in the store that has them.
- */
-function Badge(props: { name: string; chosen: lists.ChosenOffer | undefined; found: Found[]; at: lists.Shop[]; shop: lists.Shop | undefined; onOpen: () => void }) {
-  const { chosen, shop, at } = props;
-  const others = props.found.filter((f) => f.shop.id !== (chosen?.shop ?? shop?.id));
-  const here = props.found.find((f) => f.shop.id === shop?.id);
-  const more = others.length === 1 ? `at ${others[0]!.shop.name}` : count(others.length, "other offer");
-  let [kind, text, below] = ["", "", ""];
-  if (chosen && isOver(chosen.to)) [kind, text] = ["over", "Offer ended"];
-  else if (chosen && (!shop || chosen.shop === shop.id)) [kind, text] = ["chosen", chosen.deal];
-  else if (here) [kind, text] = ["here", here.offer.deal];
-  else if (shop) {
-    if (others.length > 0) text = others.length === 1 ? `Offer ${more}` : more;
-  } else {
-    const useful = at.length > 0 ? props.found.filter((f) => at.some((s) => s.id === f.shop.id)) : props.found;
-    if (useful.length > 1) text = count(useful.length, "offer");
-    else if (useful.length === 1) [kind, text, below] = ["price", useful[0]!.offer.deal, at.length === 1 ? "" : useful[0]!.shop.name];
+interface Tag {
+  /** Chosen offers have the butter color. The rest is only good to know. */
+  kind: "chosen" | "known" | "over";
+  text: string;
+  member?: boolean | undefined;
+  /** The store of the offer, or the other stores with one. */
+  where?: string | undefined;
+}
+
+/** What to say about the offers on an item, in one store or with all in view. */
+function tagOf(chosen: lists.ChosenOffer | undefined, found: Found[], at: lists.Shop[], shop: lists.Shop | undefined): Tag | undefined {
+  if (chosen && isOver(chosen.to)) return { kind: "over", text: "Offer ended" };
+  if (!shop) {
+    if (chosen) return { kind: "chosen", text: chosen.deal, member: chosen.member };
+    const useful = at.length > 0 ? found.filter((f) => at.some((s) => s.id === f.shop.id)) : found;
+    if (useful.length > 1) return { kind: "known", text: count(useful.length, "offer") };
+    const one = useful[0];
+    return one && { kind: "known", text: one.offer.deal, member: one.offer.member, where: at.length === 1 ? undefined : one.shop.name };
   }
-  if (!text) return null;
-  const large = shop && (kind === "chosen" || kind === "here");
-  const beside = large && others.length > 0 && (others.length === 1 ? `Also ${more}` : more);
+  const others = found.filter((f) => f.shop.id !== shop.id);
+  const where = others.length > 1 ? `${others.length} others` : others[0] && `also ${others[0].shop.name}`;
+  if (chosen?.shop === shop.id) return { kind: "chosen", text: chosen.deal, member: chosen.member, where };
+  const here = found.find((f) => f.shop.id === shop.id)?.offer;
+  if (here) return { kind: "known", text: here.deal, member: here.member, where };
+  if (others.length === 0) return undefined;
+  return { kind: "known", text: others.length === 1 ? `Offer at ${others[0]!.shop.name}` : count(others.length, "other offer") };
+}
+
+/** What an item costs on offer. It opens the offers of all stores. */
+function PriceTag({ name, tag, onOpen }: { name: string; tag: Tag; onOpen: () => void }) {
   return (
     <button
       type="button"
-      class={["badge", kind, large && "large"].filter(Boolean).join(" ")}
-      aria-label={`Offers on ${props.name}: ${[text, below, beside].filter(Boolean).join(", ")}`}
+      class={`price-tag ${tag.kind}`}
+      aria-label={`Offers on ${name}: ${[tag.text, tag.where].filter(Boolean).join(", ")}`}
       aria-haspopup="dialog"
-      onClick={props.onOpen}
+      onClick={onOpen}
     >
-      <span>
-        {!kind && <Icon name="tag" />}
-        {kind && kind !== "over" ? <strong>{text}</strong> : text}
-        {below && <small>{below}</small>}
-      </span>
-      {beside && <small>{beside}</small>}
+      <span>{shortDeal(tag.text)}</span>
     </button>
   );
 }
@@ -542,7 +543,7 @@ function Compare({ item, onClose }: { item: Item; onClose: () => void }) {
         {over
           ? `${chosen.deal} at ${names} has ended.`
           : chosen
-            ? `You chose ${chosen.deal} at ${names}.`
+            ? `You chose ${chosen.deal}${lists.sameName(chosen.name) === lists.sameName(item.name) ? "" : ` on ${chosen.name}`} at ${names}${chosen.to ? `, until ${lastDay(chosen.to)}` : ""}.`
             : at.length > 0
               ? `It’s only for ${names}.`
               : canEdit && found.length > 0 && "It’s for any store. Use an offer to buy it only there."}
@@ -579,13 +580,6 @@ function Compare({ item, onClose }: { item: Item; onClose: () => void }) {
       {shops.some((s) => offers.status(s)?.credit) && <Credit />}
     </Sheet>
   );
-}
-
-/** A day, short: "Sun" if it's within a week. */
-function soon(day: string): string {
-  const date = new Date(`${day}T12:00`);
-  const near = date.getTime() - Date.now() < 6 * 86_400_000;
-  return date.toLocaleDateString("en-GB", near ? { weekday: "short" } : { day: "numeric", month: "short" });
 }
 
 /** What to do with the item that was tapped. */
