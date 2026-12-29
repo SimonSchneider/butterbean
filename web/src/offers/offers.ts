@@ -20,6 +20,7 @@ export interface Offer {
   member?: boolean;
   limit?: string;
   category?: string;
+  image?: string;
   from?: string;
   to?: string;
 }

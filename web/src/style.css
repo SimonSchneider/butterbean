@@ -2730,10 +2730,31 @@ main:has(.swipe, .days) {
   border-bottom: 1px solid var(--line);
 }
 
-.offers li > div {
+.offers .about {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* White in dark mode too, as many of the stores' pictures have a white background. */
+.offer-picture {
+  flex: none;
+  width: 4rem;
+  height: 4rem;
+  padding: 0.25rem;
+  border-radius: 0.625rem;
+  background: #fff;
+}
+
+.offer-picture.none {
+  background: var(--line);
+}
+
+.offer-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .branch {

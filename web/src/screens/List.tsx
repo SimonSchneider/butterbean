@@ -6,6 +6,7 @@ import { isOver, offersOn, shortDeal, type Found } from "../offers/offers.ts";
 import { hidesCrossedOff, savedShop, savedUnfolded, saveHidesCrossedOff, saveShop, saveUnfolded } from "../session.ts";
 import type { Row } from "../sync/store.ts";
 import { useApp, useOffers, useStore } from "../ui/context.tsx";
+import { OfferPicture } from "../ui/offer-picture.tsx";
 import { useDrag } from "../ui/drag.ts";
 import { Link } from "../ui/router.tsx";
 import { AddBar, Confirm, count, Credit, Icon, Screen, Sheet } from "../ui/widgets.tsx";
@@ -555,6 +556,7 @@ function Compare({ item, onClose }: { item: Item; onClose: () => void }) {
           const used = !over && chosen?.shop === shop.id && chosen.deal === its.deal && chosen.name === its.name;
           return (
             <li key={shop.id}>
+              {found.some((f) => f.offer.image) && <OfferPicture image={offer.image} />}
               <span>
                 <strong>{shop.name}</strong> · {offer.deal}
                 <small>{[offer.name, offer.brand, offer.size, offer.member && "members", offer.to && `until ${lastDay(offer.to)}`].filter(Boolean).join(" · ")}</small>

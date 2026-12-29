@@ -39,7 +39,8 @@ func TestCoop(t *testing.T) {
 	}
 	check(t, got, []Offer{ // the cutting board is at its regular price
 		{ID: "1617-47034-1000636", Name: "Svenskt smör", Brand: "Sverige/Arla", Size: "500 g", Deal: "45 kr/st", Price: 45, Count: 1, Unit: "st",
-			Compare: 90, ComparePer: "kg", Member: true, Limit: "Max 2 st/hushåll", From: "2026-12-21", To: "2026-12-27"},
+			Compare: 90, ComparePer: "kg", Member: true, Limit: "Max 2 st/hushåll",
+			Image: "https://res.cloudinary.com/coopsverige/image/upload/c_fit,w_200,h_200,f_auto,q_auto/v1779702317/cloud/688012.png", From: "2026-12-21", To: "2026-12-27"},
 		{ID: "1617-37966-1150372", Name: "Sill i glas", Brand: "Abba", Size: "220-245 g", Deal: "3 för 49 kr", Price: 49, Count: 3, Unit: "st",
 			Member: true, From: "2026-12-21", To: "2026-12-27"},
 		{ID: "1617-47398-1081363", Name: "Vitkål", Brand: "Sverige/Tyskland", Deal: "10 kr/kg", Price: 10, Count: 1, Unit: "kg",
@@ -77,6 +78,14 @@ func TestCoop(t *testing.T) {
 	}
 }
 
+func TestCoopImage(t *testing.T) {
+	for _, address := range []string{"", "//elsewhere.example/a.png", "http://res.cloudinary.com/coopsverige/image/upload/a.png", coopImages} {
+		if got := coopImage(address); got != "" {
+			t.Errorf("%q: got %q", address, got)
+		}
+	}
+}
+
 func TestLidl(t *testing.T) {
 	got, err := parseLidlOffers(testdata(t, "lidl-page.html"))
 	if err != nil {
@@ -84,7 +93,8 @@ func TestLidl(t *testing.T) {
 	}
 	check(t, got, []Offer{ // the hand mixer isn't food
 		{ID: "11215460-2026-12-21", Name: "Blandfärs", Brand: "MATRIKET", Size: "Ca 1 – 1,8 kg", Deal: "89,90 kr/kg", Price: 89.9, Count: 1, Unit: "kg",
-			Compare: 89.9, ComparePer: "kg", Regular: 107.9, Member: true, Limit: "Kupong i Lidl Plus", From: "2026-12-21", To: "2026-12-27"},
+			Compare: 89.9, ComparePer: "kg", Regular: 107.9, Member: true, Limit: "Kupong i Lidl Plus",
+			Image: "https://www.lidl.se/assets/gcpe99674e0bb924b0caeef641d58a5c87a.png", From: "2026-12-21", To: "2026-12-27"},
 		{ID: "11214190-2026-12-21", Name: "Kycklingköttbullar", Brand: "MATRIKET", Size: "350 g", Deal: "2 för 45 kr", Price: 45, Count: 2, Unit: "st",
 			Compare: 64.29, ComparePer: "kg", Member: true, From: "2026-12-21", To: "2026-12-27"},
 		{ID: "11151055-2026-12-28", Name: "Gurka", Deal: "8,90 kr/st", Price: 8.9, Count: 1, Unit: "st",

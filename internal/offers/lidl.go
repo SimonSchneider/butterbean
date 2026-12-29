@@ -17,7 +17,10 @@ import (
 // of pages that the front page links to, for this week and the next.
 type Lidl struct{}
 
-const lidlBranch = "se"
+const (
+	lidlBranch = "se"
+	lidlImages = "https://www.lidl.se/assets/"
+)
 
 func (Lidl) Chain() string { return "lidl" }
 
@@ -85,6 +88,7 @@ type lidlPrice struct {
 type lidlProduct struct {
 	ProductID      int64
 	FullTitle      string
+	Image          string
 	StoreStartDate int64 // seconds
 	StoreEndDate   int64
 	Brand          struct {
@@ -155,6 +159,9 @@ func (p lidlProduct) offer() (Offer, bool) {
 	if p.Brand.ShowBrand {
 		o.Brand = p.Brand.Name
 		o.Name = strings.TrimSpace(strings.TrimPrefix(o.Name, p.Brand.Name))
+	}
+	if strings.HasPrefix(p.Image, lidlImages) {
+		o.Image = p.Image
 	}
 	from, to := time.Unix(p.StoreStartDate, 0).In(stockholm), time.Unix(p.StoreEndDate, 0).In(stockholm)
 	o.From, o.To = from.Format(time.DateOnly), to.Format(time.DateOnly)

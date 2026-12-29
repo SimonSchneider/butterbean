@@ -12,6 +12,39 @@ const offers = [
   { id: "c", name: "Mjölkchoklad", deal: "20 kr", to: "2020-01-01" },
 ];
 
+test("offers have pictures, and a blank box without one", async ({ browser }) => {
+  const page = await signIn(browser, unique("Anna"));
+  const pictures = "https://www.lidl.se/assets/";
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await page.context().route(`${pictures}milk.png`, (r) => r.fulfill({ contentType: "image/png", body: pixel }));
+  await page.context().route(`${pictures}gone.png`, (r) => r.fulfill({ status: 404 }));
+  const illustrated = [
+    { ...offers[0], image: `${pictures}milk.png` },
+    { ...offers[1], image: `${pictures}gone.png` },
+    { id: "d", name: "Smör", deal: "45 kr", to: "2099-01-01" },
+  ];
+  await page.context().route("**/api/chains/hemkop/branches", (r) => r.fulfill({ json: branches }));
+  await page.context().route("**/api/chains/hemkop/branches/2/offers", (r) => r.fulfill({ json: { offers: illustrated, fetchedAt: 1, failing: false } }));
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Create list" }).click();
+  await page.getByLabel("Add an item").fill("Mjölk");
+  await page.keyboard.press("Enter");
+  await page.getByRole("link", { name: "Add your stores" }).click();
+  await page.getByRole("button", { name: "Hemköp" }).click();
+  await page.getByRole("link", { name: "Hemköp" }).click();
+  await page.getByRole("button", { name: "Choose Hemköp store" }).click();
+  await page.getByRole("button", { name: /Hamnen/ }).click();
+  await page.getByRole("link", { name: "See this week’s offers" }).click();
+
+  const offer = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+  await expect.poll(() => offer("Mellanmjölk").locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1);
+  for (const name of ["Rödlök", "Smör"]) {
+    await expect(offer(name).locator(".offer-picture.none")).toBeVisible();
+    await expect(offer(name).locator("img")).toHaveCount(0);
+  }
+});
+
 test("a store's offers show on the list, also offline", async ({ browser }) => {
   const page = await signIn(browser, unique("Anna"));
   await page.context().route("**/api/chains/hemkop/branches", (r) => r.fulfill({ json: branches }));
