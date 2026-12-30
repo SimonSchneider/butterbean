@@ -33,6 +33,13 @@ export interface Agent {
   usedAt: number;
 }
 
+/** Lets a program download everything the user can see. */
+export interface BackupToken {
+  id: string;
+  createdAt: number;
+  usedAt: number | null;
+}
+
 /** A program that asks for that. */
 export interface AgentRequest {
   name: string;
@@ -129,6 +136,10 @@ export const api = {
   previewPasskeyLink: (token: string) => call<{ name: string }>("GET", `/auth/links/${id(token)}`),
   /** Like previewInvite, for someone who isn't signed in. Only on servers with passkeys. */
   previewInviteToNewcomer: (token: string) => call<InvitePreview>("GET", `/auth/invites/${id(token)}`),
+
+  backupTokens: () => call<BackupToken[]>("GET", "/api/backup/tokens"),
+  createBackupToken: () => call<{ token: string }>("POST", "/api/backup/tokens"),
+  removeBackupToken: (token: string) => call<void>("DELETE", `/api/backup/tokens/${id(token)}`),
 
   agents: () => call<Agent[]>("GET", "/api/agents"),
   removeAgent: (agent: string) => call<void>("DELETE", `/api/agents/${id(agent)}`),

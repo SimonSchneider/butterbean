@@ -189,7 +189,7 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 
 ## Export and import
 
-[transfer.ts](../web/src/transfer.ts) takes scopes to another server in one file. Both ends work on the device: an export is what the device has, and an import is ordinary edits and photos to upload. So the server needs nothing for it, and the size of a request never matters, which it would on Cloudflare.
+[transfer.ts](../web/src/transfer.ts) takes scopes to another server in one file. Both ends work on the device: an export is what the device has, and an import is ordinary edits and photos to upload. So the server needs nothing for it, and the size of a request never matters, which it would on Cloudflare. Only automatic backups come from the server.
 
 - **Add a copy** creates new roots except for a household chosen as a destination and existing personal settings. Matching IDs alone never authorize replacement. When reusing a destination, existing rules and staples win and the import adds missing entries. References follow remapped IDs, including nested ingredients.
 - **The exporter's ratings and swipes** become those of whoever imports the file. Others' ratings keep the id of a user who doesn't exist here, and others' swipes aren't exported.
@@ -197,6 +197,7 @@ Swipe mode shows recipes one at a time, and a yes puts the recipe in the plan's 
 - **Replace it** works only for selected original scopes the importer can edit. A review binds the file, the selected roots and their current rows. The dialog counts all removals, including settings and child records. The client rechecks the affected rows before importing and again if the store changed while saving photos. If they differ, it shows a new review. Other devices’ unsent edits can still arrive later.
 - The replacement writes only differences for live rows and restores all fields including defaults for revived rows. Existing sharing stays. Existing swipes and ratings stay except ratings for removed recipes. Missing roots are copied with new IDs. Unselected scopes are left alone.
 - **The file** is JSON followed by the photos, which are read one at a time. Types and fields that the app doesn't know are left out.
+- **Automatic backups** are for programs, which have no device to export from. With a token from the account page, `GET /api/backup` answers with that JSON for everything the user can see ([export.go](../internal/store/export.go)), and `GET /api/backup/photos/{id}` with one photo of its `photos`. A photo never changes, so a program only downloads new ones. To make an export file: `Butterbean export 1 `, the length of the JSON in bytes, a newline, the JSON, and the photos in the order in which the JSON lists them. When changing what `exportFile` writes, change `Export` too. [backup.spec.ts](../e2e/backup.spec.ts) checks that both say the same.
 
 ## Signing in
 

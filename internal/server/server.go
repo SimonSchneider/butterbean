@@ -70,6 +70,7 @@ func New(done context.Context, st *store.Store, a *auth.Auth, of *offers.Service
 	mux.HandleFunc("DELETE /api/agents/{id}", s.signedIn(s.removeAgent))
 	mux.HandleFunc("GET /api/agents/request", s.signedIn(s.agentRequest))
 	mux.HandleFunc("POST /api/agents/request", s.signedIn(s.allowAgent))
+	s.registerBackups(mux)
 	recipes := mcp.ForRecipes(st, func(users []string) { s.hub.notify(users, "") })
 	mux.HandleFunc(auth.AgentPath, func(w http.ResponseWriter, r *http.Request) {
 		if user, ok := a.AgentUser(w, r); ok {
