@@ -161,8 +161,9 @@ export function Confirm(props: { title: string; text: string; action: string; on
 }
 
 /** A link to pass on. */
-export function CopyLink(props: { label: string; text: string; url: string }) {
+export function CopyLink(props: { label: string; text: string; url: string; what?: string }) {
   const { toast } = useApp();
+  const what = props.what ?? "link";
   return (
     <label class="field">
       <span>{props.text}</span>
@@ -171,12 +172,12 @@ export function CopyLink(props: { label: string; text: string; url: string }) {
         type="button"
         onClick={() =>
           navigator.clipboard.writeText(props.url).then(
-            () => toast({ text: "Link copied" }),
-            () => toast({ text: "Couldn’t copy. Select the link instead." }),
+            () => toast({ text: `${what[0]!.toUpperCase()}${what.slice(1)} copied` }),
+            () => toast({ text: `Couldn’t copy. Select the ${what} instead.` }),
           )
         }
       >
-        Copy link
+        Copy {what}
       </button>
     </label>
   );
